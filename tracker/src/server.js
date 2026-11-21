@@ -299,6 +299,7 @@ io.on('connection', (socket) => {
   socket.on('actionReport', handle(actions.actionReport));
   socket.on('reportResolve', handle(actions.reportResolve));
   socket.on('enemyMove', handle(actions.enemyMove));
+  socket.on('logRemove', handle(actions.logRemove));
   for (const ev of ['encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction']) {
     socket.on(ev, handle(actions[ev]));
   }

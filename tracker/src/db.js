@@ -235,6 +235,8 @@ const stmt = {
   statusDeleteAllOf: db.prepare('DELETE FROM status_active WHERE target_type = ?'),
   insertLog: db.prepare('INSERT INTO log (char_id, actor, action, change) VALUES (?, ?, ?, ?)'),
   recentLog: db.prepare('SELECT * FROM log ORDER BY id DESC LIMIT ?'),
+  logDelete: db.prepare('DELETE FROM log WHERE id = ?'),
+  logClear: db.prepare('DELETE FROM log'),
   recentLogFor: db.prepare('SELECT * FROM log WHERE char_id = ? ORDER BY id DESC LIMIT ?'),
 };
 

@@ -384,6 +384,19 @@ function wikiUserRemove(user, p) {
   return DM_ONLY;
 }
 
+// ===== Log (DM) =====
+
+/**
+ * Hapus log di tracker: satu entri ({ id }) atau semua ({ all: true }).
+ * Tab Log di Google Sheet TIDAK ikut terhapus (tetap jadi arsip).
+ */
+function logRemove(user, p) {
+  requireDM(user);
+  if (p.all === true) stmt.logClear.run();
+  else stmt.logDelete.run(parseIntIn(p.id, 1, Number.MAX_SAFE_INTEGER, 'ID log'));
+  return ALL; // riwayat pemain ikut berubah
+}
+
 // ===== Pemain baru (DM) =====
 
 /** DM menambah karakter pemain + kode login. HP/MP awal dari class. Ikut tersinkron ke Sheet. */
@@ -747,6 +760,7 @@ function encEnd(user, p) {
 
 module.exports = {
   charAdd,
+  logRemove,
   encCreate, encEdit, encDelete, encAddChar, enemyMove, encRemovePart, encSetInitiative, encStart, encNext, encPrev, encEnd, encAction,
   actionReport, reportResolve,
   wikiUserAdd, wikiUserRemove,

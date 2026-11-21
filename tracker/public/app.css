@@ -477,3 +477,12 @@ details.skill > summary .name { white-space: normal; overflow: visible; text-ove
 .loose-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .loose-row select, .loose-row input { flex: 1 1 180px; min-width: 0; font: inherit; color: inherit; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; min-height: 36px; }
 button:disabled:not(.primary) { opacity: .45; }
+
+/* Hapus log (DM) */
+.log-head { margin-bottom: 10px; }
+.log li:has(.log-del) { grid-template-columns: 44px minmax(0, 1fr) auto; }
+.log .log-body { min-width: 0; overflow-wrap: anywhere; }
+.log-del { min-height: 26px; min-width: 26px; padding: 0 6px; font-size: 12px; background: transparent; border-color: transparent; color: var(--faint); opacity: .5; align-self: start; }
+.log li:hover .log-del, .log-del:focus-visible { opacity: 1; }
+.log-del:hover { color: var(--danger) !important; border-color: var(--danger) !important; }
+.dm-main .side .log { max-height: none; }

@@ -459,14 +459,16 @@ function createEnemyCard(initial, send, statusDefs, initialStatuses) {
   return { root, update };
 }
 
+/** opts.onDelete(entry): tampilkan tombol hapus per entri (DM). */
 function renderLog(ul, entries, opts = {}) {
   ul.replaceChildren(...entries.map((e) => el('li', {},
     // Waktu di database = UTC; tampilkan dalam jam lokal browser.
     el('span', { class: 't', text: new Date(`${e.time.replace(' ', 'T')}Z`).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) }),
-    el('div', {},
+    el('div', { class: 'log-body' },
       el('div', {}, opts.showChar && e.char_id ? el('b', { text: `${e.char_id} · ` }) : '', e.action),
       el('div', { class: 'meta' }, e.change ? el('span', { class: 'chg', text: e.change }) : '', e.change ? ' · ' : '', `oleh ${e.actor}`),
     ),
+    opts.onDelete ? el('button', { type: 'button', class: 'log-del', title: 'Hapus entri ini', 'aria-label': 'Hapus entri log', text: '✕', onclick: () => opts.onDelete(e) }) : null,
   )));
   if (!entries.length) ul.append(el('li', { class: 'empty', text: 'Belum ada aksi.' }));
 }

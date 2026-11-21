@@ -162,7 +162,10 @@
             <button type="button" class="ghost small" id="refreshSources">Segarkan sekarang</button>
           </div>
         </div>
-        <div class="section-title" style="margin-top:0">Log semua pemain</div>
+        <div class="section-row log-head">
+          <div class="section-title" style="margin:0">Log semua pemain</div>
+          <button type="button" class="ghost danger small" id="logClear">Hapus semua</button>
+        </div>
         <ul class="log" id="log"></ul>
       </div>
     </div>
@@ -379,7 +382,8 @@
         $('looseNewName').hidden = sel.value !== 'new';
       }
 
-      renderLog($('log'), state.log, { showChar: true });
+      renderLog($('log'), state.log, { showChar: true, onDelete: (e) => send('logRemove', { id: e.id }) });
+      $('logClear').hidden = !state.log.length;
       $('wikiUsersSection').hidden = !state.wikiLogin;
       renderWikiUsers(state.wikiUsers);
       renderSync(state.sync);
@@ -525,6 +529,8 @@
       const ok = await send('enemyAdd', { name: v('name'), hpMax: v('hpMax'), mpMax: v('mpMax'), ac: v('ac'), count: v('count'), encounterId });
       if (ok) { f.reset(); f.elements.name.focus(); }
     });
+
+    twoClick($('logClear'), 'Hapus semua', 'Yakin hapus semua log?', () => send('logRemove', { all: true }));
 
     $('looseTarget').addEventListener('change', () => { $('looseNewName').hidden = $('looseTarget').value !== 'new'; });
     $('looseMove').addEventListener('submit', async (e) => {

@@ -1,7 +1,7 @@
 # CLAUDE.md — DnD S0 Tracker
 
 Panduan untuk Claude saat bekerja di repo ini. Baca sampai habis sebelum mengubah kode.
-Keadaan terakhir: **2026-11-21 malam** (278 uji lulus; cek bagian "Pekerjaan terbuka" untuk yang belum di-deploy).
+Keadaan terakhir: **2026-11-21 malam** (semua fitur di bawah sudah di-deploy ke VM, 281 uji lulus).
 
 ## Tentang proyek
 
@@ -97,6 +97,7 @@ Menu `/wiki` di tracker dari tab Wiki (6 note di folder "DnD S0"). Plot/rahasia 
 - Chip status: tombol −/+/−1t/✕ berbentuk tombol kecil di balik garis pemisah (−1t berwarna emas) supaya jelas bagi DM. Skill di kartu sempit tidak overflow (nama panjang turun ke baris kedua).
 - **Pemain**: kartu HP/MP, inventori (Pakai item; Healing Herb +15 HP `TODO(rules)`), status, **skill ringkas** (satu baris: slot C1/T2/Pasif, nama, +B, biaya, Cast; klik untuk deskripsi/Boost/Feat), **penghitung mekanik class** (pips, −, +, Habiskan) + tombol cepat "+1 X / Pakai semua X" di skill yang menyebut mekanik itu, kotak giliran encounter ("Giliranmu!", tombol **Serang**), **Lapor aksi** setelah Cast/Serang, daftar "Laporanmu", riwayat.
 - **DM**: layout selebar layar dengan **kolom log menempel di kanan** (bisa digulir sendiri; di layar sempit pindah ke bawah), **bilah giliran di header** selama encounter berjalan (nama · ronde · giliran siapa + ◀ / **Giliran berikutnya ▶**), semua kartu pemain (slider, atur item, **kode login tampil**), **+ Tambah pemain** (HP/MP dari class, kode otomatis), **Encounter** (buat/pilih, nama, **catatan DM**, musuh milik encounter, peserta + inisiatif, Mulai/Berikutnya/Sebelumnya/Selesai, hapus encounter = musuhnya ikut), **Aksi cepat** (pelaku → target, Damage/Heal + status), **Laporan pemain** (ubah angka → Terapkan/Tolak), musuh (HP/MP/AC/catatan, MP opsional), status sinkron Sheet + Class Lists + tombol "Segarkan sekarang", log semua.
+- **Hapus log (DM)**: tombol ✕ per entri + "Hapus semua" (klik dua kali) di kolom log (`logRemove`). Hilang juga dari riwayat pemain. Tab Log di Google Sheet **tidak** ikut terhapus (tetap arsip).
 - **Giliran di luar combat** (keputusan pemilik repo: tiap orang tetap punya giliran aksi & jalan di luar combat): encounter tetap **"Di luar combat"** (`encounters.is_default = 1`, dibuat otomatis oleh `ensureDefaultEncounter` di `db.js`). Semua pemain (termasuk yang baru, dari dashboard atau Sheet) otomatis ikut; musuh tanpa encounter (atau kolom Encounter kosong di Sheet) masuk ke sini. Tidak bisa dihapus/diganti nama. Combat dimulai → "Di luar combat" **dijeda** (posisi disimpan); combat selesai → **otomatis lanjut**. Tombol "Jeda" untuk menghentikan manual. **Pindahkan musuh** antar-encounter (`enemyMove`, termasuk ke encounter baru) → otomatis keluar/masuk urutan giliran. Tracker hanya mencatat giliran siapa; jatah aksi/jalan tetap di meja (`TODO(rules)`).
 - **Keputusan aturan sementara** (pemilik repo, ditandai `TODO(rules)`): Sisa Turn status −1 saat **giliran pemilik status selesai** (0 = lepas; "Sebelumnya" tidak mengembalikan); HP dibatasi 0..max (tanpa overheal/Temp HP); status khusus class hanya untuk class-nya (kolom Class; ditolak untuk class lain/musuh, juga lewat Sheet); mekanik class **tidak otomatis** (pemain menekan sesuai hasil meja).
 
@@ -127,8 +128,6 @@ ssh -i ~/.ssh/oracle_vm_key -o IdentitiesOnly=yes ubuntu@129.225.0.217 'cd ~/dnd
 - Jangan menguji terhadap server yang sedang dipakai orang. Uji Sheet/HackMD/Outline memakai versi palsu di memori.
 
 ## Pekerjaan terbuka
-
-Belum di-deploy: giliran "Di luar combat" + pindah musuh (commit setelah `21e28b2`) — deploy setelah pemilik repo setuju.
 
 Untuk pemilik repo:
 
