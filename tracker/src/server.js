@@ -9,6 +9,11 @@ const { stmt, login, whoIs, logout, seedIfEmpty, seedInventoryIfEmpty } = requir
 const actions = require('./actions');
 const oauth = require('./oauth');
 
+// Sinkron Google Sheets: aktif kalau SHEET_ID & file kunci service account diisi.
+const SHEET_ID = process.env.SHEET_ID || '';
+const SHEET_KEY = process.env.GOOGLE_APPLICATION_CREDENTIALS || '';
+let sheetSync = null;
+
 const PORT = Number(process.env.PORT || 8792);
 const HOST = process.env.HOST || '127.0.0.1';
 // Di VM (di belakang nginx + HTTPS) set COOKIE_SECURE=1.
@@ -127,7 +132,14 @@ function dmState() {
     log: stmt.recentLog.all(50),
     wikiUsers: stmt.wikiUsers.all(), // DM-ONLY: kode Kontributor wiki
     wikiUrl: oauth.WIKI_URL,
+    sync: sheetSync ? sheetSync.status() : null, // DM-ONLY: status sinkron Sheet
   };
+}
+
+/** Kirim ulang state ke semua orang (dipakai setelah data berubah dari Sheet). */
+function broadcastAll() {
+  io.to('dm').emit('state', dmState());
+  for (const c of stmt.allChars.all()) io.to(`char:${c.id}`).emit('state', playerState(c.id));
 }
 
 function broadcastChange(charId) {
@@ -192,8 +204,24 @@ io.on('connection', (socket) => {
 });
 
 // ===== Mulai =====
-const codes = seedIfEmpty(rules);
-seedInventoryIfEmpty();
+let codes = null;
+if (SHEET_ID) {
+  // Data dari Sheet; tidak ada data contoh.
+  const { createSheetsClient } = require('./sheets-client');
+  const { createSync, loadCachedRules } = require('./sync');
+  loadCachedRules();
+  sheetSync = createSync({
+    client: createSheetsClient(SHEET_ID, SHEET_KEY),
+    onChange: broadcastAll,
+    onCycle: (st) => io.to('dm').emit('sync', st), // DM-ONLY
+    timeZone: process.env.SHEET_TZ || 'Asia/Makassar',
+  });
+  sheetSync.runOnce().finally(() => sheetSync.start(Number(process.env.SHEET_SYNC_MS || 10000)));
+  console.log('Sinkron Google Sheets aktif (tiap 10 detik).');
+} else {
+  codes = seedIfEmpty(rules);
+  seedInventoryIfEmpty();
+}
 if (codes) {
   console.log('\n=== DATA CONTOH dibuat. Kode login: ===');
   for (const [who, code] of Object.entries(codes)) console.log(`  ${who.padEnd(3)} : ${code}`);

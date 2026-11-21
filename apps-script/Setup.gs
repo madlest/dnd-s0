@@ -15,14 +15,19 @@ var TABS_ = [
   { name: 'Boost', headers: ['Class', 'Skill', 'Biaya MP', 'Bisa Diulang', 'Efek'] },
   { name: 'Feat', headers: ['Class', 'Skill', 'Level Buka', 'Efek'] },
   { name: 'ExtraSkill', lock: true, headers: ['Class', 'Level Buka', 'Nama', 'Biaya MP', 'Deskripsi'] },
-  { name: 'Item', headers: ['Nama', 'Efek', 'Pulih HP'] },
-  { name: 'Status', headers: ['Nama', 'Kategori', 'Deskripsi'] },
-  // --- Data sesi ---
-  { name: 'Akses', lock: true, headers: ['Kode', 'Peran', 'ID Karakter'] },
+  // Bisa Dipakai = FALSE untuk item yang tidak bisa "dipakai" (mis. Gold).
+  { name: 'Item', headers: ['Nama', 'Efek', 'Pulih HP', 'Bisa Dipakai'] },
+  // Maks Stack kosong = tidak bertumpuk.
+  { name: 'Status', headers: ['Nama', 'Kategori', 'Deskripsi', 'Maks Stack'] },
+  // --- Data sesi (sinkron dua arah dengan tracker; ID kosong = dibuatkan tracker) ---
+  // Peran: DM, Pemain, atau Kontributor (khusus edit wiki, wajib isi Nama). Kode kosong = dibuatkan tracker.
+  { name: 'Akses', lock: true, headers: ['ID', 'Kode', 'Peran', 'ID Karakter', 'Nama'] },
   { name: 'Karakter', headers: ['ID', 'Nama Pemain', 'Nama Karakter', 'Class', 'Level', 'HP', 'HP Max', 'MP', 'MP Max'] },
   { name: 'Inventori', headers: ['ID Karakter', 'Item', 'Jumlah'] },
-  { name: 'StatusAktif', headers: ['ID Karakter', 'Status', 'Stack', 'Sisa Turn', 'Catatan'] },
-  { name: 'Log', headers: ['Waktu', 'ID Karakter', 'Aksi', 'Perubahan'] },
+  // Target: Karakter atau Musuh. Stack 0 / Sisa Turn 0 = status lepas.
+  { name: 'StatusAktif', headers: ['ID', 'Target', 'ID Target', 'Status', 'Stack', 'Sisa Turn', 'Catatan'] },
+  // Diisi tracker (jangan diedit).
+  { name: 'Log', headers: ['Waktu', 'ID Karakter', 'Pelaku', 'Aksi', 'Perubahan'] },
   // MP Max kosong = musuh tidak punya MP.
   { name: 'Musuh', lock: true, headers: ['ID', 'Nama', 'HP', 'HP Max', 'MP', 'MP Max', 'AC', 'Catatan'] },
   { name: 'CatatanDM', lock: true, headers: ['Judul', 'Isi'] }
@@ -49,45 +54,46 @@ var CLASS_DATA_ = [
 // Pulih HP diisi hanya untuk item yang langsung menambah HP saat dipakai.
 var ITEM_DATA_ = [
   // TODO(rules): Healing Herb +15 atau +25 untuk class tertentu, belum diseragamkan.
-  ['Healing Herb', '+15 HP (beberapa class +25 HP, perlu diseragamkan)', 15],
-  ['Herb', 'To be cooked', ''],
-  ['Purified Herb', '+1 spell charge', ''],
-  ['Cursed Herb', 'To be cooked', ''],
-  ['Batu Asah', '+2 damage selama 3 turn berikutnya', ''],
-  ['Bom Asap', 'Membuat area 3x3 untuk bersembunyi', ''],
-  ['Bom Api', 'Area 3x3, 1d6 damage', ''],
-  ['Olesan Racun', 'Senjata: bonus 1d4 damage + racun untuk 1 serangan', ''],
-  ['Adrenalin', '+1 action tambahan di turn ini', ''],
-  ['Bandage Roll', 'Regen 20 HP selama 2 turn', ''],
-  ['Simbol Suci', 'Reroll 1 spell yang gagal (aktif hanya saat gagal)', ''],
-  ['Pisau Lempar', 'To be cooked', ''],
-  ['Suling', 'To be cooked', ''],
-  ['Gold', 'Mata uang', '']
+  ['Healing Herb', '+15 HP (beberapa class +25 HP, perlu diseragamkan)', 15, true],
+  ['Herb', 'To be cooked', '', true],
+  ['Purified Herb', '+1 spell charge', '', true],
+  ['Cursed Herb', 'To be cooked', '', true],
+  ['Batu Asah', '+2 damage selama 3 turn berikutnya', '', true],
+  ['Bom Asap', 'Membuat area 3x3 untuk bersembunyi', '', true],
+  ['Bom Api', 'Area 3x3, 1d6 damage', '', true],
+  ['Olesan Racun', 'Senjata: bonus 1d4 damage + racun untuk 1 serangan', '', true],
+  ['Adrenalin', '+1 action tambahan di turn ini', '', true],
+  ['Bandage Roll', 'Regen 20 HP selama 2 turn', '', true],
+  ['Simbol Suci', 'Reroll 1 spell yang gagal (aktif hanya saat gagal)', '', true],
+  ['Pisau Lempar', 'To be cooked', '', true],
+  ['Suling', 'To be cooked', '', true],
+  ['Gold', 'Mata uang', '', false]
 ];
 
 // Deskripsi dikosongkan: salin dari note Status Effects. ⚠ = di HackMD masih perlu dikonfirmasi.
+// TODO(rules): Crest & Katalis belum punya batas stack di catatan; sementara 999.
 var STATUS_DATA_ = [
-  ['Stun', 'Debuff', '⚠ perlu dikonfirmasi'],
-  ['Silenced', 'Debuff', '⚠ perlu dikonfirmasi'],
-  ['Weakened', 'Debuff', ''],
-  ['Vulnerable', 'Debuff', ''],
-  ['Slowed', 'Debuff', ''],
-  ['Dazed', 'Debuff', ''],
-  ['Shaken', 'Debuff', ''],
-  ['Frightened', 'Debuff', '⚠ perlu dikonfirmasi'],
-  ['Charmed', 'Debuff', '⚠ perlu dikonfirmasi'],
-  ['Knockback', 'Debuff', ''],
-  ['Mark', 'Debuff', ''],
-  ['Stealth', 'Buff & Kondisi', ''],
-  ['Temporary HP', 'Buff & Kondisi', '⚠ perlu dikonfirmasi'],
-  ['Lifesteal', 'Buff & Kondisi', ''],
-  ['Guaranteed Hit', 'Buff & Kondisi', ''],
-  ['Advantage', 'Buff & Kondisi', ''],
-  ['Disadvantage', 'Buff & Kondisi', ''],
-  ['Critical', 'Buff & Kondisi', '⚠ perlu dikonfirmasi'],
-  ['Tenet', 'Mekanik Class', 'Paladin, maks. 3 stack'],
-  ['Crest', 'Mekanik Class', 'Magician'],
-  ['Katalis', 'Mekanik Class', 'Alchemist']
+  ['Stun', 'Debuff', '⚠ perlu dikonfirmasi', ''],
+  ['Silenced', 'Debuff', '⚠ perlu dikonfirmasi', ''],
+  ['Weakened', 'Debuff', '', ''],
+  ['Vulnerable', 'Debuff', '', ''],
+  ['Slowed', 'Debuff', '', ''],
+  ['Dazed', 'Debuff', '', ''],
+  ['Shaken', 'Debuff', '', ''],
+  ['Frightened', 'Debuff', '⚠ perlu dikonfirmasi', ''],
+  ['Charmed', 'Debuff', '⚠ perlu dikonfirmasi', ''],
+  ['Knockback', 'Debuff', '', ''],
+  ['Mark', 'Debuff', '', ''],
+  ['Stealth', 'Buff & Kondisi', '', ''],
+  ['Temporary HP', 'Buff & Kondisi', '⚠ perlu dikonfirmasi', ''],
+  ['Lifesteal', 'Buff & Kondisi', '', ''],
+  ['Guaranteed Hit', 'Buff & Kondisi', '', ''],
+  ['Advantage', 'Buff & Kondisi', '', ''],
+  ['Disadvantage', 'Buff & Kondisi', '', ''],
+  ['Critical', 'Buff & Kondisi', '⚠ perlu dikonfirmasi', ''],
+  ['Tenet', 'Mekanik Class', 'Paladin, maks. 3 stack', 3],
+  ['Crest', 'Mekanik Class', 'Magician', 999],
+  ['Katalis', 'Mekanik Class', 'Alchemist', 999]
 ];
 
 var INITIAL_DATA_ = {
@@ -132,7 +138,7 @@ function setupSheets() {
     }
     if (tab.name === 'Akses') {
       // Kode DM pertama, dibuat acak. DM bisa menggantinya.
-      sh.getRange(2, 1, 1, 3).setValues([[randomCode_(), 'DM', '']]);
+      sh.getRange(2, 1, 1, 5).setValues([['', randomCode_(), 'DM', '', '']]);
     }
     if (tab.lock) sh.setTabColor('#cc0000');
     sh.autoResizeColumns(1, tab.headers.length);

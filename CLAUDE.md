@@ -64,11 +64,17 @@ Diputuskan 2026-11-21. Detail VM: lihat bagian "Server" di bawah.
 - **Versi**: pakai versi stabil terbaru yang cocok. Saat ini Node.js 26 LTS (lokal di `~/.local/opt/node`, bukan Node 18 bawaan sistem). npm 11 memblokir install script; library yang butuh (better-sqlite3) disetujui di `allowScripts` package.json.
 - **Data aturan**: Google Sheets (class, skill, boost, feat, item, status, ExtraSkill, akses). Dibaca server lewat service account. Sheet privat: hanya DM dan service account, **tidak pernah "Anyone with link"**.
 - **Data sesi**: SQLite di VM (HP, MP, status aktif, inventori, log) sebagai tempat kerja utama.
-- **Sinkron ke Sheets tiap 10 detik**:
-  - Karakter, Inventori, StatusAktif: **dua arah**, dibandingkan per sel terhadap snapshot terakhir. Kalau sel yang sama berubah di kedua sisi, **editan DM di sheet menang** dan dicatat di Log.
-  - Baris dikenali dari kolom ID. Baris baru di sheet ikut masuk; baris yang dihapus di sheet **tidak** menghapus data di aplikasi.
-  - Tab aturan (Class, Skill, Boost, Feat, Item, Status, ExtraSkill, Akses): sheet → aplikasi saja.
-  - Log: aplikasi → sheet (append).
+- **Sinkron ke Sheets tiap 10 detik** (dibangun 2026-11-21; kode: `tracker/src/sync.js`, `sheet-tabs.js`, `sheets-client.js`; aktif kalau env `SHEET_ID` diisi):
+  - Karakter, Musuh, Akses, Inventori, StatusAktif: **dua arah**, dibandingkan per sel terhadap snapshot terakhir. Kalau sel yang sama berubah di kedua sisi, **editan DM di sheet menang** dan dicatat di Log.
+  - Baris dikenali dari kolom ID (Inventori: pasangan ID Karakter + Item). ID kosong di sheet = dibuatkan tracker lalu ditulis ke sheet. Baris baru di sheet ikut masuk; baris yang dihapus di sheet **tidak** menghapus data di aplikasi (baris ditulis ulang). Data yang dihapus di aplikasi (musuh, item jumlah 0, status lepas, Kontributor) → barisnya dihapus di sheet.
+  - Nilai tidak valid di sheet tidak dipakai; nilai aplikasi ditulis ulang, peringatan tampil di dashboard DM.
+  - Akses **dua arah** (diputuskan 2026-11-21): kode Kontributor dari dashboard ikut ke sheet. Kode kosong di sheet = dibuatkan. Kolom: ID, Kode, Peran (DM/Pemain/Kontributor), ID Karakter, Nama.
+  - StatusAktif: kolom Target (Karakter/Musuh) + ID Target; status musuh ikut disinkron (sheet privat).
+  - Tab aturan (Class, Skill, Boost, Feat, Item, Status, ExtraSkill): sheet → aplikasi saja. Item punya kolom "Bisa Dipakai", Status punya "Maks Stack". Aturan terakhir disimpan di SQLite agar tetap jalan saat Google tidak bisa dihubungi.
+  - Log: aplikasi → sheet (append, kolom Pelaku, waktu Asia/Makassar).
+  - Kolom yang kurang ditambahkan otomatis oleh tracker (judul dikenali dari baris 1, urutan bebas).
+  - Pertama kali aktif: data sesi aplikasi **dihapus lalu diisi dari sheet** ("mulai dari Sheet", diputuskan 2026-11-21). Tanpa `SHEET_ID` (laptop/uji) tracker memakai data contoh.
+  - Hanya **satu** tracker yang boleh menyinkron satu sheet. Jangan jalankan sinkron di laptop terhadap sheet produksi.
   - Musuh (DM-only, tab merah): dua arah. Data musuh **tidak pernah** dikirim ke pemain (hanya ke room socket `dm`).
   - Nanti opsional: Apps Script `onEdit` di sheet memberi tahu server agar editan DM instan.
 - **Login**: kode per pemain (tab Akses). DM punya kode sendiri. Dicek di server pada setiap request dan koneksi socket; jangan percaya peran/ID dari browser.
@@ -85,7 +91,7 @@ Diputuskan 2026-11-21. Detail VM: lihat bagian "Server" di bawah.
 
 ### Deploy (aktif sejak 2026-11-21)
 
-- Kode di VM: `~/dnd-s0/{tracker,deploy}`. Docker Compose project `dnd-s0` (tracker, wiki = HedgeDoc 1.12.0, wiki-db = PostgreSQL 18). Rahasia di `~/dnd-s0/deploy/.env` (chmod 600, dibuat di VM, tidak ada di repo).
+- Kode di VM: `~/dnd-s0/{tracker,deploy}`. Docker Compose project `dnd-s0` (tracker, wiki = HedgeDoc 1.12.0, wiki-db = PostgreSQL 18). Rahasia di `~/dnd-s0/deploy/.env` (chmod 600, dibuat di VM, tidak ada di repo). Kunci service account Google di `~/dnd-s0/secrets/google.json` (di luar folder yang di-rsync, pemilik uid 1000 = user `node` di container, chmod 400). Di laptop: `~/.config/dnd-s0/service-account.json`.
 - nginx: `/etc/nginx/sites-available/dnd-s0` (HTTPS oleh certbot). Lihat `deploy/nginx/dnd-s0.conf` untuk versi sebelum certbot.
 - Update tracker (setelah `npm test` lulus di laptop):
   ```bash

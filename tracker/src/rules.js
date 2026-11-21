@@ -1,7 +1,7 @@
 // rules.js — data aturan (class, skill, boost, feat, Extra Skill).
 //
-// SEMENTARA: memakai data contoh di bawah. Nanti diganti data dari Google Sheets
-// (lewat setRules), tanpa perlu mengubah bagian lain.
+// Kalau sinkron Google Sheets aktif (SHEET_ID diisi), data di bawah diganti isi Sheet
+// lewat setRules (lihat sheet-tabs.js). Data contoh di bawah hanya untuk uji coba di laptop.
 //
 // Data class diambil dari HackMD "Class Lists". Skill di sini HANYA CONTOH untuk uji coba;
 // yang bertanda [CONTOH] bukan aturan asli.
@@ -82,9 +82,11 @@ const SAMPLE = {
 };
 
 let current = null;
+let currentRaw = null;
 
 /** Ganti seluruh data aturan (dipakai nanti oleh sinkron Google Sheets). */
 function setRules(raw) {
+  currentRaw = raw;
   const skills = raw.skills.map((s) => ({ ...s, id: `${s.cls}/${s.name}` }));
   const boosts = raw.boosts.map((b, i) => ({ ...b, id: `${b.skill}#${i}` }));
   current = {
@@ -134,9 +136,14 @@ function playerRulesFor(clsName) {
   };
 }
 
+/** Data mentah terakhir (bentuk yang diterima setRules). Dipakai sinkron Sheets. */
+function getRaw() {
+  return currentRaw;
+}
+
 /** Data aturan lengkap untuk DM, termasuk Extra Skill. */
 function dmRules() {
   return current;
 }
 
-module.exports = { setRules, getClass, getSkill, getBoost, getItem, getStatus, playerRulesFor, dmRules };
+module.exports = { setRules, getRaw, getClass, getSkill, getBoost, getItem, getStatus, playerRulesFor, dmRules };

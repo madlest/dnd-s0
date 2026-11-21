@@ -52,6 +52,13 @@
       </div>
 
       <div class="card side">
+        <div class="sync-box" id="syncBox" hidden>
+          <div><span id="syncDot" class="sync-dot"></span> <span id="syncText"></span></div>
+          <details id="syncWarnBox" hidden>
+            <summary id="syncWarnSum"></summary>
+            <ul id="syncWarn" class="small muted"></ul>
+          </details>
+        </div>
         <div class="section-title" style="margin-top:0">Log semua pemain</div>
         <ul class="log" id="log"></ul>
       </div>
@@ -78,7 +85,24 @@
       for (const [id, card] of map) if (!seen.has(id)) { card.root.remove(); map.delete(id); }
     }
 
-    const { send } = connect((state) => {
+    // Status sinkron Google Sheets (DM saja).
+    function renderSync(st) {
+      const box = document.getElementById('syncBox');
+      box.hidden = !st;
+      if (!st) return;
+      const ok = !st.error;
+      document.getElementById('syncDot').className = `sync-dot ${ok ? 'ok' : 'bad'}`;
+      const t = st.lastOk ? new Date(st.lastOk).toLocaleTimeString('id-ID') : '—';
+      document.getElementById('syncText').textContent = ok
+        ? `Sheet tersinkron ${t}`
+        : `Sinkron Sheet gagal: ${st.error} (terakhir berhasil ${t})`;
+      const warnBox = document.getElementById('syncWarnBox');
+      warnBox.hidden = !st.warnings.length;
+      document.getElementById('syncWarnSum').textContent = `${st.warnings.length} peringatan dari Sheet`;
+      document.getElementById('syncWarn').replaceChildren(...st.warnings.map((w) => el('li', {}, w)));
+    }
+
+    const { send, socket } = connect((state) => {
       if (state.role !== 'DM') { location.replace('/pemain'); return; }
       const grid = document.getElementById('chars');
       const key = JSON.stringify(state.rules);
@@ -99,10 +123,13 @@
 
       renderLog(document.getElementById('log'), state.log, { showChar: true });
       renderWikiUsers(state.wikiUsers);
+      renderSync(state.sync);
       const wl = document.getElementById('wikiLink');
       wl.hidden = !state.wikiUrl;
       if (state.wikiUrl) wl.href = state.wikiUrl;
     });
+
+    socket.on('sync', renderSync);
 
     // Daftar Kontributor wiki. Hapus = klik dua kali.
     let wikiKey = '';
