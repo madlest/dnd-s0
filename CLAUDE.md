@@ -11,7 +11,7 @@ Web app tracker karakter untuk campaign D&D homebrew **DnD S0**. Sistemnya memak
 - **DM**: dashboard semua pemain + musuh + encounter/turn, realtime.
 - **Data terpusat** di server, bukan di browser pemain. Keputusan final; jangan sarankan localStorage sebagai penyimpanan utama (localStorage hanya untuk kenyamanan tampilan, mis. encounter yang dipilih DM).
 - **Hosting**: VM Oracle Cloud milik pemilik repo. Domain: **<https://dnd.madlest.my.id>**.
-- Repo GitHub **privat**: `madlest/dnd-s0` (branch `main`).
+- Repo GitHub **privat**: `madlest/dnd-s0` (branch `main`). Rilis: **v0.1** (tag `v0.1` di commit `4d63b60`, 2026-11-21). Rilis berikutnya: tag `v0.x` + `gh release create` dengan catatan rilis berbahasa Indonesia.
 
 ## Tentang pemilik repo
 
