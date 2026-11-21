@@ -94,7 +94,7 @@ var STATUS_DATA_ = [
   ['Advantage', 'Buff & Kondisi', '', '', ''],
   ['Disadvantage', 'Buff & Kondisi', '', '', ''],
   ['Critical', 'Buff & Kondisi', '⚠ perlu dikonfirmasi', '', ''],
-  ['Tenet', 'Mekanik Class', 'Paladin, maks. 3 stack', 3],
+  ['Tenet', 'Mekanik Class', 'Paladin, maks. 3 stack', 3, 'Paladin'],
   ['Crest', 'Mekanik Class', 'Magician', 999, 'Magician'],
   ['Katalis', 'Mekanik Class', 'Alchemist', 999, 'Alchemist']
 ];
