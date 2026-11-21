@@ -19,6 +19,74 @@ const CACHE_MS = 10 * 1000;
 
 // html: false → HTML mentah di catatan tidak dijalankan (aman). breaks: true seperti HedgeDoc.
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
+md.use(containerPlugin);
+
+/**
+ * Blok ":::" ala HackMD/HedgeDoc (dibuat sendiri, tanpa library tambahan):
+ *   :::spoiler Judul ... :::   → <details> yang bisa dibuka
+ *   :::info / warning / success / danger ... ::: → kotak berwarna
+ * Boleh bersarang.
+ */
+function containerPlugin(mdi) {
+  const lineAt = (state, n) => state.src.slice(state.bMarks[n] + state.tShift[n], state.eMarks[n]);
+  mdi.block.ruler.before('fence', 'container', (state, startLine, endLine, silent) => {
+    if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+    const m = /^:::\s*(spoiler|info|warning|success|danger)\b\s*(.*)$/.exec(lineAt(state, startLine));
+    if (!m) return false;
+    if (silent) return true;
+    let next = startLine;
+    let depth = 1;
+    while (++next < endLine) {
+      const l = lineAt(state, next).trim();
+      if (/^:::\s*\S/.test(l)) depth += 1;
+      else if (l === ':::' && --depth === 0) break;
+    }
+    const oldParent = state.parentType;
+    const oldMax = state.lineMax;
+    state.parentType = 'container';
+    state.lineMax = next;
+    const open = state.push('container_open', 'div', 1);
+    open.block = true;
+    open.info = m[1];
+    open.meta = m[2].trim();
+    open.map = [startLine, next];
+    state.md.block.tokenize(state, startLine + 1, next);
+    const close = state.push('container_close', 'div', -1);
+    close.block = true;
+    close.info = m[1];
+    state.parentType = oldParent;
+    state.lineMax = oldMax;
+    state.line = Math.min(next + 1, endLine);
+    return true;
+  }, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
+  mdi.renderer.rules.container_open = (tokens, idx) => {
+    const t = tokens[idx];
+    if (t.info === 'spoiler') return `<details class="spoiler"><summary>${mdi.renderInline(t.meta || 'Spoiler')}</summary>\n`;
+    return `<div class="box box-${t.info}">\n`;
+  };
+  mdi.renderer.rules.container_close = (tokens, idx) => (tokens[idx].info === 'spoiler' ? '</details>\n' : '</div>\n');
+}
+
+/**
+ * Bersihkan sintaks khusus HackMD sebelum diubah ke HTML:
+ * blok <style> dan {%hackmd ... %} dibuang; ==teks== ditandai token (jadi <mark> setelahnya).
+ * Isi blok kode ``` tidak diubah.
+ */
+function preprocess(text, nonce) {
+  let inFence = false;
+  let inStyle = false;
+  const out = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+    if (!inFence) {
+      if (/^\s*<style[\s>]/i.test(line)) inStyle = true;
+      if (inStyle) { if (/<\/style>/i.test(line)) inStyle = false; continue; }
+      if (/^\s*\{%\s*hackmd\b.*%\}\s*$/i.test(line)) continue;
+      out.push(line.replace(/==(?=\S)([^=\n]*?\S)==/g, `MK${nonce}O$1MK${nonce}C`));
+    } else out.push(line);
+  }
+  return out.join('\n');
+}
 
 const key = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const findBy = (list, name, get) => list.find((x) => key(get(x)) === key(name));
@@ -66,17 +134,19 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
  * @param {Set<string>} pageIds catatan yang ada di daftar (link ke catatan ini dibuka di tracker)
  */
 function render(source, pageIds = new Set()) {
-  const text = String(source).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, ''); // buang metadata HedgeDoc (YAML)
+  const nonce = crypto.randomBytes(4).toString('hex');
+  const text = preprocess(String(source).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, ''), nonce); // buang metadata YAML
 
   // Penanda diganti token dulu, lalu token diganti <span> setelah markdown diubah jadi HTML.
-  const nonce = crypto.randomBytes(4).toString('hex');
   const found = [];
   const withTokens = text.replace(/\{\{([^{}\n]{1,120})\}\}/g, (all, inner) => {
     found.push({ inner: inner.trim(), value: resolve(inner) });
     return `PH${nonce}N${found.length - 1}E`;
   });
 
-  let html = md.render(withTokens);
+  let html = md.render(withTokens)
+    .replace(new RegExp(`MK${nonce}O`, 'g'), '<mark>')
+    .replace(new RegExp(`MK${nonce}C`, 'g'), '</mark>');
   html = html.replace(new RegExp(`PH${nonce}N(\\d+)E`, 'g'), (all, i) => {
     const f = found[Number(i)];
     return f.value === undefined

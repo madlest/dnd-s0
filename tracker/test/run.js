@@ -30,6 +30,9 @@ const FAKE_NOTES = {
     '### Detail', 'Herb {{Item.Healing Herb.PulihHP}} HP, Tenet {{Status.Tenet.MaksStack}}.',
     '## Lain', 'Salah {{Warrior.Tidak.Ada}}, rahasia {{Warrior.[CONTOH] Extra Skill Rahasia.MP}}.',
     '<script>alert(1)</script>', '[link](https://wiki.contoh.test/contoh-aturan#x) [jahat](javascript:alert(1))',
+    '{%hackmd @tim/gaya %}', '<style>', '.markdown-body { color: red; }', '</style>',
+    ':::spoiler Boost (pilih satu)', '* (+10 MP) ==Target **Stun**==', ':::info', 'Di dalam', ':::', ':::',
+    '```', 'kode ==tetap== :::spoiler', '```',
   ].join('\n'),
 };
 function startFakeWiki() {

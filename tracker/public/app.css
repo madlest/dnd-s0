@@ -302,3 +302,13 @@ a.button.small { font-size: 13px; min-height: 30px; padding: 2px 10px; }
 .fold > summary:hover > :is(h1, h2, h3, h4, h5, h6) { color: var(--accent); }
 .fold-body { padding-left: 1.1em; }
 .wiki-content > .fold-h1 > .fold-body, .wiki-content > .fold-h2 > .fold-body { padding-left: .4em; }
+
+/* Blok :::spoiler, :::info dll. & ==sorotan== (gaya HackMD) */
+.wiki-content details.spoiler { border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; margin: 8px 0; background: var(--panel-2); }
+.wiki-content details.spoiler > summary { cursor: pointer; font-weight: 600; color: var(--muted); }
+.wiki-content details.spoiler[open] > summary { margin-bottom: 6px; }
+.wiki-content .box { border-left: 3px solid var(--mp); background: var(--panel-2); border-radius: 6px; padding: 6px 12px; margin: 8px 0; }
+.wiki-content .box-warning { border-color: var(--accent); }
+.wiki-content .box-success { border-color: var(--ok); }
+.wiki-content .box-danger { border-color: var(--danger); }
+.wiki-content mark { background: rgba(224, 172, 82, .22); color: inherit; border-radius: 3px; padding: 0 2px; }

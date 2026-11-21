@@ -27,6 +27,11 @@ module.exports = async (t) => {
   check('link javascript: dibuang', !h.includes('href="javascript:'));
   check('link ke catatan di daftar dibuka di tracker', h.includes('href="/wiki#contoh-aturan"'));
 
+  check('spoiler jadi blok yang bisa dibuka', /<details class="spoiler"><summary>Boost \(pilih satu\)<\/summary>/.test(h));
+  check('spoiler bersarang + kotak info', h.includes('<div class="box box-info">') && h.indexOf('box-info') < h.lastIndexOf('</details>'));
+  check('==sorotan== jadi <mark>', h.includes('<mark>Target <strong>Stun</strong></mark>'));
+  check('<style> & {%hackmd%} dibuang', !h.includes('markdown-body') && !h.includes('hackmd'));
+  check('isi blok kode tidak diubah', h.includes('kode ==tetap== :::spoiler'));
   check('catatan di luar daftar ditolak', (await get('/api/wiki/features', p1)).status === 404);
   check('id aneh ditolak', (await get('/api/wiki/..%2F..%2Fetc', p1)).status === 404);
   const kode = await t.login('SALAHKODE');
