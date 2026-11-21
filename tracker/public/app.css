@@ -262,7 +262,7 @@ a.button.primary { background: var(--accent); border-color: var(--accent); color
 
 /* ===== Wiki ===== */
 .wiki-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; align-items: start; }
-.wiki-nav { position: sticky; top: 16px; }
+.wiki-nav { position: sticky; top: calc(var(--header-h, 56px) + 12px); max-height: calc(100vh - var(--header-h, 56px) - 24px); overflow-y: auto; }
 .wiki-nav ul { list-style: none; margin: 0; padding: 0; }
 .wiki-nav a { display: block; padding: 6px 8px; border-radius: 6px; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
 .wiki-nav a:hover { background: var(--panel-2); }
@@ -274,7 +274,9 @@ a.button.small { font-size: 13px; min-height: 30px; padding: 2px 10px; }
 @media (max-width: 720px) {
   .wiki-layout { grid-template-columns: 1fr; }
   .wiki-nav { position: static; }
+  .wiki-nav { max-height: none; overflow: visible; }
   .wiki-nav ul { display: flex; flex-wrap: wrap; gap: 4px; }
+  .wiki-nav ul.wiki-toc, .wiki-nav .wiki-toc ul { display: block; }
 }
 
 .wiki-content { line-height: 1.6; overflow-wrap: anywhere; }
@@ -549,3 +551,26 @@ header.top > div:first-child { display: flex; align-items: center; gap: 10px; fl
   .turn-bar #tbNext { min-width: 52px; }
   .turn-bar-info .chip { display: none; }
 }
+
+/* Daftar isi catatan (H1–H3, bisa dilipat): di menu kiri & di tempat [TOC] */
+.wiki-toc-box { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 8px; }
+.wiki-toc-box > summary { cursor: pointer; margin: 0 0 4px; }
+.wiki-toc, .wiki-toc ul { list-style: none; margin: 0; padding: 0; }
+.wiki-toc ul { padding-left: 10px; border-left: 1px solid var(--border); margin-left: 8px; }
+.wiki-toc a { display: block; padding: 3px 6px; border-radius: 6px; color: inherit; text-decoration: none; font-size: 14px; overflow-wrap: anywhere; }
+.wiki-toc a:hover { background: var(--panel-2); color: var(--accent); }
+.wiki-toc a.toc-l1 { font-weight: 600; }
+.wiki-toc a.toc-l3 { color: var(--muted); font-size: 13px; }
+.wiki-toc .toc-fold > summary { list-style: none; display: flex; align-items: center; gap: 2px; cursor: pointer; }
+.wiki-toc .toc-fold > summary::-webkit-details-marker { display: none; }
+.wiki-toc .toc-fold > summary::before { content: '▸'; color: var(--muted); width: 1em; text-align: center; flex: none; transition: transform .15s; }
+.wiki-toc .toc-fold[open] > summary::before { transform: rotate(90deg); }
+.wiki-toc .toc-fold > summary > a { flex: 1; min-width: 0; }
+.wiki-toc .toc-leaf > a { margin-left: 1em; }
+.wiki-content .wiki-toc-inline { border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); padding: 8px 12px; margin: 10px 0; }
+.wiki-content .wiki-toc-inline .section-title { margin-top: 0; }
+.wiki-content .wiki-toc a { color: inherit; }
+.wiki-content [id^="h-"] { scroll-margin-top: calc(var(--header-h, 56px) + 12px); }
+.wiki-content .flash { animation: wiki-flash 1.6s ease-out; border-radius: 4px; }
+@keyframes wiki-flash { from { background: rgba(224, 172, 82, .35); } to { background: transparent; } }
+.wiki-toc a.active { background: var(--panel-2); color: var(--accent); }

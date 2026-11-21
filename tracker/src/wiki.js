@@ -33,6 +33,37 @@ const CACHE_MS = 10 * 1000;
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
 md.use(containerPlugin);
 md.use(togglePlugin);
+md.use(headingIdPlugin);
+
+/**
+ * Id heading sama seperti HackMD (spasi → "-", tanda baca dibuang, huruf besar/kecil tetap;
+ * heading kembar → "-1", "-2", …), supaya link "note#Bagian" dari HackMD tetap mengarah ke bagian yang benar.
+ * Di HTML id diberi awalan "h-" supaya tidak bentrok dengan id halaman tracker.
+ * Heading H1–H3 dikumpulkan ke env.headings untuk daftar isi.
+ */
+function hackmdSlug(text) {
+  return String(text).trim().replace(/\s+/g, '-').replace(/[!"#$%&'()*+,./:;<=>?@[\\\]^`{|}~]/g, '');
+}
+function headingIdPlugin(mdi) {
+  mdi.core.ruler.push('heading_ids', (state) => {
+    const env = state.env || {};
+    const seen = env.seenIds || (env.seenIds = new Map());
+    const tokens = state.tokens;
+    for (let i = 0; i < tokens.length; i++) {
+      if (tokens[i].type !== 'heading_open') continue;
+      const inline = tokens[i + 1];
+      const raw = (inline.children || []).filter((c) => c.type === 'text' || c.type === 'code_inline').map((c) => c.content).join('');
+      const text = (env.clean ? env.clean(raw) : raw).trim();
+      const slug = hackmdSlug(text);
+      if (!slug) continue;
+      let id = slug;
+      if (seen.has(slug)) { const n = seen.get(slug) + 1; seen.set(slug, n); id = `${slug}-${n}`; } else seen.set(slug, 0);
+      tokens[i].attrSet('id', `h-${id}`);
+      const level = Number(tokens[i].tag.slice(1));
+      if (env.headings && level <= 3) env.headings.push({ level, text, id });
+    }
+  });
+}
 
 /**
  * Toggle block Outline: "+++" (3 atau lebih) ... "+++" dengan jumlah sama.
@@ -137,7 +168,9 @@ function preprocess(text, nonce) {
       if (/^\s*<style[\s>]/i.test(line)) inStyle = true;
       if (inStyle) { if (/<\/style>/i.test(line)) inStyle = false; continue; }
       if (/^\s*\{%\s*hackmd\b.*%\}\s*$/i.test(line)) continue;
-      out.push(line.replace(/==(?=\S)([^=\n]*?\S)==/g, `MK${nonce}O$1MK${nonce}C`));
+      // [TOC] ala HackMD → paragraf sendiri berisi token (jadi tempat daftar isi setelah diubah ke HTML).
+      if (/^\s*\[toc\]\s*$/i.test(line)) { out.push('', `TOC${nonce}X`, ''); continue; }
+      out.push(line.replace(/==(?=\S)((?:[^=\n]|=(?!=))*?\S)==/g, `MK${nonce}O$1MK${nonce}C`));
     } else out.push(line);
   }
   return out.join('\n');
@@ -187,7 +220,9 @@ const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /**
  * Ubah markdown catatan jadi HTML aman.
  * @param {string} source isi catatan
- * @param {object} [links] { ids: Set id catatan di daftar, urls: Map url Outline → id }
+ * @param {object} [links] { ids: Set id catatan di daftar, urls: Map url Outline → id,
+ *   map: Map alamat note → id, self: id catatan ini (untuk link "#Bagian" di catatan yang sama) }
+ * @returns {{ html, unresolved, toc: {level, text, id}[] }} toc = heading H1–H3 (id tanpa awalan "h-")
  */
 function render(source, links = {}) {
   const ids = links.ids || new Set();
@@ -204,7 +239,13 @@ function render(source, links = {}) {
     return `PH${nonce}N${found.length - 1}E`;
   });
 
-  let html = md.render(withTokens)
+  const env = {
+    headings: [],
+    // Teks heading untuk id & daftar isi: tanda ==mark== dibuang, penanda diganti nilainya.
+    clean: (s) => s.replace(new RegExp(`MK${nonce}[OC]`, 'g'), '')
+      .replace(new RegExp(`PH${nonce}N(\\d+)E`, 'g'), (all, i) => String(found[Number(i)].value ?? `{{${found[Number(i)].inner}}}`)),
+  };
+  let html = md.render(withTokens, env)
     .replace(new RegExp(`MK${nonce}O`, 'g'), '<mark>')
     .replace(new RegExp(`MK${nonce}C`, 'g'), '</mark>');
   html = html.replace(new RegExp(`PH${nonce}N(\\d+)E`, 'g'), (all, i) => {
@@ -214,13 +255,21 @@ function render(source, links = {}) {
       : `<span class="ph" title="{{${esc(f.inner)}}}">${esc(f.value)}</span>`;
   });
 
-  // Link ke note lain yang ada di daftar (HackMD dll.) → buka di tracker. #bagian & ?query diabaikan.
+  // Link ke note lain yang ada di daftar (HackMD dll.) → buka di tracker, termasuk #Bagian
+  // (alamat tracker: /wiki#<id catatan>/<bagian>). ?query diabaikan.
   if (links.map && links.map.size) {
-    html = html.replace(/href="([^"#?]+)[^"]*"/g, (all, url) => {
+    html = html.replace(/href="([^"#?]+)(?:\?[^"#]*)?(?:#([^"]*))?"/g, (all, url, anchor) => {
       const id = links.map.get(url.replace(/\/+$/, ''));
-      return id ? `href="/wiki#${encodeURIComponent(id)}"` : all;
+      if (!id) return all;
+      return `href="/wiki#${encodeURIComponent(id)}${anchor ? `/${anchor}` : ''}"`;
     });
   }
+  // Link "#Bagian" di catatan yang sama.
+  if (links.self) {
+    html = html.replace(/href="#([^"]+)"/g, (all, anchor) => `href="#${encodeURIComponent(links.self)}/${anchor}"`);
+  }
+  // [TOC] ala HackMD → tempat daftar isi (diisi di browser, bisa dilipat).
+  html = html.replace(new RegExp(`<p>TOC${nonce}X</p>`, 'g'), '<div class="wiki-toc-inline"></div>');
   // Link Outline (/doc/judul-xxxx, relatif atau lengkap) ke dokumen di daftar → buka di tracker.
   const base = WIKI_URL ? `(?:${reEsc(WIKI_URL)})?` : '';
   html = html.replace(new RegExp(`href="${base}(/doc/[A-Za-z0-9_-]+)(#[^"]*)?"`, 'g'),
@@ -237,7 +286,7 @@ function render(source, links = {}) {
   // Link keluar dibuka di tab baru.
   html = html.replace(/<a href="(https?:)/g, '<a target="_blank" rel="noopener noreferrer" href="$1');
 
-  return { html, unresolved: found.filter((f) => f.value === undefined).map((f) => f.inner) };
+  return { html, unresolved: found.filter((f) => f.value === undefined).map((f) => f.inner), toc: env.headings };
 }
 
 // ===== Sumber: Outline =====
@@ -371,8 +420,8 @@ async function page(id, forDM = false) {
       if (!meta) return { status: 404, error: 'Catatan ini tidak ada di daftar wiki.' };
       const doc = await outline('documents.info', { id });
       const urls = new Map(all.map((n) => [n.url, n.id]));
-      const { html, unresolved } = render(doc.text || '', { urls });
-      return { status: 200, id, title: doc.title || meta.title, html, unresolved, editUrl: forDM && WIKI_URL ? `${WIKI_URL}${meta.url}` : null };
+      const { html, unresolved, toc } = render(doc.text || '', { urls });
+      return { status: 200, id, title: doc.title || meta.title, html, unresolved, toc, editUrl: forDM && WIKI_URL ? `${WIKI_URL}${meta.url}` : null };
     }
     const pages = rules.wikiPages();
     const meta = pages.find((p) => p.id === id);
@@ -380,9 +429,9 @@ async function page(id, forDM = false) {
     const { text, stale } = await fetchPage(meta);
     const map = new Map();
     for (const p of pages) for (const a of p.aliases || []) map.set(a, p.id);
-    const { html, unresolved } = render(text, { ids: new Set(pages.map((p) => p.id)), map });
+    const { html, unresolved, toc } = render(text, { ids: new Set(pages.map((p) => p.id)), map, self: id });
     const editUrl = !forDM ? null : meta.edit || (WIKI_URL && !meta.src ? `${WIKI_URL}/${id}` : null);
-    return { status: 200, id, title: meta.title, html, unresolved, editUrl, stale };
+    return { status: 200, id, title: meta.title, html, unresolved, toc, editUrl, stale };
   } catch (err) {
     return { status: err.status || 502, error: errMsg(err) };
   }

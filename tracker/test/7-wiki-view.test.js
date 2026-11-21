@@ -14,7 +14,7 @@ module.exports = async (t) => {
   const r = await get('/api/wiki/contoh-aturan', p1);
   const pg = await r.json();
   const h = pg.html || '';
-  check('catatan tampil', r.status === 200 && h.includes('<h2>Warrior</h2>'), String(r.status));
+  check('catatan tampil', r.status === 200 && h.includes('<h2 id="h-Warrior">Warrior</h2>'), String(r.status));
   check('metadata YAML dibuang', !h.includes('tags: uji'));
   check('{{Warrior.HPMax}} → 50', />50<\/span>/.test(h));
   check('spasi & huruf diabaikan: Shield Slam MP → 20', h.includes('>20</span> MP'));

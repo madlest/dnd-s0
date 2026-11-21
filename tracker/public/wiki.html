@@ -24,6 +24,10 @@
       <nav class="card wiki-nav" aria-label="Daftar catatan">
         <div class="section-title" style="margin-top:0">Catatan</div>
         <ul id="pages"></ul>
+        <details class="wiki-toc-box" id="tocBox" open hidden>
+          <summary class="section-title">Isi catatan</summary>
+          <div id="toc"></div>
+        </details>
       </nav>
       <article class="card wiki-page">
         <div class="wiki-tools">
@@ -76,6 +80,63 @@
       }
     }
 
+    /** Alamat: #<id catatan> atau #<id catatan>/<bagian> (bagian = id heading ala HackMD). */
+    const pageHref = (id, anchor) => `#${encodeURIComponent(id)}${anchor ? `/${encodeURIComponent(anchor)}` : ''}`;
+    function parseHash() {
+      const h = location.hash.slice(1);
+      const i = h.indexOf('/');
+      const dec = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+      return i < 0 ? { id: dec(h), anchor: '' } : { id: dec(h.slice(0, i)), anchor: dec(h.slice(i + 1)) };
+    }
+
+    /**
+     * Daftar isi H1–H3 yang bisa dilipat: heading yang punya sub-bagian jadi <details>.
+     * Awalnya terlipat semua (kecuali kalau hanya ada satu judul utama).
+     */
+    function buildToc(headings, pageId) {
+      if (!headings || !headings.length) return null;
+      const root = { children: [] };
+      const stack = [{ level: 0, node: root }];
+      for (const h of headings) {
+        while (stack[stack.length - 1].level >= h.level) stack.pop();
+        const node = { h, children: [] };
+        stack[stack.length - 1].node.children.push(node);
+        stack.push({ level: h.level, node });
+      }
+      const item = (n, depth) => {
+        const a = el('a', { href: pageHref(pageId, n.h.id), class: `toc-l${n.h.level}` }, n.h.text);
+        if (!n.children.length) return el('li', { class: 'toc-leaf' }, a);
+        const d = el('details', { class: 'toc-fold', open: (depth === 0 && root.children.length === 1) || null });
+        d.append(el('summary', {}, a), el('ul', {}, ...n.children.map((c) => item(c, depth + 1))));
+        return el('li', {}, d);
+      };
+      return el('ul', { class: 'wiki-toc' }, ...root.children.map((c) => item(c, 0)));
+    }
+
+    /** Lompat ke bagian: buka semua lipatan di atasnya, gulir, lalu sorot sebentar. */
+    function goToAnchor(anchor) {
+      if (!anchor) return;
+      let target = document.getElementById(`h-${anchor}`);
+      if (!target) {
+        const want = `h-${anchor}`.toLowerCase();
+        target = [...$('content').querySelectorAll('[id^="h-"]')].find((x) => x.id.toLowerCase() === want);
+      }
+      if (!target) return;
+      // Tandai bagian ini di daftar isi menu kiri (dan buka lipatannya).
+      $('toc').querySelectorAll('a.active').forEach((a) => a.classList.remove('active'));
+      const link = $('toc').querySelector(`a[href="${CSS.escape(pageHref(loadedId, target.id.slice(2)))}"]`);
+      if (link) {
+        link.classList.add('active');
+        for (let p = link.parentElement; p && p !== $('toc'); p = p.parentElement) if (p.tagName === 'DETAILS') p.open = true;
+        link.scrollIntoView({ block: 'nearest' });
+      }
+      for (let p = target.parentElement; p && p !== document.body; p = p.parentElement) if (p.tagName === 'DETAILS') p.open = true;
+      target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      target.classList.remove('flash');
+      void target.offsetWidth;
+      target.classList.add('flash');
+    }
+
     /** Daftar catatan sebagai pohon folder (collection → dokumen → subdokumen). */
     function renderNav(activeId) {
       const ul = $('pages');
@@ -102,8 +163,12 @@
       }).flat());
     }
 
-    async function show(id) {
+    let loadedId = null;
+
+    async function show(id, anchor = '') {
+      loadedId = id;
       renderNav(id);
+      $('tocBox').hidden = true;
       const edit = $('edit');
       edit.hidden = true;
       if (!id) { $('title').textContent = 'Wiki'; $('content').replaceChildren(); $('info').textContent = ''; return; }
@@ -122,25 +187,40 @@
       const box = $('content');
       box.innerHTML = data.html; // HTML sudah dibersihkan di server (markdown-it tanpa HTML mentah)
       foldHeadings(box);
+      // Daftar isi: di menu kiri, dan di tempat [TOC] kalau catatan memakainya.
+      const toc = buildToc(data.toc, id);
+      $('toc').replaceChildren(...(toc ? [toc] : []));
+      $('tocBox').hidden = !toc;
+      box.querySelectorAll('.wiki-toc-inline').forEach((slot) => {
+        const t = buildToc(data.toc, id);
+        if (t) slot.replaceChildren(el('div', { class: 'section-title' }, 'Daftar isi'), t);
+      });
+      goToAnchor(anchor);
       $('info').textContent = [
         data.stale ? '⚠ HackMD sedang tidak bisa dihubungi; ini versi terakhir yang tersimpan.' : '',
         data.unresolved.length && data.editUrl ? `⚠ ${data.unresolved.length} penanda tidak dikenal (ditandai merah).` : '',
       ].filter(Boolean).join(' ');
     }
 
-    const current = () => decodeURIComponent(location.hash.slice(1));
+    /** Pindah sesuai alamat: catatan lain → muat; catatan yang sama → cukup lompat ke bagiannya. */
+    function route(force = false) {
+      const { id, anchor } = parseHash();
+      if (!force && id && id === loadedId) { goToAnchor(anchor); return; }
+      show(id, anchor);
+    }
 
     async function init() {
       const r = await fetch('/api/wiki');
       if (r.status === 401) { location.replace('/'); return; }
       list = await r.json();
       $('back').href = list.role === 'DM' ? '/dm' : '/pemain';
-      if (!current() && allPages().length) { location.replace(`#${allPages()[0].id}`); }
-      show(current());
+      if (window.matchMedia('(max-width: 720px)').matches) $('tocBox').open = false; // HP: daftar isi terlipat
+      if (!parseHash().id && allPages().length) { location.replace(pageHref(allPages()[0].id)); }
+      route(true);
     }
 
-    window.addEventListener('hashchange', () => show(current()));
-    $('reload').addEventListener('click', () => show(current()));
+    window.addEventListener('hashchange', () => route());
+    $('reload').addEventListener('click', () => route(true));
     $('openAll').addEventListener('click', () => document.querySelectorAll('#content details').forEach((d) => { d.open = true; }));
     $('closeAll').addEventListener('click', () => document.querySelectorAll('#content details').forEach((d) => { d.open = false; }));
     init();

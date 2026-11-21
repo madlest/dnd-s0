@@ -59,7 +59,7 @@ module.exports = async (t) => {
       tree[0].children[1].children[0].title === 'Detail Warrior');
 
     const home = await wiki.page('d-home', false);
-    check('dokumen tampil', home.status === 200 && home.html.includes('<h1>Pembuka</h1>'), home.error || '');
+    check('dokumen tampil', home.status === 200 && home.html.includes('<h1 id="h-Pembuka">Pembuka</h1>'), home.error || '');
     check('link antar-dokumen Outline → tracker', home.html.includes('href="/wiki#d-class"'));
     check('gambar lewat tracker', home.html.includes('src="/api/wiki-file/11111111-2222-3333-4444-555555555555"'));
     check('pemain tidak dapat alamat edit', home.editUrl === null);

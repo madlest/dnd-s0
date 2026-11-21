@@ -8,7 +8,7 @@ module.exports = async (t) => {
   const origin = `http://127.0.0.1:${WIKI.hackmdPort}`;
   let down = false;
   const NOTES = {
-    '@tim/Home': `---\ntags: x\n---\n# Home\nLihat [Kelas](${origin}/AbCdEf123#Warrior) dan [luar](https://example.com).`,
+    '@tim/Home': `---\ntags: x\n---\n# Home\n[TOC]\nLihat [Kelas](${origin}/AbCdEf123#Warrior) dan [luar](https://example.com). Ke [bawah](#Bonus-Action).\n## Bonus Action\nx\n## Status Effects & Istilah\n### Melee\n#### Terlalu dalam\n### Melee\ny`,
     AbCdEf123: '# Class Lists\n## Warrior\nHP 50\n### Skills\nSkill umum\n### Extra Skill\n:::spoiler Level 3\n* Jurus Rahasia : bocor\n:::\n#### Sub rahasia\nmasih rahasia\n### Senjata\nPedang',
     '@tim/Privat': null,
   };
@@ -47,8 +47,14 @@ module.exports = async (t) => {
     check('note tanpa folder di akar', tree[0].children.some((n) => n.id === priv.id));
 
     const h = await wiki.page(home.id, true);
-    check('note HackMD tampil', h.status === 200 && h.html.includes('<h1>Home</h1>') && !h.html.includes('tags: x'), h.error || '');
-    check('link ke note lain (alamat kedua) → tracker', h.html.includes(`href="/wiki#${encodeURIComponent(cls.id)}"`));
+    check('note HackMD tampil', h.status === 200 && h.html.includes('<h1 id="h-Home">Home</h1>') && !h.html.includes('tags: x'), h.error || '');
+    check('link ke note lain (alamat kedua) → tracker + bagiannya', h.html.includes(`href="/wiki#${encodeURIComponent(cls.id)}/Warrior"`), h.html);
+    check('link "#Bagian" di note yang sama → tracker', h.html.includes(`href="#${encodeURIComponent(home.id)}/Bonus-Action"`));
+    check('id heading sama seperti HackMD', h.html.includes('id="h-Bonus-Action"') && h.html.includes('id="h-Status-Effects--Istilah"'));
+    check('heading kembar → -1 (seperti HackMD)', h.html.includes('id="h-Melee"') && h.html.includes('id="h-Melee-1"'));
+    check('daftar isi H1–H3 saja', JSON.stringify(h.toc.map((x) => `${x.level}${x.id}`)) === JSON.stringify(['1Home', '2Bonus-Action', '2Status-Effects--Istilah', '3Melee', '3Melee-1']), JSON.stringify(h.toc));
+    check('==sorotan== boleh berisi "="', wiki.render('==DC = 8==').html.includes('<mark>DC = 8</mark>'));
+    check('[TOC] → tempat daftar isi', h.html.includes('<div class="wiki-toc-inline"></div>') && !h.html.includes('[TOC]'));
     check('link luar tetap', h.html.includes('href="https://example.com"'));
     check('DM dapat link edit HackMD', h.editUrl === `${origin}/@tim/Home`);
     check('pemain tidak dapat link edit', (await wiki.page(home.id, false)).editUrl === null);
@@ -56,6 +62,7 @@ module.exports = async (t) => {
     const c = await wiki.page(cls.id);
     check('bagian "Extra Skill" (dan subjudulnya) SELALU dibuang', c.status === 200 && !/Rahasia|rahasia|bocor/.test(c.html), c.html);
     check('bagian setelahnya tetap tampil', c.html.includes('Senjata') && c.html.includes('Skill umum'));
+    check('Extra Skill tidak masuk daftar isi', c.toc.every((x) => !/extra|rahasia/i.test(x.text)) && c.toc.some((x) => x.text === 'Senjata'));
 
     const p = await wiki.page(priv.id);
     check('note privat → pesan jelas', p.status === 502 && /privat/i.test(p.error), p.error);
