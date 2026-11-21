@@ -96,8 +96,11 @@ const q = {
 //   all() / one(key) : data tracker dalam bentuk baris Sheet
 //   save(ctx)    : simpan dari Sheet → { key } | { deleted: true } | { rejected: 'alasan' }
 
-const KARAKTER_H = ['ID', 'Nama Pemain', 'Nama Karakter', 'Class', 'Level', 'HP', 'HP Max', 'MP', 'MP Max'];
-const charRow = (c) => toRow(KARAKTER_H, [c.id, c.player_name, c.char_name, c.class, c.level, c.hp, c.hp_max, c.mp, c.mp_max]);
+// Arsip / Dimainkan DM: "Ya" atau kosong.
+const KARAKTER_H = ['ID', 'Nama Pemain', 'Nama Karakter', 'Class', 'Level', 'HP', 'HP Max', 'MP', 'MP Max', 'Arsip', 'Dimainkan DM'];
+const yaKosong = (v) => (v ? 'Ya' : '');
+const charRow = (c) => toRow(KARAKTER_H, [c.id, c.player_name, c.char_name, c.class, c.level, c.hp, c.hp_max, c.mp, c.mp_max, yaKosong(c.archived), yaKosong(c.dm_played)]);
+const yesNo = (s) => (s === '' || isFalse(s) ? false : isTrue(s) ? true : undefined);
 
 const karakter = {
   tab: 'Karakter',
@@ -105,7 +108,7 @@ const karakter = {
   numeric: new Set(['Level', 'HP', 'HP Max', 'MP', 'MP Max']),
   keyOf: (o) => o.ID,
   autoKey: true,
-  appCanDelete: false,
+  appCanDelete: true, // karakter dihapus permanen di dashboard DM → barisnya ikut dihapus
   all: () => new Map(stmt.allChars.all().map((c) => [c.id, charRow(c)])),
   one: (key) => { const c = stmt.getChar.get(key); return c ? charRow(c) : null; },
   save(ctx) {
@@ -132,7 +135,14 @@ const karakter = {
       char_name: field(ctx, 'Nama Karakter', text(60, false), cur?.char_name ?? ''),
       class: clsName, level, hp, hp_max: hpMax, mp, mp_max: mpMax,
     });
-    if (!cur) stmt.partAdd.run(ensureDefaultEncounter(), 'char', id, null); // ikut giliran "Penjelajahan"
+    const archived = field(ctx, 'Arsip', yesNo, !!cur?.archived);
+    const dmPlayed = field(ctx, 'Dimainkan DM', yesNo, !!cur?.dm_played);
+    stmt.setDmPlayed.run(dmPlayed ? 1 : 0, id);
+    if (!cur && !archived) stmt.partAdd.run(ensureDefaultEncounter(), 'char', id, null); // ikut giliran "Penjelajahan"
+    if (!cur && archived) stmt.setArchived.run(1, id);
+    if (cur && archived !== !!cur.archived) {
+      require('./actions').applyArchive(stmt.getChar.get(id), archived, SHEET_ACTOR); // keluar/masuk giliran dll.
+    }
     if (cur) {
       const change = [cur.hp !== hp && `HP ${cur.hp} → ${hp}`, cur.mp !== mp && `MP ${cur.mp} → ${mp}`].filter(Boolean).join(', ');
       if (change) logSheet(id, 'Ubah dari Sheet', change);

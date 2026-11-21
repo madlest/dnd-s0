@@ -22,13 +22,18 @@
   </header>
   <main class="player-main">
     <div class="p-left">
+    <div id="dmBanner" class="card dm-play-banner" hidden>
+      <span class="chip chip-dm">🎲 Dimainkan DM</span>
+      <span class="grow small">Kamu (DM) memainkan karakter ini. Cast &amp; aksi langsung berlaku tanpa persetujuan.</span>
+      <a class="button ghost small" href="/dm">← Dashboard DM</a>
+    </div>
     <div id="turn" class="card turn-banner" hidden></div>
     <form id="report" class="card report-form" hidden>
       <div class="report-head">
         <strong id="repTitle">Lapor aksi</strong>
         <button type="button" class="ghost small" id="repClose">Batal</button>
       </div>
-      <p class="muted small">Isi hasil dari meja (dadu). Laporan dikirim ke DM untuk disetujui.</p>
+      <p class="muted small" id="repHint">Isi hasil dari meja (dadu). Laporan dikirim ke DM untuk disetujui.</p>
       <div class="report-grid">
         <label class="grow">Target <select name="target" required></select></label>
         <div class="rep-hit" role="radiogroup" aria-label="Hasil">
@@ -44,7 +49,7 @@
         <label class="grow wide">Catatan (opsional) <input name="note" maxlength="200" placeholder="mis. kritikal"></label>
       </div>
       <datalist id="repStatusList"></datalist>
-      <button type="submit" class="primary">Kirim ke DM</button>
+      <button type="submit" class="primary" id="repSubmit">Kirim ke DM</button>
     </form>
     <div id="char"></div>
     </div>
@@ -66,6 +71,15 @@
     let rulesKey = '';
     let last = null;
     const repForm = document.getElementById('report');
+    // DM memainkan karakter (karakter "Dimainkan DM"): /pemain?as=K5. Aksi langsung diterapkan.
+    const asId = new URLSearchParams(location.search).get('as') || '';
+    let dmMode = false;
+    function enterDmMode() {
+      dmMode = true;
+      document.getElementById('dmBanner').hidden = false;
+      document.getElementById('repHint').textContent = 'Isi hasil dari meja (dadu). Kamu DM: hasilnya langsung diterapkan.';
+      document.getElementById('repSubmit').textContent = 'Terapkan';
+    }
     const inEncounter = () => last && last.encounter && last.encounter.order.some((x) => x.me);
 
     /** Buka formulir laporan aksi (setelah Cast atau tombol Serang). Hanya saat ikut encounter berjalan. */
@@ -93,6 +107,17 @@
     repForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = repForm.elements;
+      if (dmMode) {
+        // DM: langsung terapkan lewat Aksi cepat (pelaku = karakter ini).
+        if (f.hit.value !== '1') { repForm.hidden = true; toast('Meleset — tidak ada perubahan.'); return; }
+        const me = last.encounter.order.find((x) => x.me);
+        const done = await send('encAction', {
+          id: last.encounter.id, actorPartId: me ? me.id : null, targetPartId: f.target.value,
+          kind: f.kind.value, amount: f.amount.value, status: f.status.value, turns: f.turns.value,
+        });
+        if (done) { repForm.hidden = true; toast('Aksi diterapkan.'); }
+        return;
+      }
       const ok = await send('actionReport', {
         skill: repForm.dataset.skill, targetPartId: f.target.value, hit: f.hit.value === '1', kind: f.kind.value,
         amount: f.amount.value, status: f.status.value, turns: f.turns.value, note: f.note.value,
@@ -127,7 +152,7 @@
         el('ol', { class: 'turn-order' }, ...enc.order.map((x) =>
           el('li', { class: [x.current ? 'current' : '', x.me ? 'me' : '', x.kind === 'enemy' ? 'enemy' : ''].filter(Boolean).join(' ') || null }, x.name))),
         enc.order.some((x) => x.me)
-          ? el('div', { class: 'turn-actions' }, el('button', { type: 'button', class: mine ? 'primary small' : 'small', onclick: () => openReport('Serangan') }, '⚔ Serang (lapor ke DM)'))
+          ? el('div', { class: 'turn-actions' }, el('button', { type: 'button', class: mine ? 'primary small' : 'small', onclick: () => openReport('Serangan') }, dmMode ? '⚔ Serang' : '⚔ Serang (lapor ke DM)'))
           : '',
       );
       if (!enc.order.some((x) => x.me)) repForm.hidden = true;
@@ -136,6 +161,7 @@
     const { send } = connect((state) => {
       if (state.error) { toast(state.error, 'error'); return; }
       if (state.role !== 'Pemain') { location.replace('/dm'); return; }
+      if (state.asDM && !dmMode) enterDmMode(); // hanya kalau server memastikan ini memang DM
 
       // Buat ulang kartu hanya kalau aturan berubah; selain itu cukup update angka.
       const key = JSON.stringify(state.rules);
@@ -151,12 +177,12 @@
       } else {
         card.update(state.character, state.inventory, state.statuses);
       }
-      document.title = `${state.character.char_name} — DnD S0`;
+      document.title = `${dmMode ? '🎲 ' : ''}${state.character.char_name} — DnD S0`;
       last = state;
       renderTurn(state.encounter);
-      renderReports(state.reports || []);
+      renderReports(dmMode ? [] : state.reports || []);
       renderLog(document.getElementById('log'), state.log);
-    });
+    }, { query: asId ? { as: asId } : {} });
   </script>
 </body>
 </html>

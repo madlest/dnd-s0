@@ -25,7 +25,7 @@ var TABS_ = [
   // --- Data sesi (sinkron dua arah dengan tracker; ID kosong = dibuatkan tracker) ---
   // Peran: DM, Pemain, atau Kontributor (khusus edit wiki, wajib isi Nama). Kode kosong = dibuatkan tracker.
   { name: 'Akses', lock: true, headers: ['ID', 'Kode', 'Peran', 'ID Karakter', 'Nama'] },
-  { name: 'Karakter', headers: ['ID', 'Nama Pemain', 'Nama Karakter', 'Class', 'Level', 'HP', 'HP Max', 'MP', 'MP Max'] },
+  { name: 'Karakter', headers: ['ID', 'Nama Pemain', 'Nama Karakter', 'Class', 'Level', 'HP', 'HP Max', 'MP', 'MP Max', 'Arsip', 'Dimainkan DM'] },
   { name: 'Inventori', headers: ['ID Karakter', 'Item', 'Jumlah'] },
   // Target: Karakter atau Musuh. Stack 0 / Sisa Turn 0 = status lepas.
   { name: 'StatusAktif', headers: ['ID', 'Target', 'ID Target', 'Status', 'Stack', 'Sisa Turn', 'Catatan'] },

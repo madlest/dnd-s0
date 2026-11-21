@@ -77,7 +77,7 @@ module.exports = async (t) => {
     const DM = { role: 'DM' };
 
     // Data tracker lama (harus terhapus saat "mulai dari Sheet").
-    stmt.insertChar.run({ id: 'X9', player_name: '', char_name: 'Lama', class: 'Warrior', level: 1, hp: 1, hp_max: 50, mp: 1, mp_max: 45 });
+    stmt.insertChar.run({ id: 'X9', player_name: '', char_name: 'Lama', class: 'Warrior', level: 1, hp: 1, hp_max: 50, mp: 1, mp_max: 45, dm_played: 0 });
 
     // Sheet seperti hasil Setup.gs versi lama (kolom belum lengkap).
     const sheet = fakeSheet({
@@ -232,6 +232,32 @@ module.exports = async (t) => {
     st = await run();
     check('Kontributor baru di Sheet (kode dibuatkan)', stmt.wikiUsers.all().some((u) => u.name === 'Sari'));
     check('kode dobel ditolak', !stmt.wikiUsers.all().some((u) => u.name === 'Dobel') && stmt.getAccess.get('DMKODE01').role === 'DM');
+
+    // ===== Arsip / Dimainkan DM / hapus permanen =====
+    check('kolom Arsip & Dimainkan DM ditambahkan', head('Karakter').includes('Arsip') && head('Karakter').includes('Dimainkan DM'));
+    const defEnc = () => stmt.encDefault.get();
+    const inDef = (id) => stmt.partOf.all(defEnc().id).some((p) => p.kind === 'char' && p.ref_id === id);
+    sheet.set('Karakter', { ID: 'K2' }, 'Arsip', 'Ya');
+    await run();
+    check('Arsip = Ya di Sheet → diarsipkan & keluar giliran', stmt.getChar.get('K2').archived === 1 && !inDef('K2'));
+    sheet.set('Karakter', { ID: 'K2' }, 'Arsip', '');
+    sheet.set('Karakter', { ID: 'K2' }, 'Dimainkan DM', 'ya');
+    await run();
+    check('Arsip dikosongkan → dipulihkan; Dimainkan DM = ya', stmt.getChar.get('K2').archived === 0 && inDef('K2') && stmt.getChar.get('K2').dm_played === 1);
+    check('nilai ditulis rapi ke Sheet ("Ya")', sheet.rows('Karakter').find((r) => r.ID === 'K2')['Dimainkan DM'] === 'Ya');
+    actions.charArchive(DM, { id: 'K2', archived: true });
+    await run();
+    check('diarsipkan di tracker → Sheet "Ya"', sheet.rows('Karakter').find((r) => r.ID === 'K2').Arsip === 'Ya');
+    actions.setItemQty(DM, { charId: 'K2', item: 'Healing Herb', qty: 1 });
+    await run();
+    check('baris inventori K2 ada', sheet.rows('Inventori').some((r) => r['ID Karakter'] === 'K2'));
+    actions.charDelete(DM, { id: 'K2' });
+    await run();
+    check('hapus permanen → baris Karakter, Akses, Inventori ikut terhapus di Sheet',
+      !sheet.rows('Karakter').some((r) => r.ID === 'K2') && !sheet.rows('Akses').some((r) => r['ID Karakter'] === 'K2') &&
+      !sheet.rows('Inventori').some((r) => r['ID Karakter'] === 'K2'));
+    await run();
+    check('tidak dibuat ulang dari Sheet', !stmt.getChar.get('K2'));
 
     // ===== Google tidak bisa dihubungi =====
     const realRead = sheet.read;

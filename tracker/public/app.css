@@ -595,3 +595,19 @@ span.tag { cursor: default; }
 .wiki-results .res-snip { display: block; color: var(--muted); font-size: 14px; margin-top: 2px; overflow-wrap: anywhere; }
 .wiki-results li > .wiki-tags { padding: 0 10px 6px; }
 .wiki-results mark { background: rgba(224, 172, 82, .28); color: inherit; border-radius: 3px; padding: 0 1px; }
+
+/* Kartu karakter (DM): bagian bawah — kode / karakter DM, Mainkan, Arsipkan */
+.char-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+.char-foot .code-chip { margin-top: 0; }
+.char-foot .grow { flex: 1; }
+.chip-dm { background: color-mix(in srgb, var(--mp) 22%, transparent); color: var(--mp); font-weight: 600; }
+label.check { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; white-space: nowrap; align-self: end; min-height: 36px; }
+.archive-panel { margin-top: 12px; }
+.archive-panel > summary { cursor: pointer; font-weight: 600; }
+.archive-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.archive-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
+.archive-list .grow { flex: 1; min-width: 160px; overflow-wrap: anywhere; }
+.tc-play { margin-left: 6px; color: var(--mp); text-decoration: none; font-size: 12px; }
+.tc-play:hover { color: var(--accent); }
+/* Halaman pemain yang dimainkan DM */
+.dm-play-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-left: 3px solid var(--mp); }

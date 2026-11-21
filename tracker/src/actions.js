@@ -410,14 +410,88 @@ function charAdd(user, p) {
   const cls = rules.getClass(String(p.cls || ''));
   if (!cls) throw new ActionError('Class tidak dikenal.');
   const level = parseIntIn(p.level ?? 1, 1, 99, 'Level');
+  const dmPlayed = p.dmPlayed === true;
   return db.transaction(() => {
     const id = nextCharId();
-    stmt.insertChar.run({ id, player_name: playerName, char_name: charName, class: cls.name, level, hp: cls.hpMax, hp_max: cls.hpMax, mp: cls.mpMax, mp_max: cls.mpMax });
-    stmt.insertAccess.run(newUniqueCode(), 'Pemain', id);
+    stmt.insertChar.run({ id, player_name: playerName, char_name: charName, class: cls.name, level, hp: cls.hpMax, hp_max: cls.hpMax, mp: cls.mpMax, mp_max: cls.mpMax, dm_played: dmPlayed ? 1 : 0 });
+    if (!dmPlayed) stmt.insertAccess.run(newUniqueCode(), 'Pemain', id); // karakter DM tidak punya kode login
     stmt.partAdd.run(ensureDefaultEncounter(), 'char', id, null); // ikut giliran "Penjelajahan"
-    stmt.insertLog.run(id, 'DM', 'Karakter baru', `${charName} (${cls.name} Lv ${level})`);
+    stmt.insertLog.run(id, 'DM', 'Karakter baru', `${charName} (${cls.name} Lv ${level})${dmPlayed ? ' · dimainkan DM' : ''}`);
     return ALL;
   })();
+}
+
+const charLabel = (c) => c.char_name || c.id;
+
+/**
+ * Arsipkan / pulihkan karakter (dipakai dashboard DM & kolom "Arsip" di Sheet).
+ * Arsip: keluar dari semua urutan giliran, laporan yang menunggu ditolak, kode loginnya tidak bisa dipakai
+ * (dicek di db.js). Data lain (HP, item, status, kode) tetap, jadi bisa dipulihkan.
+ * Pulihkan: ikut giliran "Penjelajahan" lagi.
+ */
+function applyArchive(ch, on, actor = 'DM') {
+  if (!!ch.archived === on) return false;
+  stmt.setArchived.run(on ? 1 : 0, ch.id);
+  if (on) {
+    for (const part of db.prepare("SELECT * FROM encounter_participants WHERE kind = 'char' AND ref_id = ?").all(ch.id)) removeParticipantRow(part);
+    db.prepare("UPDATE action_reports SET state = 'ditolak' WHERE char_id = ? AND state = 'menunggu'").run(ch.id);
+    stmt.insertLog.run(null, actor, 'Karakter diarsipkan', charLabel(ch));
+  } else {
+    stmt.partAdd.run(ensureDefaultEncounter(), 'char', ch.id, null);
+    stmt.insertLog.run(ch.id, actor, 'Karakter dipulihkan', charLabel(ch));
+  }
+  return true;
+}
+
+function charArchive(user, p) {
+  requireDM(user);
+  const ch = stmt.getChar.get(String(p.id));
+  if (!ch) throw new ActionError('Karakter tidak ditemukan.');
+  db.transaction(() => applyArchive(ch, p.archived !== false))();
+  return ALL;
+}
+
+/**
+ * Hapus karakter PERMANEN: hanya dari arsip (harus diarsipkan dulu).
+ * Ikut terhapus: kode login (+ sesinya), inventori, status, laporan aksi, tempat di giliran.
+ * Log lama tetap ada (arsip); baris di Google Sheet ikut dihapus oleh sinkron.
+ */
+function charDelete(user, p) {
+  requireDM(user);
+  const ch = stmt.getChar.get(String(p.id));
+  if (!ch) throw new ActionError('Karakter tidak ditemukan.');
+  if (!ch.archived) throw new ActionError('Arsipkan karakter dulu sebelum menghapus permanen.');
+  db.transaction(() => {
+    for (const part of db.prepare("SELECT * FROM encounter_participants WHERE kind = 'char' AND ref_id = ?").all(ch.id)) removeParticipantRow(part);
+    db.prepare('DELETE FROM sessions WHERE code IN (SELECT code FROM access WHERE char_id = ?)').run(ch.id);
+    db.prepare('DELETE FROM access WHERE char_id = ?').run(ch.id);
+    db.prepare('DELETE FROM inventory WHERE char_id = ?').run(ch.id);
+    db.prepare('DELETE FROM action_reports WHERE char_id = ?').run(ch.id);
+    stmt.statusDeleteTarget.run('char', ch.id);
+    db.prepare('DELETE FROM characters WHERE id = ?').run(ch.id);
+    stmt.insertLog.run(null, 'DM', 'Karakter dihapus permanen', `${charLabel(ch)} (${ch.class})`);
+  })();
+  return ALL;
+}
+
+/**
+ * Tandai karakter dimainkan DM (anggota party tanpa pemain) atau dimainkan pemain.
+ * Selama dimainkan DM, kode login pemainnya tidak bisa dipakai (dicek di db.js) tapi tidak dihapus.
+ * Kembali ke pemain: kode lama berlaku lagi; kalau belum punya kode, dibuatkan.
+ */
+function charSetDmPlayed(user, p) {
+  requireDM(user);
+  const ch = stmt.getChar.get(String(p.id));
+  if (!ch) throw new ActionError('Karakter tidak ditemukan.');
+  const on = p.dmPlayed === true;
+  db.transaction(() => {
+    stmt.setDmPlayed.run(on ? 1 : 0, ch.id);
+    if (!on && !db.prepare("SELECT 1 FROM access WHERE role = 'Pemain' AND char_id = ?").get(ch.id)) {
+      stmt.insertAccess.run(newUniqueCode(), 'Pemain', ch.id);
+    }
+    stmt.insertLog.run(ch.id, 'DM', on ? 'Dimainkan DM' : 'Dimainkan pemain', charLabel(ch));
+  })();
+  return ALL;
 }
 
 // ===== Encounter & giliran (turn) =====
@@ -451,7 +525,7 @@ function encCreate(user, p) {
   const name = cleanText(p.name, 60, 'Nama encounter');
   db.transaction(() => {
     const id = stmt.encInsert.run(name).lastInsertRowid;
-    if (p.allPlayers !== false) for (const c of stmt.allChars.all()) stmt.partAdd.run(id, 'char', c.id, null);
+    if (p.allPlayers !== false) for (const c of stmt.activeChars.all()) stmt.partAdd.run(id, 'char', c.id, null);
   })();
   return DM_ONLY;
 }
@@ -489,7 +563,7 @@ function enemyMove(user, p) {
     let encId;
     if (p.encounterId === 'new') {
       encId = stmt.encInsert.run(cleanText(p.newName || 'Encounter baru', 60, 'Nama encounter')).lastInsertRowid;
-      for (const c of stmt.allChars.all()) stmt.partAdd.run(encId, 'char', c.id, null);
+      for (const c of stmt.activeChars.all()) stmt.partAdd.run(encId, 'char', c.id, null);
     } else {
       encId = getEncounter(p.encounterId).id;
     }
@@ -512,7 +586,9 @@ function enemyMove(user, p) {
 function encAddChar(user, p) {
   requireDM(user);
   const enc = getEncounter(p.id);
-  if (!stmt.getChar.get(p.charId)) throw new ActionError('Karakter tidak ditemukan.');
+  const ch = stmt.getChar.get(p.charId);
+  if (!ch) throw new ActionError('Karakter tidak ditemukan.');
+  if (ch.archived) throw new ActionError('Karakter ini diarsipkan. Pulihkan dulu.');
   stmt.partAdd.run(enc.id, 'char', String(p.charId), null);
   return ALL;
 }
@@ -762,7 +838,7 @@ function encEnd(user, p) {
 }
 
 module.exports = {
-  charAdd,
+  charAdd, charArchive, charDelete, charSetDmPlayed, applyArchive,
   logRemove,
   encCreate, encEdit, encDelete, encAddChar, enemyMove, encRemovePart, encSetInitiative, encStart, encNext, encPrev, encEnd, encAction,
   actionReport, reportResolve,

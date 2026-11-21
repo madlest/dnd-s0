@@ -40,8 +40,8 @@ function toast(msg, kind = 'ok') {
   if (window.ResizeObserver) document.addEventListener('DOMContentLoaded', () => { const h = document.querySelector('header.top'); if (h) new ResizeObserver(set).observe(h); });
 })();
 
-function connect(onState) {
-  const socket = io({ transports: ['websocket', 'polling'] });
+function connect(onState, opts = {}) {
+  const socket = io({ transports: ['websocket', 'polling'], query: opts.query || {} });
   const conn = document.getElementById('conn');
   // Lencana koneksi di samping judul: Terhubung / Menyambung ulang… / Terputus.
   const setConn = (on, text) => {

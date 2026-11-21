@@ -40,11 +40,17 @@
             <label class="grow">Nama pemain <input name="playerName" maxlength="60" placeholder="(opsional)"></label>
             <label>Class <select name="cls" required id="clsSelect"></select></label>
             <label>Level <input name="level" type="number" min="1" max="99" value="1" class="qty" inputmode="numeric"></label>
+            <label class="check"><input type="checkbox" name="dmPlayed"> Dimainkan DM</label>
             <button type="submit" class="primary">Tambah</button>
           </form>
-          <p class="muted small">HP/MP awal diambil dari class. Kode login dibuatkan otomatis dan tampil di kartu pemain (juga masuk ke tab Karakter &amp; Akses di Sheet).</p>
+          <p class="muted small">HP/MP awal diambil dari class. Kode login dibuatkan otomatis dan tampil di kartu pemain (juga masuk ke tab Karakter &amp; Akses di Sheet). Karakter <strong>dimainkan DM</strong> (anggota party tanpa pemain) tidak punya kode login; mainkan lewat tombol "▶ Mainkan" di kartunya.</p>
         </details>
         <div class="dm-grid" id="chars"></div>
+        <details class="card archive-panel" id="archivePanel" hidden>
+          <summary>Arsip karakter <span id="archiveCount" class="muted"></span></summary>
+          <p class="muted small">Karakter yang diarsipkan tidak ikut giliran dan kode loginnya tidak bisa dipakai. Pulihkan untuk memakainya lagi, atau hapus permanen (kode login, item, dan status ikut terhapus; log tetap ada).</p>
+          <ul class="archive-list" id="archiveList"></ul>
+        </details>
 
         <!-- ===== Laporan aksi dari pemain ===== -->
         <div id="reportsSection" hidden>
@@ -217,14 +223,53 @@
       for (const [id, card] of map) if (!seen.has(id)) { card.root.remove(); map.delete(id); }
     }
 
-    /** Kode login pemain di kartunya (DM saja). */
-    function showCode(card, code) {
-      let chip = card.root.querySelector('.code-chip');
-      if (!chip) {
-        chip = el('div', { class: 'code-chip small muted' });
-        card.root.append(chip);
-      }
-      chip.textContent = code ? `Kode login: ${code}` : 'Belum ada kode login (tab Akses).';
+    /**
+     * Bagian bawah kartu karakter (DM saja): kode login atau tanda "Dimainkan DM",
+     * tombol Mainkan (karakter DM), ubah pemain/DM, dan Arsipkan (klik dua kali).
+     * Dibuat ulang hanya kalau isinya berubah (supaya klik dua kali tidak terputus).
+     */
+    function cardFoot(card, ch, code) {
+      let foot = card.root.querySelector('.char-foot');
+      if (!foot) { foot = el('div', { class: 'char-foot' }); card.root.append(foot); }
+      const sig = JSON.stringify([ch.dm_played, code]);
+      if (foot.dataset.sig === sig) return;
+      foot.dataset.sig = sig;
+      const archive = el('button', { type: 'button', class: 'ghost small danger' }, 'Arsipkan');
+      twoClick(archive, 'Arsipkan', 'Yakin arsipkan?', async () => {
+        if (await send('charArchive', { id: ch.id, archived: true })) toast(`${ch.char_name || ch.id} diarsipkan.`);
+      });
+      foot.replaceChildren(...[
+        ch.dm_played
+          ? el('span', { class: 'chip chip-dm', title: 'Dimainkan DM: tanpa kode login pemain' }, '🎲 Dimainkan DM')
+          : el('span', { class: 'code-chip small muted' }, code ? `Kode login: ${code}` : 'Belum ada kode login (tab Akses).'),
+        el('span', { class: 'grow' }),
+        ch.dm_played ? el('a', { class: 'button small primary', href: `/pemain?as=${encodeURIComponent(ch.id)}`, target: '_blank', rel: 'noopener', title: 'Buka halaman pemain karakter ini (tab baru)' }, '▶ Mainkan') : null,
+        el('button', {
+          type: 'button', class: 'ghost small',
+          title: ch.dm_played ? 'Kembalikan ke pemain (kode login berlaku lagi / dibuatkan)' : 'Jadikan karakter yang dimainkan DM (kode login pemain tidak bisa dipakai)',
+          onclick: () => send('charSetDmPlayed', { id: ch.id, dmPlayed: !ch.dm_played }),
+        }, ch.dm_played ? 'Jadikan pemain' : 'Jadikan karakter DM'),
+        archive,
+      ].filter(Boolean));
+    }
+
+    /** Daftar karakter yang diarsipkan: Pulihkan / Hapus permanen (klik dua kali). */
+    function renderArchive(list) {
+      $('archivePanel').hidden = !list.length;
+      $('archiveCount').textContent = list.length ? `(${list.length})` : '';
+      const sig = JSON.stringify(list.map((c) => [c.id, c.char_name, c.class, c.level, c.player_name]));
+      if ($('archiveList').dataset.sig === sig) return;
+      $('archiveList').dataset.sig = sig;
+      $('archiveList').replaceChildren(...list.map((c) => {
+        const del = el('button', { type: 'button', class: 'ghost small danger' }, 'Hapus permanen');
+        twoClick(del, 'Hapus permanen', 'Yakin? Tidak bisa dibatalkan', async () => {
+          if (await send('charDelete', { id: c.id })) toast(`${c.char_name || c.id} dihapus permanen.`);
+        });
+        return el('li', {},
+          el('span', { class: 'grow' }, el('strong', {}, c.char_name || c.id), ` · ${c.class} Lv ${c.level}${c.player_name ? ` · ${c.player_name}` : ''}${c.dm_played ? ' · DM' : ''}`),
+          el('button', { type: 'button', class: 'small', onclick: () => send('charArchive', { id: c.id, archived: false }) }, 'Pulihkan'),
+          del);
+      }));
     }
 
     // Status baca note Class Lists (DM saja).
@@ -345,7 +390,7 @@
 
       // Pemain yang belum ikut
       const inEnc = new Set(enc.participants.filter((p) => p.kind === 'char').map((p) => p.ref_id));
-      const avail = state.characters.filter((c) => !inEnc.has(c.id));
+      const avail = state.characters.filter((c) => !c.archived && !inEnc.has(c.id));
       $('encAddChar').hidden = !avail.length;
       $('encCharSelect').replaceChildren(...avail.map((c) => el('option', { value: c.id }, c.char_name || c.id)));
     }
@@ -364,9 +409,10 @@
 
       const invOf = (id) => state.inventory[id] || [];
       const stOf = (type, id) => state.statuses[type][String(id)] || [];
-      syncCards(grid, cards, state.characters,
-        (ch) => { const c = createCharCard(ch, state.rules, send, { compact: true, showPlayer: true, dm: true, inventory: invOf(ch.id), statuses: stOf('char', ch.id) }); showCode(c, state.playerCodes[ch.id]); return c; },
-        (card, ch) => { card.update(ch, invOf(ch.id), stOf('char', ch.id)); showCode(card, state.playerCodes[ch.id]); });
+      syncCards(grid, cards, state.characters.filter((c) => !c.archived),
+        (ch) => { const c = createCharCard(ch, state.rules, send, { compact: true, showPlayer: true, dm: true, inventory: invOf(ch.id), statuses: stOf('char', ch.id) }); cardFoot(c, ch, state.playerCodes[ch.id]); return c; },
+        (card, ch) => { card.update(ch, invOf(ch.id), stOf('char', ch.id)); cardFoot(card, ch, state.playerCodes[ch.id]); });
+      renderArchive(state.characters.filter((c) => c.archived));
 
       renderTurnBar(state);
       renderTurnCard(state);
@@ -441,10 +487,12 @@
       $('tcName').textContent = enc.is_default ? 'Penjelajahan' : `⚔ ${enc.name}`;
       $('tcPause').textContent = enc.is_default ? 'Jeda' : 'Selesai';
       const enemyById = new Map(state.enemies.map((e) => [String(e.id), e]));
+      const dmChars = new Set(state.characters.filter((c) => c.dm_played).map((c) => c.id));
       $('tcOrder').replaceChildren(...enc.participants.map((pt) => {
         const enemy = pt.kind === 'enemy' ? enemyById.get(pt.ref_id) : null;
         return el('li', { class: [pt.id === enc.current_participant ? 'current' : '', pt.kind === 'enemy' ? 'enemy' : '', enemy && enemy.hp <= 0 ? 'down' : ''].filter(Boolean).join(' ') || null },
           el('span', { class: 'tc-name' }, pt.name),
+          pt.kind === 'char' && dmChars.has(pt.ref_id) ? el('a', { class: 'tc-play', href: `/pemain?as=${encodeURIComponent(pt.ref_id)}`, target: '_blank', rel: 'noopener', title: 'Mainkan karakter DM ini' }, '▶') : '',
           pt.initiative != null ? el('span', { class: 'tc-ini muted small' }, String(pt.initiative)) : '');
       }));
     }
@@ -504,9 +552,10 @@
       e.preventDefault();
       const f = e.target;
       const v = (n) => f.elements[n].value;
-      if (await send('charAdd', { charName: v('charName'), playerName: v('playerName'), cls: v('cls'), level: v('level') })) {
+      const dmPlayed = f.elements.dmPlayed.checked;
+      if (await send('charAdd', { charName: v('charName'), playerName: v('playerName'), cls: v('cls'), level: v('level'), dmPlayed })) {
         f.reset();
-        toast('Pemain ditambahkan. Kode login ada di kartunya.');
+        toast(dmPlayed ? 'Karakter DM ditambahkan. Mainkan lewat tombol "▶ Mainkan" di kartunya.' : 'Pemain ditambahkan. Kode login ada di kartunya.');
       }
     });
 

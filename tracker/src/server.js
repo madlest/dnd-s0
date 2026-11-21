@@ -174,7 +174,7 @@ function playerEncounter(charId) {
   const order = stmt.partOf.all(enc.id)
     .map((pt) => ({ id: pt.id, name: participantName(pt), kind: pt.kind, current: pt.id === enc.current_participant, me: pt.kind === 'char' && pt.ref_id === charId }))
     .filter((x) => x.name);
-  return { name: enc.name, round: enc.round, order };
+  return { id: enc.id, name: enc.name, round: enc.round, order };
 }
 
 function targetNameOf(r) {
@@ -186,6 +186,7 @@ function targetNameOf(r) {
 function playerState(charId) {
   const character = stmt.getChar.get(charId);
   if (!character) return { error: 'Karakter tidak ditemukan.' };
+  if (character.archived) return { error: 'Karakter ini diarsipkan DM.' };
   return {
     role: 'Pemain',
     character,
@@ -260,7 +261,14 @@ io.use((socket, next) => {
 
 io.on('connection', (socket) => {
   const user = whoIs(socket.data.token);
-  if (user.role === 'DM') {
+  // DM memainkan karakter (mis. karakter "Dimainkan DM") lewat halaman pemain: /pemain?as=K5.
+  // Socket ini hanya menerima data karakter itu; aksinya tetap atas nama DM (boleh semua).
+  const as = user.role === 'DM' ? String(socket.handshake.query.as || '') : '';
+  if (as) {
+    socket.data.as = as;
+    socket.join(`char:${as}`);
+    socket.emit('state', { ...playerState(as), asDM: true });
+  } else if (user.role === 'DM') {
     socket.join('dm');
     socket.emit('state', dmState());
   } else {
@@ -304,6 +312,9 @@ io.on('connection', (socket) => {
   socket.on('statusRemove', handle(actions.statusRemove));
   socket.on('wikiUserAdd', handle(actions.wikiUserAdd));
   socket.on('charAdd', handle(actions.charAdd));
+  socket.on('charArchive', handle(actions.charArchive));
+  socket.on('charDelete', handle(actions.charDelete));
+  socket.on('charSetDmPlayed', handle(actions.charSetDmPlayed));
   socket.on('actionReport', handle(actions.actionReport));
   socket.on('reportResolve', handle(actions.reportResolve));
   socket.on('enemyMove', handle(actions.enemyMove));

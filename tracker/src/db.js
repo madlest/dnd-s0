@@ -90,6 +90,10 @@ function addColumnIfMissing(table, column, def) {
 // MP musuh opsional: NULL = musuh ini tidak punya MP.
 addColumnIfMissing('enemies', 'mp', 'INTEGER');
 addColumnIfMissing('enemies', 'mp_max', 'INTEGER');
+// archived = 1: karakter diarsipkan (tersembunyi, keluar dari giliran, kode loginnya tidak bisa dipakai; bisa dipulihkan).
+// dm_played = 1: karakter dimainkan DM (anggota party tanpa pemain; tidak punya kode login sendiri).
+addColumnIfMissing('characters', 'archived', 'INTEGER NOT NULL DEFAULT 0');
+addColumnIfMissing('characters', 'dm_played', 'INTEGER NOT NULL DEFAULT 0');
 
 // ===== Encounter (DM-ONLY, kecuali urutan giliran yang sedang berjalan) =====
 // state: 'persiapan' (belum mulai) | 'berjalan' | 'selesai'.
@@ -162,9 +166,12 @@ if (!db.prepare("SELECT sql FROM sqlite_master WHERE name = 'access'").get().sql
 const stmt = {
   allChars: db.prepare('SELECT * FROM characters ORDER BY id'),
   getChar: db.prepare('SELECT * FROM characters WHERE id = ?'),
+  activeChars: db.prepare('SELECT * FROM characters WHERE archived = 0 ORDER BY id'),
+  setArchived: db.prepare(`UPDATE characters SET archived = ?, updated_at = datetime('now') WHERE id = ?`),
+  setDmPlayed: db.prepare(`UPDATE characters SET dm_played = ?, updated_at = datetime('now') WHERE id = ?`),
   setHpMp: db.prepare(`UPDATE characters SET hp = @hp, mp = @mp, updated_at = datetime('now') WHERE id = @id`),
-  insertChar: db.prepare(`INSERT INTO characters (id, player_name, char_name, class, level, hp, hp_max, mp, mp_max)
-                          VALUES (@id, @player_name, @char_name, @class, @level, @hp, @hp_max, @mp, @mp_max)`),
+  insertChar: db.prepare(`INSERT INTO characters (id, player_name, char_name, class, level, hp, hp_max, mp, mp_max, dm_played)
+                          VALUES (@id, @player_name, @char_name, @class, @level, @hp, @hp_max, @mp, @mp_max, @dm_played)`),
   getAccess: db.prepare('SELECT * FROM access WHERE code = ?'),
   countAccess: db.prepare('SELECT COUNT(*) AS n FROM access'),
   insertAccess: db.prepare('INSERT INTO access (code, role, char_id) VALUES (?, ?, ?)'),
@@ -258,7 +265,7 @@ function ensureDefaultEncounter() {
       stmt.enemySetEnc.run(enc.id, id);
       stmt.partAdd.run(enc.id, 'enemy', String(id), null);
     }
-    for (const c of stmt.allChars.all()) stmt.partAdd.run(enc.id, 'char', c.id, null);
+    for (const c of stmt.activeChars.all()) stmt.partAdd.run(enc.id, 'char', c.id, null);
     return enc.id;
   })();
 }
@@ -295,7 +302,7 @@ function newUniqueCode() {
 
 function login(code) {
   const acc = findAccess(code);
-  if (!acc) return null;
+  if (!acc || !usable(acc)) return null;
   const token = crypto.randomBytes(24).toString('hex');
   stmt.insertSession.run(token, acc.code);
   return { token, access: acc };
@@ -309,7 +316,16 @@ function whoIs(token) {
   if (!token) return null;
   const s = stmt.getSession.get(token);
   if (!s) return null;
-  return stmt.getAccess.get(s.code) || null;
+  const acc = stmt.getAccess.get(s.code);
+  if (!acc || !usable(acc)) return null;
+  return acc;
+}
+
+/** Kode milik karakter yang diarsipkan, dimainkan DM, atau sudah dihapus tidak bisa dipakai. */
+function usable(acc) {
+  if (acc.role !== 'Pemain') return true;
+  const c = acc.char_id ? stmt.getChar.get(acc.char_id) : null;
+  return !!c && !c.archived && !c.dm_played;
 }
 
 function logout(token) {
@@ -332,7 +348,7 @@ function seedIfEmpty(rules) {
     stmt.insertAccess.run(codes.DM, 'DM', null);
     for (const c of sample) {
       const cls = rules.getClass(c.class);
-      stmt.insertChar.run({ ...c, level: 1, hp: cls.hpMax, hp_max: cls.hpMax, mp: cls.mpMax, mp_max: cls.mpMax });
+      stmt.insertChar.run({ ...c, level: 1, hp: cls.hpMax, hp_max: cls.hpMax, mp: cls.mpMax, mp_max: cls.mpMax, dm_played: 0 });
       codes[c.id] = randomCode();
       stmt.insertAccess.run(codes[c.id], 'Pemain', c.id);
     }
