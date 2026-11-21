@@ -93,22 +93,40 @@ function trackerUser(req, res) {
   return user;
 }
 
-app.get('/api/wiki', (req, res) => {
+app.get('/api/wiki', async (req, res) => {
   const user = trackerUser(req, res);
   if (!user) return;
-  res.json({
-    role: user.role,
-    pages: rules.wikiPages().map((p) => ({ id: p.id, title: p.title })),
-    editBase: user.role === 'DM' ? wiki.WIKI_URL || null : null, // tombol "Edit di wiki" hanya untuk DM
-  });
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    res.json({ role: user.role, source: wiki.MODE, tree: await wiki.tree() });
+  } catch (err) {
+    res.status(502).json({ role: user.role, tree: [], error: err.name === 'TimeoutError' ? 'Wiki tidak menjawab.' : err.message });
+  }
 });
 
 app.get('/api/wiki/:id', async (req, res) => {
   const user = trackerUser(req, res);
   if (!user) return;
-  const p = await wiki.page(req.params.id);
+  const p = await wiki.page(req.params.id, user.role === 'DM'); // alamat edit hanya untuk DM
   res.setHeader('Cache-Control', 'no-store');
   res.status(p.status).json(p);
+});
+
+// Gambar/file dari Outline (pemain tidak punya akun Outline, jadi diambil lewat tracker).
+app.get('/api/wiki-file/:id', async (req, res) => {
+  const user = trackerUser(req, res);
+  if (!user) return;
+  try {
+    const r = await wiki.file(req.params.id);
+    if (!r) return res.status(404).end();
+    res.setHeader('Content-Type', r.headers.get('content-type') || 'application/octet-stream');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    res.send(Buffer.from(await r.arrayBuffer()));
+  } catch {
+    res.status(502).end();
+  }
 });
 
 // ===== Halaman =====

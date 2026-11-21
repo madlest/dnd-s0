@@ -7,10 +7,9 @@ module.exports = async (t) => {
 
   check('tanpa login ditolak', (await get('/api/wiki')).status === 401);
   const lp = await (await get('/api/wiki', p1)).json();
-  check('pemain melihat daftar catatan', lp.pages.some((p) => p.id === 'contoh-aturan'));
-  check('pemain tidak dapat tombol edit', lp.editBase === null);
-  const ld = await (await get('/api/wiki', dm)).json();
-  check('DM dapat tombol edit', ld.editBase === 'https://wiki.contoh.test');
+  check('pemain melihat daftar catatan', lp.tree[0].children.some((p) => p.id === 'contoh-aturan'));
+  check('pemain tidak dapat alamat edit', (await (await get('/api/wiki/contoh-aturan', p1)).json()).editUrl === null);
+  check('DM dapat alamat edit', (await (await get('/api/wiki/contoh-aturan', dm)).json()).editUrl === 'https://wiki.contoh.test/contoh-aturan');
 
   const r = await get('/api/wiki/contoh-aturan', p1);
   const pg = await r.json();

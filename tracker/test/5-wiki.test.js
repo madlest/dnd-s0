@@ -74,6 +74,19 @@ module.exports = async (t) => {
   const dmTok = (await (await token({ grant_type, redirect_uri, code: dmCode }, { authorization: `Basic ${basic}` })).json()).access_token;
   const dmProf = await (await info(dmTok)).json();
   check('profil DM', dmProf.id === 'dm' && dmProf.username === 'DM');
+  check('profil punya field OIDC (sub, email, name)', dmProf.sub === 'dm' && /^dm@/.test(dmProf.email) && dmProf.name === 'DM');
+
+  // Aplikasi kedua (Outline): kode untuk Outline tidak bisa ditukar oleh HedgeDoc, dan sebaliknya.
+  const og = { ...good, client_id: 'dnd-s0-outline', redirect_uri: WIKI.outlineRedirect };
+  check('redirect HedgeDoc untuk client Outline ditolak', (await auth({ ...og, redirect_uri: WIKI.redirect })).status === 400);
+  const ro = await auth(og, { headers: { cookie: dmCookie } });
+  const oCode = new URL(ro.headers.get('location')).searchParams.get('code');
+  check('Outline: DM langsung kembali ke Outline', ro.status === 302 && ro.headers.get('location').startsWith(WIKI.outlineRedirect));
+  check('kode Outline tidak bisa ditukar memakai client HedgeDoc', (await token({ ...tb, code: oCode, client_secret: WIKI.secret })).status === 400);
+  const ro2 = await auth(og, { headers: { cookie: dmCookie } });
+  const oCode2 = new URL(ro2.headers.get('location')).searchParams.get('code');
+  const ot = await token({ grant_type: 'authorization_code', code: oCode2, redirect_uri: WIKI.outlineRedirect, client_id: 'dnd-s0-outline', client_secret: WIKI.outlineSecret });
+  check('Outline: tukar kode → token', ot.status === 200 && !!(await ot.json()).access_token);
 
   // Pemain yang sudah login tracker TIDAK diteruskan.
   const pc = await auth(good, { headers: { cookie: (await t.login(codes.K1)).cookie } });

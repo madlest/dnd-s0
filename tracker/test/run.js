@@ -19,6 +19,9 @@ const WIKI = {
   redirect: 'https://wiki.contoh.test/auth/oauth2/callback',
   url: 'https://wiki.contoh.test',
   fakePort: PORT + 2, // HedgeDoc palsu untuk uji tampilan wiki
+  outlinePort: PORT + 3, // Outline palsu (dipakai langsung oleh 8-outline.test.js)
+  outlineSecret: 'uji-rahasia-outline-0123456789',
+  outlineRedirect: 'https://outline.contoh.test/auth/oidc.callback',
 };
 
 // Isi catatan di HedgeDoc palsu: /<id>/download → markdown. 'privat' → 403 seperti catatan privat.
@@ -61,6 +64,7 @@ function startServer(dataDir) {
         ...process.env, DATA_DIR: dataDir, PORT: String(PORT), HOST: '127.0.0.1',
         WIKI_OAUTH_SECRET: WIKI.secret, WIKI_OAUTH_REDIRECT: WIKI.redirect, WIKI_URL: WIKI.url,
         WIKI_INTERNAL_URL: `http://127.0.0.1:${WIKI.fakePort}`, SHEET_ID: '',
+        OUTLINE_OAUTH_SECRET: WIKI.outlineSecret, OUTLINE_OAUTH_REDIRECT: WIKI.outlineRedirect,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -114,7 +118,7 @@ async function as(code) {
 }
 
 (async () => {
-  for (const p of [PORT, WIKI.fakePort]) {
+  for (const p of [PORT, WIKI.fakePort, WIKI.outlinePort]) {
     if (await portInUse(p)) {
       console.error(`Port ${p} sedang dipakai (mungkin server demo). Hentikan dulu, lalu jalankan uji lagi.`);
       process.exit(2);

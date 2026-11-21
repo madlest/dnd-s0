@@ -16,6 +16,12 @@ services:
       WIKI_URL: https://wiki.madlest.my.id
       # Tracker membaca isi catatan wiki langsung lewat jaringan Docker (untuk halaman /wiki).
       WIKI_INTERNAL_URL: http://wiki:3000
+      # Outline: login pakai kode tracker (OIDC) + tracker membaca dokumen lewat API.
+      # OUTLINE_API_KEY kosong = tracker masih membaca dari HedgeDoc.
+      OUTLINE_OAUTH_SECRET: ${OUTLINE_OAUTH_SECRET:-}
+      OUTLINE_OAUTH_REDIRECT: https://wiki.madlest.my.id/auth/oidc.callback
+      OUTLINE_URL: http://outline:3000
+      OUTLINE_API_KEY: ${OUTLINE_API_KEY:-}
       # Sinkron Google Sheets (kosongkan SHEET_ID di .env untuk mematikan).
       SHEET_ID: ${SHEET_ID:-}
       GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google.json
@@ -80,7 +86,61 @@ services:
       - wiki-db:/var/lib/postgresql
     # Tidak ada "ports": database hanya bisa diakses container wiki.
 
+  # Outline: wiki dengan folder (collection), edit bareng realtime, editor visual.
+  outline:
+    image: outlinewiki/outline:1.13.0
+    restart: unless-stopped
+    depends_on:
+      - outline-db
+      - outline-redis
+      - tracker
+    environment:
+      NODE_ENV: production
+      URL: https://wiki.madlest.my.id
+      PORT: "3000"
+      SECRET_KEY: ${OUTLINE_SECRET_KEY}
+      UTILS_SECRET: ${OUTLINE_UTILS_SECRET}
+      DATABASE_URL: postgres://outline:${OUTLINE_DB_PASSWORD}@outline-db:5432/outline
+      PGSSLMODE: disable
+      REDIS_URL: redis://outline-redis:6379
+      FILE_STORAGE: local
+      FILE_STORAGE_LOCAL_ROOT_DIR: /var/lib/outline/data
+      FILE_STORAGE_UPLOAD_MAX_SIZE: "26214400"
+      FORCE_HTTPS: "true"
+      DEFAULT_LANGUAGE: id_ID
+      ENABLE_UPDATES: "false"
+      # Login HANYA lewat kode tracker (DM & Kontributor). Pemain ditolak oleh tracker.
+      OIDC_CLIENT_ID: dnd-s0-outline
+      OIDC_CLIENT_SECRET: ${OUTLINE_OAUTH_SECRET}
+      OIDC_AUTH_URI: https://dnd.madlest.my.id/oauth/authorize
+      OIDC_TOKEN_URI: http://tracker:8792/oauth/token
+      OIDC_USERINFO_URI: http://tracker:8792/oauth/userinfo
+      OIDC_USERNAME_CLAIM: preferred_username
+      OIDC_DISPLAY_NAME: Kode DnD S0
+      OIDC_SCOPES: openid profile email
+    volumes:
+      - outline-data:/var/lib/outline/data
+    ports:
+      - "127.0.0.1:8794:3000"
+
+  outline-db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: outline
+      POSTGRES_PASSWORD: ${OUTLINE_DB_PASSWORD}
+      POSTGRES_DB: outline
+    volumes:
+      - outline-db:/var/lib/postgresql
+
+  outline-redis:
+    image: redis:8.10.3-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+
 volumes:
+  outline-data:
+  outline-db:
   tracker-data:
   wiki-uploads:
   wiki-db:

@@ -1,4 +1,4 @@
-// oauth.js — login wiki (HedgeDoc) memakai kode tracker, lewat OAuth2.
+// oauth.js — login wiki (Outline / HedgeDoc) memakai kode tracker, lewat OAuth2/OIDC.
 //
 // Alurnya: tombol "Sign in" di wiki → halaman /oauth/authorize di tracker (isi kode)
 // → kembali ke wiki → wiki menukar "kode sekali pakai" dengan token (/oauth/token)
@@ -9,13 +9,18 @@ const crypto = require('crypto');
 const express = require('express');
 const { stmt, login, whoIs, findAccess } = require('./db');
 
-const CLIENT_ID = process.env.WIKI_OAUTH_CLIENT_ID || 'dnd-s0-wiki';
-const CLIENT_SECRET = process.env.WIKI_OAUTH_SECRET || '';
-const REDIRECT_URI = process.env.WIKI_OAUTH_REDIRECT || '';
+// Aplikasi yang boleh memakai login ini. Yang secret-nya kosong dianggap tidak aktif.
+const CLIENTS = [
+  { id: process.env.WIKI_OAUTH_CLIENT_ID || 'dnd-s0-wiki', secret: process.env.WIKI_OAUTH_SECRET || '', redirect: process.env.WIKI_OAUTH_REDIRECT || '' },
+  { id: 'dnd-s0-outline', secret: process.env.OUTLINE_OAUTH_SECRET || '', redirect: process.env.OUTLINE_OAUTH_REDIRECT || '' },
+].filter((c) => c.secret.length >= 16 && c.redirect);
+const clientById = (id) => CLIENTS.find((c) => c.id === id) || null;
 const WIKI_URL = process.env.WIKI_URL || '';
+// Email buatan untuk profil (Outline mewajibkan email). Tidak pernah dipakai mengirim surat.
+const EMAIL_DOMAIN = process.env.WIKI_EMAIL_DOMAIN || 'dnd.madlest.my.id';
 const WIKI_ROLES = new Set(['DM', 'Kontributor']);
 
-const authCodes = new Map(); // kode sekali pakai -> { accessCode, expires }
+const authCodes = new Map(); // kode sekali pakai -> { accessCode, clientId, expires }
 const tokens = new Map(); // token -> { accessCode, expires }
 const CODE_TTL = 60 * 1000;
 const TOKEN_TTL = 5 * 60 * 1000;
@@ -25,10 +30,10 @@ function sweep(map) {
   for (const [k, v] of map) if (v.expires < now) map.delete(k);
 }
 
-function issue(map, accessCode, ttl) {
+function issue(map, accessCode, ttl, clientId) {
   sweep(map);
   const key = crypto.randomBytes(24).toString('hex');
-  map.set(key, { accessCode, expires: Date.now() + ttl });
+  map.set(key, { accessCode, clientId, expires: Date.now() + ttl });
   return key;
 }
 
@@ -49,13 +54,19 @@ function sameSecret(a, b) {
 
 /** Profil yang dikirim ke wiki. ID tetap (bukan kode), jadi ganti kode tidak membuat akun wiki baru. */
 function profileOf(acc) {
-  if (acc.role === 'DM') return { id: 'dm', username: 'DM', name: 'DM', roles: ['wiki'] };
-  return { id: `k${acc.id}`, username: acc.name, name: acc.name, roles: ['wiki'] };
+  const id = acc.role === 'DM' ? 'dm' : `k${acc.id}`;
+  const name = acc.role === 'DM' ? 'DM' : acc.name;
+  return {
+    id, sub: id, // sub = standar OIDC (Outline), id = HedgeDoc
+    username: name, preferred_username: name, name,
+    email: `${id}@${EMAIL_DOMAIN}`, email_verified: true,
+    roles: ['wiki'],
+  };
 }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-function page(res, status, { state, message, error }) {
+function page(res, status, { client, state, message, error }) {
   res.status(status).type('html').setHeader('Cache-Control', 'no-store');
   res.send(`<!doctype html>
 <html lang="id">
@@ -71,8 +82,8 @@ function page(res, status, { state, message, error }) {
     <h1>Login Wiki</h1>
     <p class="muted">${esc(message || 'Masukkan kode DM atau kode Kontributor wiki.')}</p>
     <input type="hidden" name="response_type" value="code">
-    <input type="hidden" name="client_id" value="${esc(CLIENT_ID)}">
-    <input type="hidden" name="redirect_uri" value="${esc(REDIRECT_URI)}">
+    <input type="hidden" name="client_id" value="${esc(client.id)}">
+    <input type="hidden" name="redirect_uri" value="${esc(client.redirect)}">
     <input type="hidden" name="state" value="${esc(state)}">
     <input name="kode" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" required autofocus>
     <button class="primary" type="submit">Masuk ke wiki</button>
@@ -82,17 +93,18 @@ function page(res, status, { state, message, error }) {
 </html>`);
 }
 
-/** Cek permintaan dari wiki (client_id & alamat kembali harus persis sama). */
+/** Cek permintaan dari wiki (client_id & alamat kembali harus persis sama). Mengembalikan pesan error atau null. */
 function badRequest(q) {
   if (q.response_type !== 'code') return 'response_type harus "code".';
-  if (q.client_id !== CLIENT_ID) return 'client_id tidak dikenal.';
-  if (q.redirect_uri && q.redirect_uri !== REDIRECT_URI) return 'redirect_uri tidak cocok.';
+  const client = clientById(q.client_id);
+  if (!client) return 'client_id tidak dikenal.';
+  if (q.redirect_uri && q.redirect_uri !== client.redirect) return 'redirect_uri tidak cocok.';
   return null;
 }
 
-function backToWiki(res, accessCode, state) {
-  const url = new URL(REDIRECT_URI);
-  url.searchParams.set('code', issue(authCodes, accessCode, CODE_TTL));
+function backToWiki(res, client, accessCode, state) {
+  const url = new URL(client.redirect);
+  url.searchParams.set('code', issue(authCodes, accessCode, CODE_TTL, client.id));
   if (state) url.searchParams.set('state', state);
   res.redirect(302, url.toString());
 }
@@ -102,7 +114,7 @@ function backToWiki(res, accessCode, state) {
  * helpers: { readCookie, cookieName, setSessionCookie, tooManyAttempts, clearAttempts }
  */
 function mount(app, h) {
-  const enabled = CLIENT_SECRET.length >= 16 && REDIRECT_URI;
+  const enabled = CLIENTS.length > 0;
   const form = express.urlencoded({ extended: false, limit: '4kb' });
 
   app.use('/oauth', (req, res, next) => {
@@ -114,26 +126,28 @@ function mount(app, h) {
     const q = req.query;
     const bad = badRequest(q);
     if (bad) return res.status(400).type('text').send(bad);
+    const client = clientById(q.client_id);
     const state = String(q.state || '');
     const user = whoIs(h.readCookie(req.headers.cookie, h.cookieName));
-    if (user && WIKI_ROLES.has(user.role)) return backToWiki(res, user.code, state);
+    if (user && WIKI_ROLES.has(user.role)) return backToWiki(res, client, user.code, state);
     const message = user ? 'Kamu sedang login sebagai pemain. Pemain tidak bisa mengedit wiki; masukkan kode DM atau kode Kontributor.' : null;
-    page(res, 200, { state, message });
+    page(res, 200, { client, state, message });
   });
 
   app.post('/oauth/authorize', form, (req, res) => {
     const q = req.body || {};
     const bad = badRequest(q);
     if (bad) return res.status(400).type('text').send(bad);
+    const client = clientById(q.client_id);
     const state = String(q.state || '');
-    if (h.tooManyAttempts(req.ip)) return page(res, 429, { state, error: 'Terlalu banyak percobaan. Coba lagi 10 menit lagi.' });
+    if (h.tooManyAttempts(req.ip)) return page(res, 429, { client, state, error: 'Terlalu banyak percobaan. Coba lagi 10 menit lagi.' });
     const acc = findAccess(q.kode);
-    if (!acc) return page(res, 401, { state, error: 'Kode salah.' });
-    if (!WIKI_ROLES.has(acc.role)) return page(res, 403, { state, error: 'Kode pemain tidak bisa dipakai untuk mengedit wiki.' });
+    if (!acc) return page(res, 401, { client, state, error: 'Kode salah.' });
+    if (!WIKI_ROLES.has(acc.role)) return page(res, 403, { client, state, error: 'Kode pemain tidak bisa dipakai untuk mengedit wiki.' });
     h.clearAttempts(req.ip);
     // Simpan sesi juga, supaya login wiki berikutnya tidak perlu isi kode lagi.
     h.setSessionCookie(res, login(acc.code).token);
-    backToWiki(res, acc.code, state);
+    backToWiki(res, client, acc.code, state);
   });
 
   // Dipanggil server wiki (bukan browser): tukar kode sekali pakai → token.
@@ -144,11 +158,13 @@ function mount(app, h) {
     let secret = b.client_secret;
     const basic = /^Basic\s+(.+)$/i.exec(req.headers.authorization || '');
     if (basic) [id, secret] = Buffer.from(basic[1], 'base64').toString().split(':').map(decodeURIComponent);
-    if (id !== CLIENT_ID || !sameSecret(secret, CLIENT_SECRET)) return res.status(401).json({ error: 'invalid_client' });
+    const client = clientById(id);
+    if (!client || !sameSecret(secret, client.secret)) return res.status(401).json({ error: 'invalid_client' });
     if (b.grant_type !== 'authorization_code') return res.status(400).json({ error: 'unsupported_grant_type' });
-    if (b.redirect_uri && b.redirect_uri !== REDIRECT_URI) return res.status(400).json({ error: 'invalid_grant' });
+    if (b.redirect_uri && b.redirect_uri !== client.redirect) return res.status(400).json({ error: 'invalid_grant' });
     const c = take(authCodes, b.code, true);
-    if (!c) return res.status(400).json({ error: 'invalid_grant' });
+    // Kode hanya berlaku untuk aplikasi yang memintanya.
+    if (!c || c.clientId !== client.id) return res.status(400).json({ error: 'invalid_grant' });
     res.json({ access_token: issue(tokens, c.accessCode, TOKEN_TTL), token_type: 'Bearer', expires_in: TOKEN_TTL / 1000 });
   });
 

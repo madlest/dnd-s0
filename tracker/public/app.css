@@ -312,3 +312,13 @@ a.button.small { font-size: 13px; min-height: 30px; padding: 2px 10px; }
 .wiki-content .box-success { border-color: var(--ok); }
 .wiki-content .box-danger { border-color: var(--danger); }
 .wiki-content mark { background: rgba(224, 172, 82, .22); color: inherit; border-radius: 3px; padding: 0 2px; }
+
+/* Pohon folder di menu wiki */
+.wiki-nav ul ul { padding-left: 12px; border-left: 1px solid var(--border); margin-left: 8px; }
+.nav-folder > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 4px; }
+.nav-folder > summary::-webkit-details-marker { display: none; }
+.nav-folder > summary::before { content: '▸'; color: var(--muted); width: 1em; text-align: center; flex: none; transition: transform .15s; }
+.nav-folder[open] > summary::before { transform: rotate(90deg); }
+.nav-folder > summary > a { flex: 1; }
+.nav-collection > summary { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 8px 0 4px; }
+@media (max-width: 720px) { .wiki-nav ul { display: block; } }

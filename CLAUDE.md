@@ -57,13 +57,15 @@ Bagian yang di catatan masih "To be cooked" (pemulihan MP, rest, aksi per turn) 
 Diputuskan 2026-11-21. Detail VM: lihat bagian "Server" di bawah.
 
 - **Tracker app**: Node.js + Socket.IO (realtime), HTML/CSS/JS biasa di browser. Domain: `dnd.madlest.my.id`.
-- **Wiki**: HedgeDoc (self-hosted, mirip HackMD, edit kolaboratif realtime) + PostgreSQL sendiri di Docker. Domain: `wiki.madlest.my.id`.
-  - Angka di wiki **tidak ditulis langsung**, pakai penanda seperti `{{Warrior.ShieldSlam.MP}}`. Tracker menampilkan versi wiki yang penandanya sudah diganti angka dari data.
-  - Extra Skill **tidak boleh** ditulis di wiki; hanya di Sheet (tab ExtraSkill).
-  - Tampilan wiki di tracker: **tiap heading bisa dilipat/dibuka** seperti Obsidian (bertingkat, ## melipat ### di bawahnya).
-  - Dibangun 2026-11-21 (`tracker/src/wiki.js`, `public/wiki.html`, markdown-it dengan HTML mentah dimatikan). Daftar catatan dari tab **Wiki** di Sheet (Judul, Link, Urutan); hanya catatan di daftar yang bisa dibuka. Isi diambil dari HedgeDoc lewat `WIKI_INTERNAL_URL` (`/<id>/download`, cache 10 detik); catatan harus bisa dibaca tamu: izin **editable** atau locked. Di HedgeDoc 1.x, `limited`/`protected`/`private` = tamu TIDAK bisa baca → tracker menampilkan "tidak bisa dibaca tamu".
-  - **Rahasia secara bawaan** (diputuskan 2026-11-21): izin bawaan catatan baru = `limited` (hanya DM & Kontributor; Kontributor **boleh** membaca plot). Catatan aturan untuk pemain diubah manual ke `editable` (bisa dibaca siapa pun yang tahu alamatnya). Rahasia khusus DM = `private`. Extra Skill tetap **tidak** ditulis di wiki.
-  - Penanda: `{{Class.HPMax}}`, `{{Class.Skill.MP}}`, `{{Class.Skill.Boost2.MP}}`, `{{Item.Nama.PulihHP}}`, `{{Status.Nama.MaksStack}}` (huruf besar/kecil & spasi diabaikan). Penanda tidak dikenal tampil merah. Extra Skill tidak pernah diisi.
+- **Wiki**: **Outline 1.13.0** (diputuskan 2026-11-21, menggantikan HedgeDoc karena butuh **folder**): collection + dokumen bertingkat, edit bareng realtime, editor visual (membantu Kontributor yang kurang paham markdown). Domain: `wiki.madlest.my.id`. Container `outline` + `outline-db` (PostgreSQL 18) + `outline-redis`. Bahasa bawaan `id_ID`. Workspace "Rajelas DnD" (bisa untuk campaign lain: satu collection per campaign).
+  - Login **hanya** lewat kode tracker (OIDC, client `dnd-s0-outline`; tracker = penyedia, `tracker/src/oauth.js`). DM = admin. Kontributor = member (bisa edit). Pemain ditolak tracker. Profil OIDC memakai email buatan `<id>@dnd.madlest.my.id` (Outline mewajibkan email; tidak dipakai kirim surat).
+  - **Yang terbaca pemain**: tracker membaca Outline lewat kunci API user **"Pemain"** (peran **Viewer**, hanya baca; `OUTLINE_API_KEY` di `.env` VM). Viewer melihat semua collection yang terbuka untuk workspace → **collection biasa = terbaca pemain; collection Private = rahasia** (plot, catatan DM; Kontributor ditambahkan manual ke collection itu). Peran Guest Outline adalah fitur berbayar, jadi tidak dipakai.
+  - Tracker memanggil Outline lewat `http://outline:3000` dengan header `X-Forwarded-Proto: https` (Outline memakai FORCE_HTTPS; tanpa header → 405). Gambar Outline diambil lewat tracker (`/api/wiki-file/:id`).
+  - Angka di wiki **tidak ditulis langsung**, pakai penanda seperti `{{Warrior.ShieldSlam.MP}}`. Tracker menampilkan versi yang penandanya sudah diganti angka dari data. Penanda: `{{Class.HPMax}}`, `{{Class.Skill.MP}}`, `{{Class.Skill.Boost2.MP}}`, `{{Item.Nama.PulihHP}}`, `{{Status.Nama.MaksStack}}` (huruf besar/kecil & spasi diabaikan; `\{\{` dari editor Outline juga terbaca). Penanda tidak dikenal tampil merah. Extra Skill tidak pernah diisi.
+  - Extra Skill **tidak boleh** ditulis di wiki; hanya di Sheet (tab ExtraSkill). 43 Extra Skill dari HackMD Class Lists sudah dipindah ke tab itu (Biaya MP masih kosong).
+  - Tampilan wiki di tracker (`/wiki`, `tracker/src/wiki.js`, `public/wiki.html`, markdown-it tanpa HTML mentah): menu = pohon folder Outline; **tiap heading bisa dilipat/dibuka** seperti Obsidian; toggle `+++` Outline & `:::spoiler` = blok lipat; `:::info/tip/...` = kotak; `==sorotan==` = mark.
+  - Isi awal diimpor 2026-11-21 dari HackMD (6 note: Home, Aturan Dasar, Class Lists, Status Effects & Istilah, Item List, Session 0) ke collection "DnD S0". Note HackMD asli masih **publik** termasuk Extra Skill → pemilik repo disarankan menutupnya.
+  - HedgeDoc (lama): masih berjalan di `127.0.0.1:8793` tanpa domain, menunggu persetujuan untuk dihapus. Kode mode HedgeDoc (daftar dari tab "Wiki" Sheet) masih ada sebagai cadangan; aktif kalau `OUTLINE_API_KEY` kosong.
 - **Versi**: pakai versi stabil terbaru yang cocok. Saat ini Node.js 26 LTS (lokal di `~/.local/opt/node`, bukan Node 18 bawaan sistem). npm 11 memblokir install script; library yang butuh (better-sqlite3) disetujui di `allowScripts` package.json.
 - **Data aturan**: Google Sheets (class, skill, boost, feat, item, status, ExtraSkill, akses). Dibaca server lewat service account. Sheet privat: hanya DM dan service account, **tidak pernah "Anyone with link"**.
 - **Data sesi**: SQLite di VM (HP, MP, status aktif, inventori, log) sebagai tempat kerja utama.
@@ -88,14 +90,14 @@ Diputuskan 2026-11-21. Detail VM: lihat bagian "Server" di bawah.
 
 - Ubuntu 24.04 **ARM (aarch64)**, 2 core, 11 GB RAM. Docker + Compose, nginx, certbot sudah terpasang.
 - nginx sudah memegang port 80/443 untuk situs lain → tambahkan **site nginx baru + certbot**, jangan pasang Caddy/web server lain.
-- Port internal: tracker `127.0.0.1:8792`, HedgeDoc `127.0.0.1:8793`. Selalu bind ke 127.0.0.1 (port Docker yang di-publish ke 0.0.0.0 bisa melewati ufw).
+- Port internal: tracker `127.0.0.1:8792`, HedgeDoc (lama) `127.0.0.1:8793`, Outline `127.0.0.1:8794`. Selalu bind ke 127.0.0.1 (port Docker yang di-publish ke 0.0.0.0 bisa melewati ufw).
 - Image Docker harus mendukung ARM64.
 - **Tanya dulu** sebelum mengubah nginx, firewall, service, atau apa pun di VM. Jangan sentuh aplikasi lain.
 
 ### Deploy (aktif sejak 2026-11-21)
 
-- Kode di VM: `~/dnd-s0/{tracker,deploy}`. Docker Compose project `dnd-s0` (tracker, wiki = HedgeDoc 1.12.0, wiki-db = PostgreSQL 18). Rahasia di `~/dnd-s0/deploy/.env` (chmod 600, dibuat di VM, tidak ada di repo). Kunci service account Google di `~/dnd-s0/secrets/google.json` (di luar folder yang di-rsync, pemilik uid 1000 = user `node` di container, chmod 400). Di laptop: `~/.config/dnd-s0/service-account.json`.
-- nginx: `/etc/nginx/sites-available/dnd-s0` (HTTPS oleh certbot). Lihat `deploy/nginx/dnd-s0.conf` untuk versi sebelum certbot.
+- Kode di VM: `~/dnd-s0/{tracker,deploy}`. Docker Compose project `dnd-s0` (tracker, outline + outline-db + outline-redis, wiki = HedgeDoc 1.12.0 lama, wiki-db = PostgreSQL 18). Rahasia di `~/dnd-s0/deploy/.env` (chmod 600, dibuat di VM, tidak ada di repo). Kunci service account Google di `~/dnd-s0/secrets/google.json` (di luar folder yang di-rsync, pemilik uid 1000 = user `node` di container, chmod 400). Di laptop: `~/.config/dnd-s0/service-account.json`.
+- nginx: `/etc/nginx/sites-available/dnd-s0` (HTTPS oleh certbot). Lihat `deploy/nginx/dnd-s0.conf` untuk versi sebelum certbot. Sejak 2026-11-21 blok `wiki` → `127.0.0.1:8794` (Outline); cadangan versi HedgeDoc: `~/dnd-s0/nginx-dnd-s0.bak-202611211029`.
 - Update tracker (setelah `npm test` lulus di laptop):
   ```bash
   rsync -az --delete -e "ssh -i ~/.ssh/oracle_vm_key -o IdentitiesOnly=yes" --exclude node_modules --exclude data --exclude '*.db*' --exclude .env tracker deploy ubuntu@129.225.0.217:dnd-s0/
