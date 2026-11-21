@@ -29,13 +29,29 @@ function toast(msg, kind = 'ok') {
 }
 
 /** Sambung ke server realtime. onState dipanggil setiap ada data baru. */
+/** Tinggi header → variabel CSS --header-h (kolom kanan DM menempel tepat di bawahnya). */
+(function trackHeaderHeight() {
+  const set = () => {
+    const h = document.querySelector('header.top');
+    if (h) document.documentElement.style.setProperty('--header-h', `${h.offsetHeight}px`);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', set); else set();
+  window.addEventListener('resize', set);
+  if (window.ResizeObserver) document.addEventListener('DOMContentLoaded', () => { const h = document.querySelector('header.top'); if (h) new ResizeObserver(set).observe(h); });
+})();
+
 function connect(onState) {
   const socket = io({ transports: ['websocket', 'polling'] });
   const conn = document.getElementById('conn');
-  const setConn = (on) => {
-    conn.textContent = on ? '● terhubung' : '● terputus, mencoba lagi…';
+  // Lencana koneksi di samping judul: Terhubung / Menyambung ulang… / Terputus.
+  const setConn = (on, text) => {
+    conn.replaceChildren(el('span', { class: 'conn-dot' }), text || (on ? 'Terhubung' : 'Terputus'));
     conn.className = `conn ${on ? 'on' : 'off'}`;
+    conn.title = on ? 'Data tersinkron realtime dengan server' : 'Koneksi ke server terputus; mencoba lagi otomatis';
   };
+  setConn(false, 'Menghubungkan…');
+  conn.className = 'conn wait';
+  socket.io.on('reconnect_attempt', () => { setConn(false, 'Menyambung ulang…'); conn.className = 'conn wait'; });
   socket.on('connect', () => setConn(true));
   socket.on('disconnect', () => setConn(false));
   socket.on('connect_error', (err) => {
@@ -196,6 +212,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
   }
 
   // --- Inventory ---
+  let invSection = null;
   const itemDefs = new Map((ruleset.items || []).map((i) => [i.name, i]));
   const invList = el('div', { class: 'inv' });
   const invCount = el('span');
@@ -204,7 +221,8 @@ function createCharCard(initial, ruleset, send, opts = {}) {
   if (opts.compact) {
     statCard.append(el('details', { class: 'fold' }, el('summary', {}, 'Inventory ', invCount), invBox));
   } else {
-    root.append(el('div', { class: 'section-title' }, 'Inventory ', invCount), el('div', { class: 'card' }, invBox));
+    // Ditaruh SETELAH skill (skill lebih sering dipakai saat main); opts.inventoryHost = kolom lain (halaman pemain).
+    invSection = [el('div', { class: 'section-title' }, 'Inventory ', invCount), el('div', { class: 'card' }, invBox)];
   }
 
   function addItemForm() {
@@ -228,7 +246,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
   function renderInv(inv) {
     currentInv = inv;
     const total = inv.reduce((a, r) => a + r.qty, 0);
-    invCount.textContent = `(${total})`;
+    invCount.textContent = inv.length && inv.length !== total ? `(${inv.length} jenis · ${total})` : `(${total})`;
     invList.replaceChildren(...inv.map((r) => {
       const def = itemDefs.get(r.item);
       const usable = !(def && def.notUsable);
@@ -262,6 +280,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     statCard.append(el('details', { class: 'fold' }, el('summary', { text: `Skill (${skills.length})` }), list));
   } else {
     root.append(el('div', { class: 'section-title', text: 'Skill' }), list);
+    if (invSection) (opts.inventoryHost || root).append(...invSection);
   }
 
   // --- Extra Skill (hanya ada di data DM) ---
@@ -330,7 +349,9 @@ function createCharCard(initial, ruleset, send, opts = {}) {
 
     // Baris ringkas: nama, slot, biaya, tombol Cast. Klik baris = buka deskripsi, Boost, Feat.
     btn.classList.add('small');
-    btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); }, true); // jangan ikut membuka/menutup
+    // Klik Cast tidak ikut membuka/menutup baris: cukup preventDefault (membatalkan toggle <details>).
+    // JANGAN stopPropagation di fase capture: di Chrome itu ikut membatalkan handler Cast di tombol ini.
+    btn.addEventListener('click', (e) => e.preventDefault());
     const row = el('details', { class: `skill${isPassive ? ' passive' : ''}` },
       el('summary', { class: 'head' },
         el('span', { class: 'title' },
@@ -465,7 +486,7 @@ function renderLog(ul, entries, opts = {}) {
     // Waktu di database = UTC; tampilkan dalam jam lokal browser.
     el('span', { class: 't', text: new Date(`${e.time.replace(' ', 'T')}Z`).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) }),
     el('div', { class: 'log-body' },
-      el('div', {}, opts.showChar && e.char_id ? el('b', { text: `${e.char_id} · ` }) : '', e.action),
+      el('div', {}, opts.showChar && e.char_id ? el('b', { text: `${(opts.charNames && opts.charNames[e.char_id]) || e.char_id} · ` }) : '', e.action),
       el('div', { class: 'meta' }, e.change ? el('span', { class: 'chg', text: e.change }) : '', e.change ? ' · ' : '', `oleh ${e.actor}`),
     ),
     opts.onDelete ? el('button', { type: 'button', class: 'log-del', title: 'Hapus entri ini', 'aria-label': 'Hapus entri log', text: '✕', onclick: () => opts.onDelete(e) }) : null,

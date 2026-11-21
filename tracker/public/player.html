@@ -13,14 +13,15 @@
   <header class="top">
     <div>
       <h1>DnD S0 Tracker</h1>
-      <span id="conn" class="conn">● menghubungkan…</span>
+      <span id="conn" class="conn wait">Menghubungkan…</span>
     </div>
     <div class="top-actions">
       <a class="button ghost" href="/wiki">Wiki</a>
       <button class="ghost" type="button" onclick="logout()">Keluar</button>
     </div>
   </header>
-  <main class="narrow">
+  <main class="player-main">
+    <div class="p-left">
     <div id="turn" class="card turn-banner" hidden></div>
     <form id="report" class="card report-form" hidden>
       <div class="report-head">
@@ -45,11 +46,15 @@
       <datalist id="repStatusList"></datalist>
       <button type="submit" class="primary">Kirim ke DM</button>
     </form>
-    <div id="myReports" class="my-reports" hidden></div>
     <div id="char"></div>
-    <div class="section-title">Riwayat</div>
+    </div>
+    <div class="p-right">
+      <div id="invHost"></div>
+      <div id="myReports" class="my-reports" hidden></div>
+      <div class="section-title">Riwayat</div>
     <div class="card">
       <ul class="log" id="log"></ul>
+    </div>
     </div>
   </main>
   <div id="toast"></div>
@@ -136,8 +141,10 @@
       const key = JSON.stringify(state.rules);
       if (!card || key !== rulesKey) {
         rulesKey = key;
+        document.getElementById('invHost').replaceChildren(); // kartu dibuat ulang → inventory lama dibuang dulu
         card = createCharCard(state.character, state.rules, send, {
           inventory: state.inventory, statuses: state.statuses,
+          inventoryHost: document.getElementById('invHost'), // kolom kanan (atau di bawah skill di HP)
           onCast: (skill) => openReport(skill.name, /\bheal/i.test(skill.desc || '') ? 'heal' : 'damage'),
         });
         document.getElementById('char').replaceChildren(card.root);

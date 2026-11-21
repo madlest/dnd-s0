@@ -99,8 +99,11 @@ function adjust(user, p) {
   })();
 }
 
+/** Nama pelaku di log: "DM" atau nama karakter pemain (cadangan: "Pemain K1"). */
 function actorName(user) {
-  return user.role === 'DM' ? 'DM' : `Pemain ${user.char_id}`;
+  if (user.role === 'DM') return 'DM';
+  const c = stmt.getChar.get(user.char_id);
+  return (c && c.char_name) || `Pemain ${user.char_id}`;
 }
 
 function requireDM(user) {

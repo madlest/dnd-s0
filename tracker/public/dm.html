@@ -13,13 +13,13 @@
   <header class="top">
     <div>
       <h1>Dashboard DM</h1>
-      <span id="conn" class="conn">● menghubungkan…</span>
+      <span id="conn" class="conn wait">Menghubungkan…</span>
     </div>
     <!-- Bilah giliran: selalu terlihat selama ada encounter yang berjalan -->
     <div class="turn-bar" id="turnBar" hidden>
       <span class="turn-bar-info"><strong id="tbName"></strong> <span class="chip" id="tbRound"></span> <span class="muted">Giliran:</span> <strong id="tbCurrent"></strong></span>
       <button type="button" class="small" id="tbPrev" title="Giliran sebelumnya">◀</button>
-      <button type="button" class="primary" id="tbNext">Giliran berikutnya ▶</button>
+      <button type="button" class="primary" id="tbNext" title="Giliran berikutnya"><span class="tb-long">Giliran berikutnya </span>▶</button>
     </div>
     <div class="top-actions">
       <a class="button ghost" href="/wiki">Wiki</a>
@@ -398,7 +398,8 @@
         $('looseNewName').hidden = sel.value !== 'new';
       }
 
-      renderLog($('log'), state.log, { showChar: true, onDelete: (e) => send('logRemove', { id: e.id }) });
+      const charNames = Object.fromEntries(state.characters.map((c) => [c.id, c.char_name || c.id]));
+      renderLog($('log'), state.log, { showChar: true, charNames, onDelete: (e) => send('logRemove', { id: e.id }) });
       $('logClear').hidden = !state.log.length;
       $('wikiUsersSection').hidden = !state.wikiLogin;
       renderWikiUsers(state.wikiUsers);
