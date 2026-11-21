@@ -486,3 +486,23 @@ button:disabled:not(.primary) { opacity: .45; }
 .log li:hover .log-del, .log-del:focus-visible { opacity: 1; }
 .log-del:hover { color: var(--danger) !important; border-color: var(--danger) !important; }
 .dm-main .side .log { max-height: none; }
+
+/* Radio & checkbox tidak ikut gaya kotak isian (bingkai oval) */
+input[type=radio], input[type=checkbox] { min-height: 0; padding: 0; border: 0; background: none; border-radius: 50%; width: 16px; height: 16px; flex: none; }
+input[type=checkbox] { border-radius: 3px; }
+
+/* Panel giliran di kolom kanan (DM) */
+.turn-card { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
+.turn-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.turn-card-name { margin: 6px 0 8px; font-weight: 700; }
+.tc-order { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 3px; max-height: 260px; overflow-y: auto; counter-reset: tc; }
+.tc-order li { counter-increment: tc; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 6px; font-size: 14px; border: 1px solid transparent; }
+.tc-order li::before { content: counter(tc); color: var(--faint); font-size: 12px; width: 1.4em; flex: none; }
+.tc-order li .tc-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tc-order li.enemy .tc-name { color: var(--hp); }
+.tc-order li.down { opacity: .45; text-decoration: line-through; }
+.tc-order li.current { border-color: var(--accent); background: var(--panel-2); font-weight: 700; }
+.tc-order li.current::before { content: '▶'; color: var(--accent); }
+.tc-btns { display: flex; gap: 6px; }
+.tc-btns #tcNext { flex: 1; }
+#tcStartDefault { width: 100%; }
