@@ -283,7 +283,7 @@ io.on('connection', (socket) => {
   socket.on('statusRemove', handle(actions.statusRemove));
   socket.on('wikiUserAdd', handle(actions.wikiUserAdd));
   socket.on('charAdd', handle(actions.charAdd));
-  for (const ev of ['encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd']) {
+  for (const ev of ['encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction']) {
     socket.on(ev, handle(actions[ev]));
   }
   socket.on('wikiUserRemove', handle(actions.wikiUserRemove));

@@ -531,6 +531,58 @@ function encPrev(user, p) {
   return ALL;
 }
 
+/** Nama peserta untuk log ("Goblin 1", "Aldric"). */
+function partName(pt) {
+  if (pt.kind === 'char') { const c = stmt.getChar.get(pt.ref_id); return c ? c.char_name || c.id : '?'; }
+  const e = stmt.enemyGet.get(Number(pt.ref_id));
+  return e ? e.name : '?';
+}
+
+/**
+ * Aksi cepat DM di encounter: pelaku → target, damage/heal (angka dari meja) + status opsional.
+ * Hanya mengubah HP sesuai angka yang diisi DM; hitungan serangan/dadu tetap di meja.
+ * TODO(rules): overheal / Temporary HP / resistensi belum ada aturannya (HP dibatasi 0..max).
+ * @param {object} p { id, actorPartId?, targetPartId, kind: 'damage'|'heal', amount, status?, turns? }
+ */
+function encAction(user, p) {
+  requireDM(user);
+  const enc = getEncounter(p.id);
+  const target = stmt.partGet.get(Number(p.targetPartId));
+  if (!target || target.encounter_id !== enc.id) throw new ActionError('Target tidak ada di encounter ini.');
+  const actor = p.actorPartId ? stmt.partGet.get(Number(p.actorPartId)) : null;
+  if (p.actorPartId && (!actor || actor.encounter_id !== enc.id)) throw new ActionError('Pelaku tidak ada di encounter ini.');
+  if (p.kind !== 'damage' && p.kind !== 'heal') throw new ActionError('Jenis aksi tidak valid.');
+  const amount = p.amount === '' || p.amount == null ? 0 : parseIntIn(p.amount, 0, 9999, 'Jumlah');
+  const statusName = String(p.status ?? '').trim();
+  if (!amount && !statusName) throw new ActionError('Isi jumlah damage/heal atau pilih status.');
+
+  const who = actor ? partName(actor) : 'DM';
+  const label = p.kind === 'damage' ? 'Damage' : 'Heal';
+  db.transaction(() => {
+    if (amount) {
+      const delta = p.kind === 'damage' ? -amount : amount;
+      if (target.kind === 'char') {
+        const ch = stmt.getChar.get(target.ref_id);
+        if (!ch) throw new ActionError('Karakter tidak ditemukan.');
+        const after = Math.max(0, Math.min(ch.hp_max, ch.hp + delta));
+        stmt.setHpMp.run({ id: ch.id, hp: after, mp: ch.mp });
+        stmt.insertLog.run(ch.id, who, label, `${delta > 0 ? '+' : ''}${after - ch.hp} HP (${ch.hp} → ${after})`);
+      } else {
+        const e = stmt.enemyGet.get(Number(target.ref_id));
+        if (!e) throw new ActionError('Musuh tidak ditemukan.');
+        const after = Math.max(0, Math.min(e.hp_max, e.hp + delta));
+        stmt.enemySetHp.run(after, e.id);
+        // Log tanpa ID karakter = hanya terlihat DM (data musuh).
+        stmt.insertLog.run(null, who, `${label} → ${e.name}`, `${after - e.hp} HP (${e.hp} → ${after})`);
+      }
+    }
+    if (statusName) {
+      statusAdd(user, { target: target.kind, id: target.ref_id, status: statusName, turns: p.turns });
+    }
+  })();
+  return ALL;
+}
+
 /** Selesaikan encounter (urutan giliran tidak tampil lagi ke pemain). */
 function encEnd(user, p) {
   requireDM(user);
@@ -541,7 +593,7 @@ function encEnd(user, p) {
 
 module.exports = {
   charAdd,
-  encCreate, encEdit, encDelete, encAddChar, encRemovePart, encSetInitiative, encStart, encNext, encPrev, encEnd,
+  encCreate, encEdit, encDelete, encAddChar, encRemovePart, encSetInitiative, encStart, encNext, encPrev, encEnd, encAction,
   wikiUserAdd, wikiUserRemove,
   cast, adjust, useItem, setItemQty,
   enemyAdd, enemyAdjust, enemyEdit, enemyRemove,

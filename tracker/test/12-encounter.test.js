@@ -66,6 +66,24 @@ module.exports = async (t) => {
   await dm.emit2('encPrev', { id: enc0.id });
   check('kembali ke giliran sebelumnya', enc().current_participant === part('Goblin 1').id && enc().round === 2);
 
+  // ===== Aksi cepat =====
+  const k1Part = part(k1Name);
+  const g2 = gobs.find((g) => g.name === 'Goblin 2');
+  const g2Part = part('Goblin 2');
+  check('pemain tidak bisa memakai aksi cepat', !!(await p1.emit2('encAction', { id: enc0.id, targetPartId: k1Part.id, kind: 'damage', amount: 3 })).error);
+  await dm.emit2('adjust', { charId: 'K1', stat: 'hp', mode: 'set', value: 20 });
+  await dm.emit2('encAction', { id: enc0.id, actorPartId: g2Part.id, targetPartId: k1Part.id, kind: 'damage', amount: 7 });
+  check('damage ke pemain: HP berkurang', p1.last().character.hp === 13);
+  check('log pemain: pelaku = nama musuh', p1.last().log.some((l) => l.actor === 'Goblin 2' && l.action === 'Damage' && l.change.includes('20 → 13')));
+  await dm.emit2('encAction', { id: enc0.id, targetPartId: k1Part.id, kind: 'heal', amount: 999 });
+  check('heal dibatasi HP max', p1.last().character.hp === p1.last().character.hp_max);
+  await dm.emit2('encAction', { id: enc0.id, actorPartId: k1Part.id, targetPartId: g2Part.id, kind: 'damage', amount: 50, status: 'Stun', turns: 1 });
+  const g2now = D().enemies.find((e) => e.id === g2.id);
+  check('damage ke musuh: HP tidak di bawah 0 + status terpasang', g2now.hp === 0 && (D().statuses.enemy[String(g2.id)] || []).some((s) => s.status === 'Stun'));
+  check('log musuh hanya untuk DM (tidak ke pemain)', D().log.some((l) => l.action === 'Damage → Goblin 2') && p1.states.every((s) => !JSON.stringify(s.log).includes('Damage → Goblin 2')));
+  check('aksi kosong ditolak', !!(await dm.emit2('encAction', { id: enc0.id, targetPartId: k1Part.id, kind: 'damage', amount: '' })).error);
+  check('target dari encounter lain ditolak', !!(await dm.emit2('encAction', { id: enc0.id, targetPartId: 999999, kind: 'damage', amount: 1 })).error);
+
   // Hapus musuh yang sedang giliran → giliran pindah
   await dm.emit2('enemyRemove', { id: g1.id });
   check('musuh yang sedang giliran dihapus → giliran ke berikutnya', enc().current_participant === part(k1Name).id && !part('Goblin 1'));

@@ -75,6 +75,21 @@
               <button type="submit" class="ghost small">+ Tambah ke giliran</button>
             </form>
 
+            <div class="section-title small-title">Aksi cepat</div>
+            <form class="enc-action" id="actForm">
+              <label>Pelaku <select name="actor" id="actActor"></select></label>
+              <label>Target <select name="target" id="actTarget" required></select></label>
+              <label>Jenis
+                <select name="kind"><option value="damage">Damage</option><option value="heal">Heal</option></select>
+              </label>
+              <label>Jumlah <input name="amount" type="number" min="0" max="9999" class="qty" inputmode="numeric" placeholder="0"></label>
+              <label class="grow">Status (opsional) <input name="status" list="actStatusList" maxlength="40" placeholder="—"></label>
+              <label>Turn <input name="turns" type="number" min="1" max="99" class="qty" inputmode="numeric" placeholder="∞" title="Kosong = tanpa batas"></label>
+              <datalist id="actStatusList"></datalist>
+              <button type="submit" class="primary">Terapkan</button>
+            </form>
+            <p class="muted small">Angka dari lemparan di meja. HP dibatasi 0 sampai maksimal. Tercatat di log (pemain yang terkena melihatnya di riwayat).</p>
+
             <details class="enc-notes" open>
               <summary class="section-title small-title">Catatan DM (hanya DM)</summary>
               <textarea id="encNotes" rows="5" maxlength="20000" placeholder="Rencana, plot, taktik musuh… (tersimpan otomatis)"></textarea>
@@ -258,6 +273,28 @@
       }));
       if (!enc.participants.length) $('turnList').replaceChildren(el('li', { class: 'muted small' }, 'Belum ada peserta.'));
 
+      // Aksi cepat: pelaku ikut giliran sekarang (kecuali DM sedang memilih manual).
+      const opt = (pt) => el('option', { value: String(pt.id) }, `${pt.name}${pt.kind === 'enemy' ? ' (musuh)' : ''}`);
+      const actorSel = $('actActor');
+      const targetSel = $('actTarget');
+      const sig = JSON.stringify(enc.participants.map((p) => [p.id, p.name]));
+      if (actorSel.dataset.sig !== sig) {
+        const keepT = targetSel.value;
+        actorSel.replaceChildren(el('option', { value: '' }, '(DM)'), ...enc.participants.map(opt));
+        targetSel.replaceChildren(...enc.participants.map(opt));
+        actorSel.dataset.sig = sig;
+        if (keepT) targetSel.value = keepT;
+      }
+      if (actorSel.dataset.turn !== String(enc.current_participant) && document.activeElement !== actorSel) {
+        actorSel.value = enc.current_participant ? String(enc.current_participant) : '';
+        actorSel.dataset.turn = String(enc.current_participant);
+      }
+      const stList = $('actStatusList');
+      if (stList.dataset.n !== String(state.rules.statuses.length)) {
+        stList.replaceChildren(...state.rules.statuses.map((st) => el('option', { value: st.name })));
+        stList.dataset.n = String(state.rules.statuses.length);
+      }
+
       // Pemain yang belum ikut
       const inEnc = new Set(enc.participants.filter((p) => p.kind === 'char').map((p) => p.ref_id));
       const avail = state.characters.filter((c) => !inEnc.has(c.id));
@@ -349,6 +386,20 @@
     $('encNext').addEventListener('click', () => send('encNext', { id: encId() }));
     $('encPrev').addEventListener('click', () => send('encPrev', { id: encId() }));
     $('encEnd').addEventListener('click', () => send('encEnd', { id: encId() }));
+    $('actForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const v = (n) => f.elements[n].value;
+      const ok = await send('encAction', { id: encId(), actorPartId: v('actor') || null, targetPartId: v('target'), kind: v('kind'), amount: v('amount'), status: v('status'), turns: v('turns') });
+      if (ok) {
+        const t = $('actTarget').selectedOptions[0];
+        toast(`${v('kind') === 'heal' ? 'Heal' : 'Damage'} diterapkan ke ${t ? t.textContent : 'target'}.`);
+        f.elements.amount.value = '';
+        f.elements.status.value = '';
+        f.elements.turns.value = '';
+      }
+    });
+
     $('encAddChar').addEventListener('submit', (e) => {
       e.preventDefault();
       if ($('encCharSelect').value) send('encAddChar', { id: encId(), charId: $('encCharSelect').value });
