@@ -1,7 +1,7 @@
 // actions.js — aksi yang mengubah data karakter (Cast, ubah HP/MP).
 // Semua aturan game untuk aksi ada di sini, supaya mudah diubah.
 const rules = require('./rules');
-const { db, stmt, newUniqueCode } = require('./db');
+const { db, stmt, newUniqueCode, nextCharId } = require('./db');
 
 class ActionError extends Error {}
 
@@ -121,6 +121,8 @@ function cleanText(v, maxLen, what) {
 
 // Penanda: perubahan hanya perlu dikirim ke DM (mis. data musuh).
 const DM_ONLY = Symbol('dm-only');
+// Penanda: kirim ulang ke semua orang (mis. urutan giliran berubah).
+const ALL = Symbol('all');
 
 // ===== Inventory =====
 
@@ -175,6 +177,7 @@ function setItemQty(user, p) {
 /** Tambah musuh. count > 1 → "Goblin 1", "Goblin 2", ... */
 function enemyAdd(user, p) {
   requireDM(user);
+  const enc = p.encounterId == null || p.encounterId === '' ? null : getEncounter(p.encounterId);
   const name = cleanText(p.name, 40, 'Nama musuh');
   const hpMax = parseIntIn(p.hpMax, 1, 99999, 'HP');
   const mpMax = optionalInt(p.mpMax, 0, 99999, 'MP');
@@ -182,10 +185,12 @@ function enemyAdd(user, p) {
   const count = parseIntIn(p.count ?? 1, 1, 20, 'Jumlah');
   db.transaction(() => {
     for (let i = 1; i <= count; i++) {
-      stmt.enemyInsert.run(count > 1 ? `${name} ${i}` : name, hpMax, hpMax, mpMax, mpMax, ac);
+      const info = stmt.enemyInsert.run(count > 1 ? `${name} ${i}` : name, hpMax, hpMax, mpMax, mpMax, ac, enc ? enc.id : null);
+      // Musuh baru otomatis ikut giliran encounter-nya.
+      if (enc) stmt.partAdd.run(enc.id, 'enemy', String(info.lastInsertRowid), null);
     }
   })();
-  return DM_ONLY;
+  return enc ? ALL : DM_ONLY;
 }
 
 /** Angka opsional: kosong/null → null. */
@@ -227,14 +232,23 @@ function enemyRemove(user, p) {
   requireDM(user);
   db.transaction(() => {
     if (p.all === true) {
-      stmt.enemyClear.run();
-      stmt.statusDeleteAllOf.run('enemy');
+      // encounterId diisi = hanya musuh encounter itu (null = musuh tanpa encounter); tidak diisi = semua.
+      const only = 'encounterId' in p ? (p.encounterId == null || p.encounterId === '' ? null : Number(p.encounterId)) : undefined;
+      for (const e of stmt.enemyAll.all()) if (only === undefined || (e.encounter_id ?? null) === only) removeEnemy(e.id);
     } else {
-      stmt.enemyDelete.run(p.id);
-      stmt.statusDeleteTarget.run('enemy', String(p.id));
+      removeEnemy(p.id);
     }
   })();
-  return DM_ONLY;
+  return ALL; // bisa mengubah urutan giliran yang dilihat pemain
+}
+
+/** Hapus satu musuh beserta statusnya dan tempatnya di urutan giliran. */
+function removeEnemy(id) {
+  for (const part of db.prepare("SELECT * FROM encounter_participants WHERE kind = 'enemy' AND ref_id = ?").all(String(id))) {
+    removeParticipantRow(part);
+  }
+  stmt.enemyDelete.run(id);
+  stmt.statusDeleteTarget.run('enemy', String(id));
 }
 
 // ===== Status aktif =====
@@ -350,10 +364,187 @@ function wikiUserRemove(user, p) {
   return DM_ONLY;
 }
 
+// ===== Pemain baru (DM) =====
+
+/** DM menambah karakter pemain + kode login. HP/MP awal dari class. Ikut tersinkron ke Sheet. */
+function charAdd(user, p) {
+  requireDM(user);
+  const charName = cleanText(p.charName, 60, 'Nama karakter');
+  const playerName = String(p.playerName ?? '').trim().slice(0, 60);
+  const cls = rules.getClass(String(p.cls || ''));
+  if (!cls) throw new ActionError('Class tidak dikenal.');
+  const level = parseIntIn(p.level ?? 1, 1, 99, 'Level');
+  return db.transaction(() => {
+    const id = nextCharId();
+    stmt.insertChar.run({ id, player_name: playerName, char_name: charName, class: cls.name, level, hp: cls.hpMax, hp_max: cls.hpMax, mp: cls.mpMax, mp_max: cls.mpMax });
+    stmt.insertAccess.run(newUniqueCode(), 'Pemain', id);
+    stmt.insertLog.run(id, 'DM', 'Karakter baru', `${charName} (${cls.name} Lv ${level})`);
+    return ALL;
+  })();
+}
+
+// ===== Encounter & giliran (turn) =====
+
+function getEncounter(id) {
+  const enc = stmt.encGet.get(Number(id));
+  if (!enc) throw new ActionError('Encounter tidak ditemukan.');
+  return enc;
+}
+
+/** Peserta encounter yang masih ada (karakter/musuhnya belum dihapus), dalam urutan giliran. */
+function orderOf(encId) {
+  return stmt.partOf.all(encId).filter((pt) => (pt.kind === 'char' ? stmt.getChar.get(pt.ref_id) : stmt.enemyGet.get(Number(pt.ref_id))));
+}
+
+/** Hapus peserta; kalau dia sedang giliran, giliran pindah ke peserta berikutnya. */
+function removeParticipantRow(part) {
+  const enc = stmt.encGet.get(part.encounter_id);
+  if (enc && enc.current_participant === part.id) {
+    const order = orderOf(enc.id);
+    const i = order.findIndex((x) => x.id === part.id);
+    const next = order.length > 1 ? order[(i + 1) % order.length] : null;
+    stmt.encSetTurn.run({ id: enc.id, state: enc.state, round: enc.round, current: next && next.id !== part.id ? next.id : null });
+  }
+  stmt.partDelete.run(part.id);
+}
+
+/** Buat encounter baru. Semua karakter pemain langsung ikut (bisa dikeluarkan). */
+function encCreate(user, p) {
+  requireDM(user);
+  const name = cleanText(p.name, 60, 'Nama encounter');
+  db.transaction(() => {
+    const id = stmt.encInsert.run(name).lastInsertRowid;
+    if (p.allPlayers !== false) for (const c of stmt.allChars.all()) stmt.partAdd.run(id, 'char', c.id, null);
+  })();
+  return DM_ONLY;
+}
+
+/** Ubah nama / catatan encounter (catatan = DM-ONLY). */
+function encEdit(user, p) {
+  requireDM(user);
+  const enc = getEncounter(p.id);
+  const name = p.name === undefined ? enc.name : cleanText(p.name, 60, 'Nama encounter');
+  const notes = p.notes === undefined ? enc.notes : String(p.notes).slice(0, 20000);
+  stmt.encSetInfo.run({ id: enc.id, name, notes });
+  return enc.state === 'berjalan' && name !== enc.name ? ALL : DM_ONLY;
+}
+
+/** Hapus encounter beserta musuh-musuhnya (dan status musuh itu). */
+function encDelete(user, p) {
+  requireDM(user);
+  const enc = getEncounter(p.id);
+  db.transaction(() => {
+    for (const { id } of stmt.enemiesOf.all(enc.id)) removeEnemy(id);
+    stmt.encDelete.run(enc.id);
+  })();
+  return ALL;
+}
+
+/** Tambah karakter pemain ke encounter. */
+function encAddChar(user, p) {
+  requireDM(user);
+  const enc = getEncounter(p.id);
+  if (!stmt.getChar.get(p.charId)) throw new ActionError('Karakter tidak ditemukan.');
+  stmt.partAdd.run(enc.id, 'char', String(p.charId), null);
+  return ALL;
+}
+
+/** Keluarkan peserta dari urutan giliran (musuhnya tidak dihapus). */
+function encRemovePart(user, p) {
+  requireDM(user);
+  const part = stmt.partGet.get(Number(p.partId));
+  if (!part) throw new ActionError('Peserta tidak ditemukan.');
+  db.transaction(() => removeParticipantRow(part))();
+  return ALL;
+}
+
+/** Isi nilai inisiatif (kosong = belum diisi, ditaruh paling belakang). */
+function encSetInitiative(user, p) {
+  requireDM(user);
+  const part = stmt.partGet.get(Number(p.partId));
+  if (!part) throw new ActionError('Peserta tidak ditemukan.');
+  stmt.partSetInit.run(optionalInt(p.initiative, -99, 999, 'Inisiatif'), part.id);
+  return ALL;
+}
+
+/** Mulai encounter: ronde 1, giliran peserta pertama. Encounter lain yang berjalan dihentikan dulu. */
+function encStart(user, p) {
+  requireDM(user);
+  const enc = getEncounter(p.id);
+  const order = orderOf(enc.id);
+  if (!order.length) throw new ActionError('Belum ada peserta.');
+  db.transaction(() => {
+    const running = stmt.encRunning.get();
+    if (running && running.id !== enc.id) stmt.encSetTurn.run({ id: running.id, state: 'selesai', round: running.round, current: null });
+    stmt.encSetTurn.run({ id: enc.id, state: 'berjalan', round: 1, current: order[0].id });
+  })();
+  return ALL;
+}
+
+/**
+ * Giliran selesai → status peserta itu berkurang 1 turn.
+ * TODO(rules): aturan Sisa Turn masih "To be cooked" di HackMD. Untuk sementara (diputuskan
+ * pemilik repo 2026-11-21): Sisa Turn −1 setiap GILIRAN PEMILIK STATUS SELESAI; 0 = status lepas.
+ * Status tanpa batas turn tidak berubah. Ganti di fungsi ini saja kalau aturannya berubah.
+ */
+function endOfTurnStatuses(user, part) {
+  const target = { type: part.kind, key: String(part.ref_id), label: part.kind === 'char' ? part.ref_id : null };
+  for (const st of stmt.statusFor.all(part.kind, String(part.ref_id))) {
+    if (st.turns == null) continue;
+    const left = st.turns - 1;
+    if (left <= 0) {
+      stmt.statusDelete.run(st.id);
+      statusLog(user, target, `Status ${st.status} habis`, 'akhir giliran');
+    } else {
+      stmt.statusSet.run(st.stack, left, st.id);
+    }
+  }
+}
+
+/** Giliran berikutnya (akhir urutan → ronde baru). */
+function encNext(user, p) {
+  requireDM(user);
+  const enc = getEncounter(p.id);
+  if (enc.state !== 'berjalan') throw new ActionError('Encounter belum dimulai.');
+  db.transaction(() => {
+    const order = orderOf(enc.id);
+    if (!order.length) throw new ActionError('Belum ada peserta.');
+    const i = order.findIndex((x) => x.id === enc.current_participant);
+    if (i >= 0) endOfTurnStatuses(user, order[i]);
+    const nextIndex = i + 1;
+    const wrap = nextIndex >= order.length;
+    stmt.encSetTurn.run({ id: enc.id, state: 'berjalan', round: wrap ? enc.round + 1 : enc.round, current: order[wrap ? 0 : nextIndex].id });
+  })();
+  return ALL;
+}
+
+/** Kembali ke giliran sebelumnya (status yang sudah berkurang TIDAK dikembalikan). */
+function encPrev(user, p) {
+  requireDM(user);
+  const enc = getEncounter(p.id);
+  if (enc.state !== 'berjalan') throw new ActionError('Encounter belum dimulai.');
+  const order = orderOf(enc.id);
+  const i = order.findIndex((x) => x.id === enc.current_participant);
+  if (i <= 0 && enc.round <= 1) throw new ActionError('Sudah di giliran pertama.');
+  const back = i <= 0;
+  stmt.encSetTurn.run({ id: enc.id, state: 'berjalan', round: back ? enc.round - 1 : enc.round, current: order[back ? order.length - 1 : i - 1].id });
+  return ALL;
+}
+
+/** Selesaikan encounter (urutan giliran tidak tampil lagi ke pemain). */
+function encEnd(user, p) {
+  requireDM(user);
+  const enc = getEncounter(p.id);
+  stmt.encSetTurn.run({ id: enc.id, state: 'selesai', round: enc.round, current: null });
+  return ALL;
+}
+
 module.exports = {
+  charAdd,
+  encCreate, encEdit, encDelete, encAddChar, encRemovePart, encSetInitiative, encStart, encNext, encPrev, encEnd,
   wikiUserAdd, wikiUserRemove,
   cast, adjust, useItem, setItemQty,
   enemyAdd, enemyAdjust, enemyEdit, enemyRemove,
   statusAdd, statusUpdate, statusRemove,
-  canEdit, ActionError, DM_ONLY,
+  canEdit, ActionError, DM_ONLY, ALL,
 };

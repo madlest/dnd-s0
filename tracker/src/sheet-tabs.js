@@ -7,7 +7,7 @@
 // Kolom dikenali dari JUDUL di baris 1, jadi urutan kolom di Sheet boleh diubah DM.
 // Nilai yang tidak valid dari Sheet tidak dipakai; nilai lama dari tracker ditulis ulang ke Sheet.
 const rules = require('./rules');
-const { db, stmt, newUniqueCode } = require('./db');
+const { db, stmt, newUniqueCode, nextCharId } = require('./db');
 
 // ===== Alat bantu =====
 
@@ -64,12 +64,13 @@ const q = {
     ON CONFLICT (id) DO UPDATE SET player_name = excluded.player_name, char_name = excluded.char_name,
       class = excluded.class, level = excluded.level, hp = excluded.hp, hp_max = excluded.hp_max,
       mp = excluded.mp, mp_max = excluded.mp_max, updated_at = datetime('now')`),
-  charIds: db.prepare('SELECT id FROM characters'),
   enemyUpsert: db.prepare(`
-    INSERT INTO enemies (id, name, hp, hp_max, mp, mp_max, ac, notes)
-    VALUES (@id, @name, @hp, @hp_max, @mp, @mp_max, @ac, @notes)
+    INSERT INTO enemies (id, name, hp, hp_max, mp, mp_max, ac, notes, encounter_id)
+    VALUES (@id, @name, @hp, @hp_max, @mp, @mp_max, @ac, @notes, @encounter_id)
     ON CONFLICT (id) DO UPDATE SET name = excluded.name, hp = excluded.hp, hp_max = excluded.hp_max,
-      mp = excluded.mp, mp_max = excluded.mp_max, ac = excluded.ac, notes = excluded.notes`),
+      mp = excluded.mp, mp_max = excluded.mp_max, ac = excluded.ac, notes = excluded.notes,
+      encounter_id = excluded.encounter_id`),
+  enemyParts: db.prepare("SELECT * FROM encounter_participants WHERE kind = 'enemy' AND ref_id = ?"),
   accessAll: db.prepare('SELECT * FROM access ORDER BY id'),
   accessById: db.prepare('SELECT * FROM access WHERE id = ?'),
   accessUpsert: db.prepare(`
@@ -83,16 +84,6 @@ const q = {
     ON CONFLICT (id) DO UPDATE SET target_type = excluded.target_type, target_id = excluded.target_id,
       status = excluded.status, stack = excluded.stack, turns = excluded.turns, note = excluded.note`),
 };
-
-/** ID karakter baru: K1, K2, ... (lanjut dari angka terbesar). */
-function nextCharId() {
-  let max = 0;
-  for (const { id } of q.charIds.all()) {
-    const m = /^K(\d+)$/i.exec(id);
-    if (m) max = Math.max(max, Number(m[1]));
-  }
-  return `K${max + 1}`;
-}
 
 // ===== Tab data sesi (dua arah) =====
 //
@@ -149,14 +140,15 @@ const karakter = {
   },
 };
 
-const MUSUH_H = ['ID', 'Nama', 'HP', 'HP Max', 'MP', 'MP Max', 'AC', 'Catatan'];
-const enemyRow = (e) => toRow(MUSUH_H, [e.id, e.name, e.hp, e.hp_max, e.mp, e.mp_max, e.ac, e.notes]);
+// Encounter = ID encounter tempat musuh ini (kosong = tanpa encounter).
+const MUSUH_H = ['ID', 'Nama', 'HP', 'HP Max', 'MP', 'MP Max', 'AC', 'Catatan', 'Encounter'];
+const enemyRow = (e) => toRow(MUSUH_H, [e.id, e.name, e.hp, e.hp_max, e.mp, e.mp_max, e.ac, e.notes, e.encounter_id]);
 
 // DM-ONLY: data musuh tidak pernah dikirim ke pemain (Sheet sendiri privat).
 const musuh = {
   tab: 'Musuh',
   headers: MUSUH_H,
-  numeric: new Set(['ID', 'HP', 'HP Max', 'MP', 'MP Max', 'AC']),
+  numeric: new Set(['ID', 'HP', 'HP Max', 'MP', 'MP Max', 'AC', 'Encounter']),
   keyOf: (o) => o.ID,
   autoKey: true,
   appCanDelete: true,
@@ -173,13 +165,25 @@ const musuh = {
     // MP Max kosong = musuh tidak punya MP.
     const mpMax = field(ctx, 'MP Max', intIn(0, 99999, null), cur ? cur.mp_max : null);
     const mp = mpMax == null ? null : Math.min(field(ctx, 'MP', intIn(0, 99999, mpMax), cur?.mp ?? mpMax) ?? mpMax, mpMax);
+    let encId = field(ctx, 'Encounter', intIn(1, 1e9, null), cur ? cur.encounter_id : null);
+    if (encId != null && !stmt.encGet.get(encId)) {
+      ctx.warn(`Encounter ${encId} tidak ada, dipakai nilai lama`);
+      encId = cur ? cur.encounter_id : null;
+    }
     const info = q.enemyUpsert.run({
       id: cur ? cur.id : ctx.key ? Number(ctx.key) : null,
       name, hp, hp_max: hpMax, mp, mp_max: mpMax,
       ac: field(ctx, 'AC', intIn(0, 99, null), cur ? cur.ac : null),
       notes: field(ctx, 'Catatan', text(2000, false), cur?.notes ?? ''),
+      encounter_id: encId,
     });
-    return { key: String(cur ? cur.id : ctx.key || info.lastInsertRowid) };
+    const id = String(cur ? cur.id : ctx.key || info.lastInsertRowid);
+    // Pindah/masuk encounter lewat Sheet → ikut urutan giliran encounter itu.
+    if (!cur || cur.encounter_id !== encId) {
+      for (const pt of q.enemyParts.all(id)) if (pt.encounter_id !== encId) stmt.partDelete.run(pt.id);
+      if (encId != null) stmt.partAdd.run(encId, 'enemy', id, null);
+    }
+    return { key: id };
   },
 };
 

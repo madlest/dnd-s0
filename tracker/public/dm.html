@@ -23,9 +23,66 @@
   <main>
     <div class="dm-layout">
       <div>
-        <div class="section-title" style="margin-top:0">Pemain</div>
+        <!-- ===== Pemain ===== -->
+        <div class="section-row">
+          <div class="section-title" style="margin-top:0">Pemain</div>
+        </div>
+        <details class="card add-panel" id="charAddPanel">
+          <summary>+ Tambah pemain</summary>
+          <form class="enemy-add" id="charForm">
+            <label class="grow">Nama karakter <input name="charName" required maxlength="60" placeholder="Aldric"></label>
+            <label class="grow">Nama pemain <input name="playerName" maxlength="60" placeholder="(opsional)"></label>
+            <label>Class <select name="cls" required id="clsSelect"></select></label>
+            <label>Level <input name="level" type="number" min="1" max="99" value="1" class="qty" inputmode="numeric"></label>
+            <button type="submit" class="primary">Tambah</button>
+          </form>
+          <p class="muted small">HP/MP awal diambil dari class. Kode login dibuatkan otomatis dan tampil di kartu pemain (juga masuk ke tab Karakter &amp; Akses di Sheet).</p>
+        </details>
         <div class="dm-grid" id="chars"></div>
 
+        <!-- ===== Encounter ===== -->
+        <div class="section-row">
+          <div class="section-title">Encounter</div>
+        </div>
+        <div class="card enc-bar">
+          <label class="grow">Pilih <select id="encSelect"></select></label>
+          <form id="encForm" class="enc-new">
+            <input name="name" required maxlength="60" placeholder="Nama encounter baru">
+            <button type="submit" class="primary">Buat</button>
+          </form>
+        </div>
+
+        <div id="encPanel" hidden>
+          <div class="card enc-panel">
+            <div class="enc-head">
+              <input id="encName" maxlength="60" class="enc-name" aria-label="Nama encounter">
+              <span id="encState" class="chip"></span>
+              <span id="encRound" class="chip"></span>
+            </div>
+            <div class="enc-controls">
+              <button type="button" class="primary" id="encStart">Mulai</button>
+              <button type="button" id="encPrev">◀ Sebelumnya</button>
+              <button type="button" class="primary" id="encNext">Giliran berikutnya ▶</button>
+              <button type="button" class="ghost" id="encEnd">Selesai</button>
+              <button type="button" class="ghost danger small" id="encDelete">Hapus encounter</button>
+            </div>
+            <p class="muted small" id="encHint"></p>
+
+            <div class="section-title small-title">Urutan giliran (inisiatif)</div>
+            <ol class="turn-list" id="turnList"></ol>
+            <form class="enc-add-char" id="encAddChar">
+              <select id="encCharSelect" aria-label="Tambah pemain ke encounter"></select>
+              <button type="submit" class="ghost small">+ Tambah ke giliran</button>
+            </form>
+
+            <details class="enc-notes" open>
+              <summary class="section-title small-title">Catatan DM (hanya DM)</summary>
+              <textarea id="encNotes" rows="5" maxlength="20000" placeholder="Rencana, plot, taktik musuh… (tersimpan otomatis)"></textarea>
+            </details>
+          </div>
+        </div>
+
+        <!-- ===== Musuh (milik encounter yang dipilih) ===== -->
         <div class="section-row">
           <div class="section-title">Musuh <span id="enemyCount"></span></div>
           <button type="button" class="ghost danger small" id="clearEnemies">Hapus semua</button>
@@ -79,9 +136,20 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/common.js"></script>
   <script>
+    const $ = (id) => document.getElementById(id);
     const cards = new Map();   // id karakter -> kartu
     const enemyCards = new Map(); // id musuh -> kartu
     let rulesKey = '';
+    let last = null; // state terbaru
+
+    // Encounter yang sedang dibuka di layar (kenyamanan per browser; data tetap di server).
+    const NO_ENC = 'none';
+    let selected = (() => { try { return localStorage.getItem('dm.encounter') || ''; } catch { return ''; } })();
+    function select(id) {
+      selected = String(id);
+      try { localStorage.setItem('dm.encounter', selected); } catch { /* abaikan */ }
+      if (last) render(last);
+    }
 
     /** Sinkronkan daftar kartu dengan data terbaru: buat yang baru, update yang ada, hapus yang hilang. */
     function syncCards(container, map, rows, make, update) {
@@ -95,70 +163,154 @@
       for (const [id, card] of map) if (!seen.has(id)) { card.root.remove(); map.delete(id); }
     }
 
-    // Status sinkron Google Sheets (DM saja).
+    /** Kode login pemain di kartunya (DM saja). */
+    function showCode(card, code) {
+      let chip = card.root.querySelector('.code-chip');
+      if (!chip) {
+        chip = el('div', { class: 'code-chip small muted' });
+        card.root.append(chip);
+      }
+      chip.textContent = code ? `Kode login: ${code}` : 'Belum ada kode login (tab Akses).';
+    }
+
     // Status baca note Class Lists (DM saja).
     function renderClassList(st) {
-      const box = document.getElementById('clBox');
+      const box = $('clBox');
       box.hidden = !st;
       if (!st) return;
-      document.getElementById('syncBox').hidden = false;
+      $('syncBox').hidden = false;
       const ok = !st.error;
-      document.getElementById('clDot').className = `sync-dot ${ok ? 'ok' : 'bad'}`;
+      $('clDot').className = `sync-dot ${ok ? 'ok' : 'bad'}`;
       const t = st.lastOk ? new Date(st.lastOk).toLocaleTimeString('id-ID') : '—';
       const c = st.counts ? `${st.counts.classes} class, ${st.counts.skills} skill, ${st.counts.boosts} boost` : 'belum ada data';
-      document.getElementById('clText').textContent = ok ? `Class Lists terbaca ${t} (${c})` : `${st.error} (terakhir benar ${t}, ${c})`;
-      const wb = document.getElementById('clWarnBox');
-      wb.hidden = !st.warnings.length;
-      document.getElementById('clWarnSum').textContent = `${st.warnings.length} baris Class Lists tidak terbaca`;
-      document.getElementById('clWarn').replaceChildren(...st.warnings.map((w) => el('li', {}, w)));
+      $('clText').textContent = ok ? `Class Lists terbaca ${t} (${c})` : `${st.error} (terakhir benar ${t}, ${c})`;
+      $('clWarnBox').hidden = !st.warnings.length;
+      $('clWarnSum').textContent = `${st.warnings.length} baris Class Lists tidak terbaca`;
+      $('clWarn').replaceChildren(...st.warnings.map((w) => el('li', {}, w)));
     }
 
+    // Status sinkron Google Sheets (DM saja).
     function renderSync(st) {
-      const box = document.getElementById('syncBox');
-      const line = document.getElementById('syncText').parentElement;
+      const line = $('syncText').parentElement;
       line.hidden = !st;
-      if (!st) { document.getElementById('syncWarnBox').hidden = true; return; }
-      box.hidden = false;
+      if (!st) { $('syncWarnBox').hidden = true; return; }
+      $('syncBox').hidden = false;
       const ok = !st.error;
-      document.getElementById('syncDot').className = `sync-dot ${ok ? 'ok' : 'bad'}`;
+      $('syncDot').className = `sync-dot ${ok ? 'ok' : 'bad'}`;
       const t = st.lastOk ? new Date(st.lastOk).toLocaleTimeString('id-ID') : '—';
-      document.getElementById('syncText').textContent = ok
-        ? `Sheet tersinkron ${t}`
-        : `Sinkron Sheet gagal: ${st.error} (terakhir berhasil ${t})`;
-      const warnBox = document.getElementById('syncWarnBox');
-      warnBox.hidden = !st.warnings.length;
-      document.getElementById('syncWarnSum').textContent = `${st.warnings.length} peringatan dari Sheet`;
-      document.getElementById('syncWarn').replaceChildren(...st.warnings.map((w) => el('li', {}, w)));
+      $('syncText').textContent = ok ? `Sheet tersinkron ${t}` : `Sinkron Sheet gagal: ${st.error} (terakhir berhasil ${t})`;
+      $('syncWarnBox').hidden = !st.warnings.length;
+      $('syncWarnSum').textContent = `${st.warnings.length} peringatan dari Sheet`;
+      $('syncWarn').replaceChildren(...st.warnings.map((w) => el('li', {}, w)));
     }
 
-    const { send, socket } = connect((state) => {
-      if (state.role !== 'DM') { location.replace('/pemain'); return; }
-      const grid = document.getElementById('chars');
+    // ===== Encounter =====
+    const STATE_LABEL = { persiapan: 'Persiapan', berjalan: 'Berjalan', selesai: 'Selesai' };
+
+    function renderEncounterSelect(state) {
+      const sel = $('encSelect');
+      const encs = state.encounters;
+      const loose = state.enemies.some((e) => e.encounter_id == null);
+      const valid = new Set([...encs.map((e) => String(e.id)), ...(loose ? [NO_ENC] : [])]);
+      if (!valid.has(selected)) {
+        const running = encs.find((e) => e.state === 'berjalan');
+        selected = running ? String(running.id) : encs.length ? String(encs[encs.length - 1].id) : loose ? NO_ENC : '';
+      }
+      const opts = encs.map((e) => el('option', { value: String(e.id) }, `${e.name}${e.state === 'berjalan' ? ' ⚔' : e.state === 'selesai' ? ' ✓' : ''}`));
+      if (loose) opts.push(el('option', { value: NO_ENC }, 'Musuh tanpa encounter'));
+      if (!opts.length) opts.push(el('option', { value: '' }, '— belum ada encounter —'));
+      const sig = JSON.stringify(opts.map((o) => [o.value, o.textContent]));
+      if (sel.dataset.sig !== sig) { sel.replaceChildren(...opts); sel.dataset.sig = sig; }
+      sel.value = selected;
+    }
+
+    function renderEncounterPanel(state) {
+      const enc = state.encounters.find((e) => String(e.id) === selected);
+      $('encPanel').hidden = !enc;
+      if (!enc) return;
+      if (document.activeElement !== $('encName')) $('encName').value = enc.name;
+      if (document.activeElement !== $('encNotes')) $('encNotes').value = enc.notes;
+      $('encState').textContent = STATE_LABEL[enc.state];
+      $('encState').className = `chip enc-state-${enc.state}`;
+      $('encRound').textContent = enc.state === 'persiapan' ? 'Belum mulai' : `Ronde ${enc.round}`;
+      $('encStart').textContent = enc.state === 'berjalan' ? 'Mulai ulang' : 'Mulai';
+      $('encPrev').disabled = enc.state !== 'berjalan';
+      $('encNext').disabled = enc.state !== 'berjalan';
+      $('encEnd').hidden = enc.state !== 'berjalan';
+      const other = state.encounters.find((e) => e.state === 'berjalan' && e.id !== enc.id);
+      $('encHint').textContent = [
+        other ? `Encounter "${other.name}" sedang berjalan; menekan Mulai di sini akan menyelesaikannya.` : '',
+        enc.state === 'berjalan' ? 'Giliran berikutnya: Sisa Turn status milik peserta yang gilirannya selesai berkurang 1.' : 'Isi inisiatif, lalu tekan Mulai. Pemain melihat urutan giliran (dengan nama musuh) selama encounter berjalan.',
+      ].filter(Boolean).join(' ');
+
+      // Urutan giliran
+      const enemyById = new Map(state.enemies.map((e) => [String(e.id), e]));
+      $('turnList').replaceChildren(...enc.participants.map((pt) => {
+        const enemy = pt.kind === 'enemy' ? enemyById.get(pt.ref_id) : null;
+        const ini = el('input', { type: 'number', class: 'qty', value: pt.initiative ?? '', placeholder: '—', 'aria-label': `Inisiatif ${pt.name}`, inputmode: 'numeric' });
+        ini.addEventListener('change', () => send('encSetInitiative', { partId: pt.id, initiative: ini.value }));
+        const del = el('button', { type: 'button', class: 'ghost small', title: 'Keluarkan dari giliran' }, '✕');
+        del.addEventListener('click', () => send('encRemovePart', { partId: pt.id }));
+        return el('li', { class: `turn-row${pt.id === enc.current_participant ? ' current' : ''}${enemy && enemy.hp <= 0 ? ' is-down' : ''}` },
+          el('span', { class: 'turn-mark' }, pt.id === enc.current_participant ? '▶' : ''),
+          el('span', { class: 'grow' }, pt.name, ' ', el('span', { class: `chip small ${pt.kind === 'enemy' ? 'chip-enemy' : ''}` }, pt.kind === 'enemy' ? 'Musuh' : 'Pemain')),
+          ini, del);
+      }));
+      if (!enc.participants.length) $('turnList').replaceChildren(el('li', { class: 'muted small' }, 'Belum ada peserta.'));
+
+      // Pemain yang belum ikut
+      const inEnc = new Set(enc.participants.filter((p) => p.kind === 'char').map((p) => p.ref_id));
+      const avail = state.characters.filter((c) => !inEnc.has(c.id));
+      $('encAddChar').hidden = !avail.length;
+      $('encCharSelect').replaceChildren(...avail.map((c) => el('option', { value: c.id }, c.char_name || c.id)));
+    }
+
+    function render(state) {
+      last = state;
+      const grid = $('chars');
       const key = JSON.stringify(state.rules);
-      if (key !== rulesKey) { rulesKey = key; cards.clear(); grid.replaceChildren(); }
+      if (key !== rulesKey) {
+        rulesKey = key; cards.clear(); grid.replaceChildren();
+        const clsSel = $('clsSelect');
+        const keep = clsSel.value;
+        clsSel.replaceChildren(...Object.keys(state.rules.classes).map((n) => el('option', { value: n }, n)));
+        if (keep) clsSel.value = keep;
+      }
 
       const invOf = (id) => state.inventory[id] || [];
       const stOf = (type, id) => state.statuses[type][String(id)] || [];
       syncCards(grid, cards, state.characters,
-        (ch) => createCharCard(ch, state.rules, send, { compact: true, showPlayer: true, dm: true, inventory: invOf(ch.id), statuses: stOf('char', ch.id) }),
-        (card, ch) => card.update(ch, invOf(ch.id), stOf('char', ch.id)));
+        (ch) => { const c = createCharCard(ch, state.rules, send, { compact: true, showPlayer: true, dm: true, inventory: invOf(ch.id), statuses: stOf('char', ch.id) }); showCode(c, state.playerCodes[ch.id]); return c; },
+        (card, ch) => { card.update(ch, invOf(ch.id), stOf('char', ch.id)); showCode(card, state.playerCodes[ch.id]); });
 
-      syncCards(document.getElementById('enemies'), enemyCards, state.enemies,
+      renderEncounterSelect(state);
+      renderEncounterPanel(state);
+
+      // Musuh milik encounter yang dipilih
+      const encId = selected === NO_ENC ? null : Number(selected);
+      const enemies = selected === '' ? [] : state.enemies.filter((e) => (e.encounter_id ?? null) === encId);
+      syncCards($('enemies'), enemyCards, enemies,
         (en) => createEnemyCard(en, send, state.rules.statuses, stOf('enemy', en.id)),
         (card, en) => card.update(en, stOf('enemy', en.id)));
-      const alive = state.enemies.filter((e) => e.hp > 0).length;
-      document.getElementById('enemyCount').textContent = state.enemies.length ? `(${alive}/${state.enemies.length} hidup)` : '';
-      document.getElementById('clearEnemies').hidden = !state.enemies.length;
+      const alive = enemies.filter((e) => e.hp > 0).length;
+      $('enemyCount').textContent = enemies.length ? `(${alive}/${enemies.length} hidup)` : '';
+      $('clearEnemies').hidden = !enemies.length;
+      $('enemyForm').hidden = selected === '';
 
-      renderLog(document.getElementById('log'), state.log, { showChar: true });
-      document.getElementById('wikiUsersSection').hidden = !state.wikiLogin;
+      renderLog($('log'), state.log, { showChar: true });
+      $('wikiUsersSection').hidden = !state.wikiLogin;
       renderWikiUsers(state.wikiUsers);
       renderSync(state.sync);
       renderClassList(state.classlist);
+    }
+
+    const { send, socket } = connect((state) => {
+      if (state.role !== 'DM') { location.replace('/pemain'); return; }
+      render(state);
     });
 
     socket.on('sync', renderSync);
-    document.getElementById('refreshSources').addEventListener('click', async (e) => {
+    $('refreshSources').addEventListener('click', async (e) => {
       e.target.disabled = true;
       e.target.textContent = 'Menyegarkan…';
       const ok = await send('refreshSources', {});
@@ -167,48 +319,85 @@
       if (ok) toast('Class Lists & wiki disegarkan.');
     });
 
+    // Tambah pemain
+    $('charForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const v = (n) => f.elements[n].value;
+      if (await send('charAdd', { charName: v('charName'), playerName: v('playerName'), cls: v('cls'), level: v('level') })) {
+        f.reset();
+        toast('Pemain ditambahkan. Kode login ada di kartunya.');
+      }
+    });
+
+    // Encounter
+    $('encSelect').addEventListener('change', (e) => select(e.target.value));
+    $('encForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const name = f.elements.name.value;
+      if (await send('encCreate', { name })) {
+        f.reset();
+        const created = last && [...last.encounters].reverse().find((x) => x.name === name.trim());
+        if (created) select(created.id);
+      }
+    });
+    const encId = () => Number(selected);
+    $('encName').addEventListener('change', (e) => send('encEdit', { id: encId(), name: e.target.value }));
+    $('encNotes').addEventListener('change', (e) => send('encEdit', { id: encId(), notes: e.target.value }));
+    $('encStart').addEventListener('click', () => send('encStart', { id: encId() }));
+    $('encNext').addEventListener('click', () => send('encNext', { id: encId() }));
+    $('encPrev').addEventListener('click', () => send('encPrev', { id: encId() }));
+    $('encEnd').addEventListener('click', () => send('encEnd', { id: encId() }));
+    $('encAddChar').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if ($('encCharSelect').value) send('encAddChar', { id: encId(), charId: $('encCharSelect').value });
+    });
+    twoClick($('encDelete'), 'Hapus encounter', 'Yakin? Musuhnya ikut terhapus', () => send('encDelete', { id: encId() }));
+
     // Daftar Kontributor wiki. Hapus = klik dua kali.
     let wikiKey = '';
     function renderWikiUsers(users) {
       const key = JSON.stringify(users);
       if (key === wikiKey) return;
       wikiKey = key;
-      const ul = document.getElementById('wikiUsers');
+      const ul = $('wikiUsers');
       if (!users.length) { ul.replaceChildren(el('li', { class: 'muted small' }, 'Belum ada kontributor.')); return; }
       ul.replaceChildren(...users.map((u) => {
         const del = el('button', { type: 'button', class: 'ghost danger small' }, 'Hapus');
-        let t = null;
-        del.addEventListener('click', () => {
-          if (t) { clearTimeout(t); send('wikiUserRemove', { id: u.id }); return; }
-          del.textContent = 'Yakin?';
-          t = setTimeout(() => { t = null; del.textContent = 'Hapus'; }, 3000);
-        });
+        twoClick(del, 'Hapus', 'Yakin?', () => send('wikiUserRemove', { id: u.id }));
         return el('li', {}, el('span', { class: 'grow' }, u.name), el('code', {}, u.code), del);
       }));
     }
 
-    document.getElementById('wikiForm').addEventListener('submit', async (e) => {
+    $('wikiForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = e.target;
       if (await send('wikiUserAdd', { name: f.elements.name.value })) f.reset();
     });
 
-    document.getElementById('enemyForm').addEventListener('submit', async (e) => {
+    $('enemyForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = e.target;
       const v = (n) => f.elements[n].value; // f.name = nama form, jadi pakai f.elements
-      const ok = await send('enemyAdd', { name: v('name'), hpMax: v('hpMax'), mpMax: v('mpMax'), ac: v('ac'), count: v('count') });
+      const encounterId = selected === NO_ENC ? null : encId();
+      const ok = await send('enemyAdd', { name: v('name'), hpMax: v('hpMax'), mpMax: v('mpMax'), ac: v('ac'), count: v('count'), encounterId });
       if (ok) { f.reset(); f.elements.name.focus(); }
     });
 
-    // Hapus semua musuh: klik dua kali (tanpa dialog browser).
-    const clearBtn = document.getElementById('clearEnemies');
-    let armed = null;
-    clearBtn.addEventListener('click', () => {
-      if (armed) { clearTimeout(armed); armed = null; clearBtn.textContent = 'Hapus semua'; send('enemyRemove', { all: true }); return; }
-      clearBtn.textContent = 'Yakin hapus semua?';
-      armed = setTimeout(() => { armed = null; clearBtn.textContent = 'Hapus semua'; }, 3000);
-    });
+    // Hapus semua musuh di encounter yang dipilih: klik dua kali (tanpa dialog browser).
+    twoClick($('clearEnemies'), 'Hapus semua', 'Yakin hapus semua?', () =>
+      send('enemyRemove', { all: true, encounterId: selected === NO_ENC ? null : encId() }));
+
+    /** Tombol yang harus diklik dua kali dalam 3 detik. */
+    function twoClick(btn, label, confirmLabel, action) {
+      let armed = null;
+      btn.addEventListener('click', () => {
+        if (armed) { clearTimeout(armed); armed = null; btn.textContent = label; action(); return; }
+        btn.textContent = confirmLabel;
+        armed = setTimeout(() => { armed = null; btn.textContent = label; }, 3000);
+      });
+    }
   </script>
 </body>
 </html>

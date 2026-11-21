@@ -91,6 +91,33 @@ function addColumnIfMissing(table, column, def) {
 addColumnIfMissing('enemies', 'mp', 'INTEGER');
 addColumnIfMissing('enemies', 'mp_max', 'INTEGER');
 
+// ===== Encounter (DM-ONLY, kecuali urutan giliran yang sedang berjalan) =====
+// state: 'persiapan' (belum mulai) | 'berjalan' | 'selesai'.
+// current_participant: peserta yang sedang mendapat giliran (NULL = belum mulai).
+db.exec(`
+  CREATE TABLE IF NOT EXISTS encounters (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    name                TEXT NOT NULL,
+    notes               TEXT NOT NULL DEFAULT '',
+    state               TEXT NOT NULL DEFAULT 'persiapan' CHECK (state IN ('persiapan', 'berjalan', 'selesai')),
+    round               INTEGER NOT NULL DEFAULT 0,
+    current_participant INTEGER,
+    created_at          TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  -- Peserta encounter: karakter pemain atau musuh, dengan nilai inisiatif (urutan giliran).
+  CREATE TABLE IF NOT EXISTS encounter_participants (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    encounter_id INTEGER NOT NULL REFERENCES encounters(id) ON DELETE CASCADE,
+    kind         TEXT NOT NULL CHECK (kind IN ('char', 'enemy')),
+    ref_id       TEXT NOT NULL,
+    initiative   INTEGER,
+    UNIQUE (encounter_id, kind, ref_id)
+  );
+`);
+// Musuh milik encounter. NULL = musuh lama tanpa encounter.
+addColumnIfMissing('enemies', 'encounter_id', 'INTEGER');
+
 // Tabel akses lama (tanpa peran Kontributor): buat ulang, data kode lama tetap.
 if (!db.prepare("SELECT sql FROM sqlite_master WHERE name = 'access'").get().sql.includes('Kontributor')) {
   db.transaction(() => {
@@ -139,7 +166,26 @@ const stmt = {
   // Musuh (DM-only)
   enemyAll: db.prepare('SELECT * FROM enemies ORDER BY id'),
   enemyGet: db.prepare('SELECT * FROM enemies WHERE id = ?'),
-  enemyInsert: db.prepare('INSERT INTO enemies (name, hp, hp_max, mp, mp_max, ac) VALUES (?, ?, ?, ?, ?, ?)'),
+  enemyInsert: db.prepare('INSERT INTO enemies (name, hp, hp_max, mp, mp_max, ac, encounter_id) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+  enemiesOf: db.prepare('SELECT id FROM enemies WHERE encounter_id = ?'),
+  // Encounter
+  encAll: db.prepare('SELECT * FROM encounters ORDER BY id'),
+  encGet: db.prepare('SELECT * FROM encounters WHERE id = ?'),
+  encRunning: db.prepare("SELECT * FROM encounters WHERE state = 'berjalan' ORDER BY id DESC LIMIT 1"),
+  encInsert: db.prepare('INSERT INTO encounters (name) VALUES (?)'),
+  encSetInfo: db.prepare('UPDATE encounters SET name = @name, notes = @notes WHERE id = @id'),
+  encSetTurn: db.prepare('UPDATE encounters SET state = @state, round = @round, current_participant = @current WHERE id = @id'),
+  encDelete: db.prepare('DELETE FROM encounters WHERE id = ?'),
+  // Urutan giliran: inisiatif terbesar dulu; yang belum diisi di belakang; seri → yang ditambah lebih dulu.
+  partOf: db.prepare('SELECT * FROM encounter_participants WHERE encounter_id = ? ORDER BY initiative IS NULL, initiative DESC, id'),
+  partGet: db.prepare('SELECT * FROM encounter_participants WHERE id = ?'),
+  partAdd: db.prepare('INSERT OR IGNORE INTO encounter_participants (encounter_id, kind, ref_id, initiative) VALUES (?, ?, ?, ?)'),
+  partSetInit: db.prepare('UPDATE encounter_participants SET initiative = ? WHERE id = ?'),
+  partDelete: db.prepare('DELETE FROM encounter_participants WHERE id = ?'),
+  partDeleteRef: db.prepare('DELETE FROM encounter_participants WHERE kind = ? AND ref_id = ?'),
+  // Akses: kode login pemain (DM-ONLY)
+  playerCodes: db.prepare("SELECT char_id, code FROM access WHERE role = 'Pemain' AND char_id IS NOT NULL"),
+  charIds: db.prepare('SELECT id FROM characters'),
   enemySetHp: db.prepare('UPDATE enemies SET hp = ? WHERE id = ?'),
   enemySetMp: db.prepare('UPDATE enemies SET mp = ? WHERE id = ?'),
   enemySetInfo: db.prepare(`UPDATE enemies SET name = @name, hp_max = @hpMax, hp = MIN(hp, @hpMax),
@@ -161,6 +207,16 @@ const stmt = {
   recentLog: db.prepare('SELECT * FROM log ORDER BY id DESC LIMIT ?'),
   recentLogFor: db.prepare('SELECT * FROM log WHERE char_id = ? ORDER BY id DESC LIMIT ?'),
 };
+
+/** ID karakter baru: K1, K2, ... (lanjut dari angka terbesar). */
+function nextCharId() {
+  let max = 0;
+  for (const { id } of stmt.charIds.all()) {
+    const m = /^K(\d+)$/i.exec(id);
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `K${max + 1}`;
+}
 
 /** Kode acak 8 karakter, tanpa huruf yang mirip (0/O, 1/I). */
 function randomCode() {
@@ -245,4 +301,4 @@ function seedInventoryIfEmpty() {
   })();
 }
 
-module.exports = { db, stmt, login, whoIs, logout, findAccess, newUniqueCode, seedIfEmpty, seedInventoryIfEmpty };
+module.exports = { db, stmt, login, whoIs, logout, findAccess, newUniqueCode, nextCharId, seedIfEmpty, seedInventoryIfEmpty };

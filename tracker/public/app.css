@@ -325,3 +325,49 @@ a.button.small { font-size: 13px; min-height: 30px; padding: 2px 10px; }
 #clBox { margin-top: 8px; }
 #clBox button { margin-top: 6px; }
 .nav-folder-name { padding: 6px 8px; font-weight: 600; }
+
+/* ===== Tambah pemain & Encounter (DM) ===== */
+.add-panel > summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+.add-panel[open] > summary { margin-bottom: 10px; }
+.add-panel p { margin: 8px 0 0; }
+.add-panel select, .enc-bar select, .enc-add-char select { font: inherit; color: inherit; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; min-height: 36px; }
+.enemy-add label select { width: 100%; }
+.code-chip { margin-top: 8px; font-family: ui-monospace, monospace; letter-spacing: .5px; }
+.enc-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 12px; }
+.enc-bar label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.enc-bar label.grow { flex: 1 1 200px; }
+.enc-bar label.grow select { width: 100%; }
+.enc-new { display: flex; gap: 8px; flex: 1 1 260px; }
+.enc-new input { flex: 1; min-width: 0; }
+.enc-panel { margin-bottom: 12px; }
+.enc-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.enc-name { flex: 1 1 200px; font-size: 17px; font-weight: 700; min-width: 0; }
+.enc-state-berjalan { color: var(--ok); border-color: var(--ok); }
+.enc-state-selesai { color: var(--muted); }
+.enc-controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.enc-controls #encDelete { margin-left: auto; }
+.small-title { font-size: 12px; margin: 14px 0 8px; }
+.turn-list { list-style: none; margin: 0; padding: 0; }
+.turn-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; border: 1px solid transparent; }
+.turn-row + .turn-row { margin-top: 4px; }
+.turn-row.current { border-color: var(--accent); background: var(--panel-2); font-weight: 600; }
+.turn-row.is-down { opacity: .5; text-decoration: line-through; }
+.turn-row .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.turn-mark { width: 1em; color: var(--accent); flex: none; }
+.chip-enemy { color: var(--hp); border-color: var(--hp); }
+.enc-add-char { display: flex; gap: 8px; margin-top: 8px; }
+.enc-add-char select { flex: 1; min-width: 0; }
+.enc-notes > summary { cursor: pointer; list-style: none; }
+.enc-notes textarea { width: 100%; font: inherit; color: inherit; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; resize: vertical; }
+
+/* ===== Giliran (pemain) ===== */
+.turn-banner { margin-bottom: 12px; }
+.turn-banner.my-turn { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.turn-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chip-me { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); font-weight: 700; }
+.turn-order { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 10px 0 0; padding: 0; counter-reset: urut; }
+.turn-order li { counter-increment: urut; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); font-size: 13px; }
+.turn-order li::before { content: counter(urut) '. '; color: var(--muted); }
+.turn-order li.enemy { color: var(--hp); }
+.turn-order li.me { font-weight: 700; }
+.turn-order li.current { border-color: var(--accent); background: var(--panel-2); color: var(--accent); font-weight: 700; }

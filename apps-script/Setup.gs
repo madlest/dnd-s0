@@ -31,8 +31,8 @@ var TABS_ = [
   { name: 'StatusAktif', headers: ['ID', 'Target', 'ID Target', 'Status', 'Stack', 'Sisa Turn', 'Catatan'] },
   // Diisi tracker (jangan diedit).
   { name: 'Log', headers: ['Waktu', 'ID Karakter', 'Pelaku', 'Aksi', 'Perubahan'] },
-  // MP Max kosong = musuh tidak punya MP.
-  { name: 'Musuh', lock: true, headers: ['ID', 'Nama', 'HP', 'HP Max', 'MP', 'MP Max', 'AC', 'Catatan'] },
+  // MP Max kosong = musuh tidak punya MP. Encounter = ID encounter (kosong = tanpa encounter).
+  { name: 'Musuh', lock: true, headers: ['ID', 'Nama', 'HP', 'HP Max', 'MP', 'MP Max', 'AC', 'Catatan', 'Encounter'] },
   { name: 'CatatanDM', lock: true, headers: ['Judul', 'Isi'] }
 ];
 

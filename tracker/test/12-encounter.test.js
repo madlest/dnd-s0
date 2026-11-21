@@ -1,0 +1,84 @@
+// Tambah pemain (DM), Encounter (catatan, musuh, inisiatif) & turn.
+module.exports = async (t) => {
+  const { codes, check } = t;
+  const dm = await t.as(codes.DM);
+  const p1 = await t.as(codes.K1);
+  const D = () => dm.last();
+
+  // ===== Tambah pemain =====
+  check('pemain tidak bisa menambah pemain', !!(await p1.emit2('charAdd', { charName: 'X', cls: 'Warrior' })).error);
+  const cls = Object.values(D().rules.classes)[0];
+  check('class tidak dikenal ditolak', !!(await dm.emit2('charAdd', { charName: 'Y', cls: 'Ninja' })).error);
+  await dm.emit2('charAdd', { charName: 'Dara', playerName: 'Pemain D', cls: cls.name, level: 2 });
+  const dara = D().characters.find((c) => c.char_name === 'Dara');
+  check('karakter baru: HP/MP dari class', dara && dara.hp === cls.hpMax && dara.mp_max === cls.mpMax && dara.level === 2);
+  const daraCode = D().playerCodes[dara.id];
+  check('kode login dibuatkan (DM melihatnya)', /^[A-Z0-9]{8}$/.test(daraCode || ''));
+  const lg = await t.login(daraCode);
+  check('kode baru bisa login sebagai pemain itu', lg.status === 200 && lg.body.role === 'Pemain');
+  check('pemain tidak menerima kode login', p1.states.every((s) => !('playerCodes' in s) && !JSON.stringify(s).includes(daraCode)));
+
+  // ===== Encounter =====
+  check('pemain tidak bisa membuat encounter', !!(await p1.emit2('encCreate', { name: 'X' })).error);
+  await dm.emit2('encCreate', { name: 'Gua Goblin' });
+  const enc0 = D().encounters.find((e) => e.name === 'Gua Goblin');
+  check('encounter dibuat, semua pemain ikut', enc0 && enc0.state === 'persiapan' && enc0.participants.filter((x) => x.kind === 'char').length === D().characters.length);
+  await dm.emit2('encEdit', { id: enc0.id, notes: 'RAHASIA-PLOT: bos di belakang' });
+  await dm.emit2('enemyAdd', { name: 'Goblin', hpMax: 10, count: 2, encounterId: enc0.id });
+  const gobs = D().enemies.filter((e) => e.encounter_id === enc0.id);
+  const enc = () => D().encounters.find((e) => e.id === enc0.id);
+  check('musuh milik encounter + otomatis ikut giliran', gobs.length === 2 && enc().participants.filter((x) => x.kind === 'enemy').length === 2);
+  check('belum mulai: pemain tidak melihat encounter', p1.last().encounter === null);
+
+  // Sisakan 3 peserta supaya mudah: K1, Goblin 1, Goblin 2.
+  for (const pt of enc().participants) if (pt.kind === 'char' && pt.ref_id !== 'K1') await dm.emit2('encRemovePart', { partId: pt.id });
+  const part = (name) => enc().participants.find((x) => x.name === name);
+  await dm.emit2('encSetInitiative', { partId: part('Goblin 1').id, initiative: 20 });
+  await dm.emit2('encSetInitiative', { partId: part('Goblin 2').id, initiative: 5 });
+  const k1Name = D().characters.find((c) => c.id === 'K1').char_name;
+  await dm.emit2('encSetInitiative', { partId: part(k1Name).id, initiative: 12 });
+  check('urutan dari inisiatif', enc().participants.map((x) => x.name).join('|') === `Goblin 1|${k1Name}|Goblin 2`);
+
+  check('pemain tidak bisa memajukan giliran', !!(await p1.emit2('encNext', { id: enc0.id })).error);
+  await dm.emit2('encStart', { id: enc0.id });
+  check('mulai: ronde 1, giliran Goblin 1', enc().state === 'berjalan' && enc().round === 1 && enc().current_participant === part('Goblin 1').id);
+  const pe = p1.last().encounter;
+  check('pemain melihat urutan + nama musuh + giliran', pe && pe.round === 1 && pe.order.map((x) => x.name).join('|') === `Goblin 1|${k1Name}|Goblin 2` && pe.order[0].current && pe.order[1].me);
+  check('pemain TIDAK menerima catatan DM / HP musuh', p1.states.every((s) => !JSON.stringify(s).includes('RAHASIA-PLOT')) && !JSON.stringify(pe).includes('hp'));
+
+  // Sisa Turn berkurang di akhir giliran pemiliknya
+  const g1 = gobs.find((g) => g.name === 'Goblin 1');
+  await dm.emit2('statusAdd', { target: 'enemy', id: g1.id, status: 'Stun', turns: 2 });
+  await dm.emit2('statusAdd', { target: 'char', id: 'K1', status: 'Slowed', turns: 1 });
+  await dm.emit2('statusAdd', { target: 'char', id: 'K1', status: 'Mark' }); // tanpa batas
+  const stunOf = () => (D().statuses.enemy[String(g1.id)] || []).find((s) => s.status === 'Stun');
+  await dm.emit2('encNext', { id: enc0.id });
+  check('giliran Goblin 1 selesai → Stun 2 → 1', stunOf() && stunOf().turns === 1);
+  check('giliran pindah ke K1', enc().current_participant === part(k1Name).id && p1.last().encounter.order[1].current);
+  check('status K1 belum berubah (gilirannya belum selesai)', p1.last().statuses.some((s) => s.status === 'Slowed' && s.turns === 1));
+  await dm.emit2('encNext', { id: enc0.id });
+  check('giliran K1 selesai → Slowed (1) lepas, Mark tetap', !p1.last().statuses.some((s) => s.status === 'Slowed') && p1.last().statuses.some((s) => s.status === 'Mark'));
+  check('lepasnya status dicatat di log pemain', p1.last().log.some((l) => l.action === 'Status Slowed habis'));
+  await dm.emit2('encNext', { id: enc0.id });
+  check('akhir urutan → ronde 2, kembali ke Goblin 1', enc().round === 2 && enc().current_participant === part('Goblin 1').id);
+  await dm.emit2('encNext', { id: enc0.id });
+  check('giliran Goblin 1 selesai lagi → Stun lepas', !stunOf());
+  await dm.emit2('encPrev', { id: enc0.id });
+  check('kembali ke giliran sebelumnya', enc().current_participant === part('Goblin 1').id && enc().round === 2);
+
+  // Hapus musuh yang sedang giliran → giliran pindah
+  await dm.emit2('enemyRemove', { id: g1.id });
+  check('musuh yang sedang giliran dihapus → giliran ke berikutnya', enc().current_participant === part(k1Name).id && !part('Goblin 1'));
+
+  // Hapus semua musuh hanya di encounter ini
+  await dm.emit2('encCreate', { name: 'Hutan' });
+  const hutan = D().encounters.find((e) => e.name === 'Hutan');
+  await dm.emit2('enemyAdd', { name: 'Serigala', hpMax: 8, encounterId: hutan.id });
+  await dm.emit2('enemyRemove', { all: true, encounterId: enc0.id });
+  check('hapus semua musuh hanya di encounter yang dipilih', !D().enemies.some((e) => e.encounter_id === enc0.id) && D().enemies.some((e) => e.name === 'Serigala'));
+
+  await dm.emit2('encEnd', { id: enc0.id });
+  check('selesai: pemain tidak melihat encounter lagi', enc().state === 'selesai' && p1.last().encounter === null);
+  await dm.emit2('encDelete', { id: hutan.id });
+  check('hapus encounter → musuhnya ikut terhapus', !D().encounters.some((e) => e.id === hutan.id) && !D().enemies.some((e) => e.name === 'Serigala'));
+};

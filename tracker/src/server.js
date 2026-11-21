@@ -145,6 +145,30 @@ app.use(express.static(PUBLIC, { index: false, setHeaders: (res) => res.setHeade
 const server = http.createServer(app);
 const io = new Server(server);
 
+/** Nama peserta encounter (karakter = nama karakter, musuh = nama musuh). */
+function participantName(pt) {
+  if (pt.kind === 'char') {
+    const c = stmt.getChar.get(pt.ref_id);
+    return c ? c.char_name || c.id : null;
+  }
+  const e = stmt.enemyGet.get(Number(pt.ref_id));
+  return e ? e.name : null;
+}
+
+/**
+ * Urutan giliran encounter yang SEDANG BERJALAN, untuk pemain.
+ * Hanya nama & giliran (nama musuh boleh terlihat — keputusan pemilik repo 2026-11-21).
+ * TIDAK berisi catatan DM, HP/MP/status musuh, atau encounter lain.
+ */
+function playerEncounter(charId) {
+  const enc = stmt.encRunning.get();
+  if (!enc) return null;
+  const order = stmt.partOf.all(enc.id)
+    .map((pt) => ({ name: participantName(pt), kind: pt.kind, current: pt.id === enc.current_participant, me: pt.kind === 'char' && pt.ref_id === charId }))
+    .filter((x) => x.name);
+  return { name: enc.name, round: enc.round, order };
+}
+
 /** Data untuk pemain: hanya karakternya + aturan class-nya. TANPA Extra Skill. */
 function playerState(charId) {
   const character = stmt.getChar.get(charId);
@@ -156,6 +180,7 @@ function playerState(charId) {
     inventory: stmt.invFor.all(charId),
     statuses: stmt.statusFor.all('char', charId),
     log: stmt.recentLogFor.all(charId, 20),
+    encounter: playerEncounter(charId),
   };
 }
 
@@ -179,6 +204,11 @@ function dmState() {
     statuses: { char: groupStatus('char'), enemy: groupStatus('enemy') }, // status musuh = DM-ONLY
     rules: rules.dmRules(),
     log: stmt.recentLog.all(50),
+    encounters: stmt.encAll.all().map((enc) => ({ // DM-ONLY: termasuk catatan DM
+      ...enc,
+      participants: stmt.partOf.all(enc.id).map((pt) => ({ ...pt, name: participantName(pt) })).filter((x) => x.name),
+    })),
+    playerCodes: Object.fromEntries(stmt.playerCodes.all().map((r) => [r.char_id, r.code])), // DM-ONLY
     wikiUsers: stmt.wikiUsers.all(), // DM-ONLY: kode Kontributor wiki
     wikiLogin: oauth.ENABLED, // login wiki pakai kode aktif? (tidak, kalau wiki = HackMD)
     wikiUrl: oauth.WIKI_URL,
@@ -230,6 +260,7 @@ io.on('connection', (socket) => {
         const result = fn(current, payload || {});
         reply({ ok: true });
         if (result === actions.DM_ONLY) io.to('dm').emit('state', dmState());
+        else if (result === actions.ALL) broadcastAll();
         else if (result) broadcastChange(result);
       } catch (err) {
         if (err instanceof actions.ActionError) return reply({ error: err.message });
@@ -251,6 +282,10 @@ io.on('connection', (socket) => {
   socket.on('statusUpdate', handle(actions.statusUpdate));
   socket.on('statusRemove', handle(actions.statusRemove));
   socket.on('wikiUserAdd', handle(actions.wikiUserAdd));
+  socket.on('charAdd', handle(actions.charAdd));
+  for (const ev of ['encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd']) {
+    socket.on(ev, handle(actions[ev]));
+  }
   socket.on('wikiUserRemove', handle(actions.wikiUserRemove));
 
   // DM: ambil ulang Class Lists & isi wiki sekarang (tanpa menunggu jadwal).

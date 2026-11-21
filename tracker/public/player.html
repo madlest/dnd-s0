@@ -21,6 +21,7 @@
     </div>
   </header>
   <main class="narrow">
+    <div id="turn" class="card turn-banner" hidden></div>
     <div id="char"></div>
     <div class="section-title">Riwayat</div>
     <div class="card">
@@ -34,6 +35,23 @@
   <script>
     let card = null;
     let rulesKey = '';
+    /** Urutan giliran encounter yang sedang berjalan (hanya nama & giliran). */
+    function renderTurn(enc) {
+      const box = document.getElementById('turn');
+      box.hidden = !enc;
+      if (!enc) return;
+      const cur = enc.order.find((x) => x.current);
+      const mine = cur && cur.me;
+      box.classList.toggle('my-turn', !!mine);
+      box.replaceChildren(
+        el('div', { class: 'turn-title' },
+          el('strong', {}, `⚔ ${enc.name}`), ' ', el('span', { class: 'chip' }, `Ronde ${enc.round}`),
+          mine ? el('span', { class: 'chip chip-me' }, 'Giliranmu!') : cur ? el('span', { class: 'muted small' }, ` Giliran: ${cur.name}`) : ''),
+        el('ol', { class: 'turn-order' }, ...enc.order.map((x) =>
+          el('li', { class: [x.current ? 'current' : '', x.me ? 'me' : '', x.kind === 'enemy' ? 'enemy' : ''].filter(Boolean).join(' ') || null }, x.name))),
+      );
+    }
+
     const { send } = connect((state) => {
       if (state.error) { toast(state.error, 'error'); return; }
       if (state.role !== 'Pemain') { location.replace('/dm'); return; }
@@ -48,6 +66,7 @@
         card.update(state.character, state.inventory, state.statuses);
       }
       document.title = `${state.character.char_name} — DnD S0`;
+      renderTurn(state.encounter);
       renderLog(document.getElementById('log'), state.log);
     });
   </script>

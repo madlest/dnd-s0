@@ -80,6 +80,13 @@ Diputuskan 2026-11-21. Detail VM: lihat bagian "Server" di bawah.
   - Hanya **satu** tracker yang boleh menyinkron satu sheet. Jangan jalankan sinkron di laptop terhadap sheet produksi.
   - Musuh (DM-only, tab merah): dua arah. Data musuh **tidak pernah** dikirim ke pemain (hanya ke room socket `dm`).
   - Nanti opsional: Apps Script `onEdit` di sheet memberi tahu server agar editan DM instan.
+- **Tambah pemain dari dashboard DM** (2026-11-21): nama karakter, nama pemain, class, level → HP/MP dari class + kode login otomatis (tampil di kartu pemain, DM saja). Ikut tersinkron ke tab Karakter & Akses.
+- **Encounter & turn** (2026-11-21; tabel `encounters`, `encounter_participants`, kolom `enemies.encounter_id`; kode di `actions.js` bagian Encounter):
+  - Tiap encounter punya nama, **catatan DM (DM-only)**, musuh sendiri (tab Musuh di Sheet: kolom "Encounter" = ID encounter), peserta + inisiatif, ronde & giliran sekarang. Satu encounter "berjalan" dalam satu waktu.
+  - Urutan giliran: inisiatif terbesar dulu, kosong di belakang. Tombol Mulai / Berikutnya / Sebelumnya / Selesai.
+  - **Pemain melihat urutan giliran encounter yang berjalan termasuk NAMA musuh** (keputusan pemilik repo, pengecualian dari aturan data musuh DM-only). HP/MP/status/catatan musuh dan encounter lain tetap tidak dikirim ke pemain.
+  - **Sisa Turn status −1 saat giliran pemilik status selesai** (0 = lepas). Keputusan sementara pemilik repo karena aturan resminya "To be cooked"; ada di satu fungsi `endOfTurnStatuses` bertanda `TODO(rules)`. Tombol "Sebelumnya" tidak mengembalikan status yang sudah berkurang.
+  - Encounter (catatan, giliran) belum disinkron ke Sheet; hanya kolom Encounter di tab Musuh.
 - **Login**: kode per pemain (tab Akses). DM punya kode sendiri. Dicek di server pada setiap request dan koneksi socket; jangan percaya peran/ID dari browser.
 - **Login wiki**: lewat kode tracker (tracker = penyedia OAuth2 untuk HedgeDoc, `tracker/src/oauth.js`). **Hanya DM dan Kontributor** (kode khusus wiki, dibuat DM di dashboard) yang boleh mengedit; **pemain tidak boleh mengedit wiki**. Login email/password HedgeDoc dimatikan. Kontributor tidak bisa membuka tracker.
 - `apps-script/Setup.gs`: script untuk membuat tab-tab Sheet. Tetap dipakai.
