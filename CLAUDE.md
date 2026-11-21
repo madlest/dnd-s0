@@ -1,6 +1,6 @@
 # CLAUDE.md — DnD S0 Tracker
 
-Panduan untuk Claude saat bekerja di repo ini. Baca sampai habis sebelum mengubah kode.
+Panduan untuk Claude saat bekerja di repo ini. Baca sampai habis sebelum mengubah kode. Gambaran umum untuk manusia ada di `README.md`.
 Keadaan terakhir: **2026-11-21 malam** (semua fitur di bawah sudah di-deploy ke VM, 281 uji lulus).
 
 ## Tentang proyek
@@ -104,7 +104,7 @@ Menu `/wiki` di tracker dari tab Wiki (6 note di folder "DnD S0"). Plot/rahasia 
 - **Panel Giliran di kolom kanan (DM)**, di atas log: encounter yang berjalan (combat atau "Penjelajahan"), ronde, urutan + penanda giliran, ◀ / Giliran berikutnya ▶ / Jeda-Selesai; kalau tidak ada yang berjalan: tombol "Mulai/Lanjutkan giliran di luar combat". Bagian Encounter di bawah tetap untuk pengaturan (inisiatif, peserta, catatan, musuh).
 - Radio/checkbox tidak memakai gaya kotak isian (dulu muncul bingkai oval di pilihan Boost).
 - **Hapus log (DM)**: tombol ✕ per entri + "Hapus semua" (klik dua kali) di kolom log (`logRemove`). Hilang juga dari riwayat pemain. Tab Log di Google Sheet **tidak** ikut terhapus (tetap arsip).
-- **Giliran di luar combat** (keputusan pemilik repo: tiap orang tetap punya giliran aksi & jalan di luar combat): encounter tetap **"Penjelajahan"** (`encounters.is_default = 1`, dibuat otomatis oleh `ensureDefaultEncounter` di `db.js`). Semua pemain (termasuk yang baru, dari dashboard atau Sheet) otomatis ikut; musuh tanpa encounter (atau kolom Encounter kosong di Sheet) masuk ke sini. Tidak bisa dihapus/diganti nama. Combat dimulai → "Penjelajahan" **dijeda** (posisi disimpan); combat selesai → **otomatis lanjut**. Tombol "Jeda" untuk menghentikan manual. **Pindahkan musuh** antar-encounter (`enemyMove`, termasuk ke encounter baru) → otomatis keluar/masuk urutan giliran. Tracker hanya mencatat giliran siapa; jatah aksi/jalan tetap di meja (`TODO(rules)`).
+- **Giliran di luar combat** (keputusan pemilik repo: tiap orang tetap punya giliran aksi & jalan di luar combat): encounter tetap **"Penjelajahan"** (padanan *exploring*; dulu bernama "Di luar combat", diganti 2026-11-21 dengan migrasi otomatis) (`encounters.is_default = 1`, dibuat otomatis oleh `ensureDefaultEncounter` di `db.js`). Semua pemain (termasuk yang baru, dari dashboard atau Sheet) otomatis ikut; musuh tanpa encounter (atau kolom Encounter kosong di Sheet) masuk ke sini. Tidak bisa dihapus/diganti nama. Combat dimulai → "Penjelajahan" **dijeda** (posisi disimpan); combat selesai → **otomatis lanjut**. Tombol "Jeda" untuk menghentikan manual. **Pindahkan musuh** antar-encounter (`enemyMove`, termasuk ke encounter baru) → otomatis keluar/masuk urutan giliran. Tracker hanya mencatat giliran siapa; jatah aksi/jalan tetap di meja (`TODO(rules)`).
 - **Keputusan aturan sementara** (pemilik repo, ditandai `TODO(rules)`): Sisa Turn status −1 saat **giliran pemilik status selesai** (0 = lepas; "Sebelumnya" tidak mengembalikan); HP dibatasi 0..max (tanpa overheal/Temp HP); status khusus class hanya untuk class-nya (kolom Class; ditolak untuk class lain/musuh, juga lewat Sheet); mekanik class **tidak otomatis** (pemain menekan sesuai hasil meja).
 
 ## Server (VM Oracle, dipakai bersama aplikasi lain)
