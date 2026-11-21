@@ -91,6 +91,8 @@ Format yang dibaca `classlist.js`: `# Melee|Ranged|Extra` → `## Nama // Alias`
 
 Menu `/wiki` di tracker dari tab Wiki (6 note di folder "DnD S0"). Plot/rahasia = note privat HackMD, jangan masuk tab Wiki. Penanda `{{Class.Skill.MP}}` dll. masih didukung (opsional).
 
+Referensi mengikuti HackMD: id heading dibuat persis seperti HackMD (`Warrior // Petarung` → `Warrior--Petarung`, kembar → `-1`; di HTML diberi awalan `h-`). Link `hackmd.io/<note>#Bagian` ke note di daftar → `/wiki#<id>/<Bagian>`, link `#Bagian` di note yang sama juga. Alamat `/wiki#<id catatan>/<bagian>` membuka lipatan lalu menggulir ke bagian itu. **Daftar isi H1–H3** yang bisa dilipat ada di menu kiri ("Isi catatan"; di HP terlipat) dan di tempat `[TOC]`.
+
 ## Fitur (semua di produksi)
 
 - **Login** kode 8 karakter per orang (tab Akses). Dicek di server pada setiap request & socket. Batas 10 percobaan/10 menit per IP.
