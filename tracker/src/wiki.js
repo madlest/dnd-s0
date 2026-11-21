@@ -122,9 +122,17 @@ function containerPlugin(mdi) {
 function preprocess(text, nonce) {
   let inFence = false;
   let inStyle = false;
+  let skipLevel = 0; // >0 = sedang membuang bagian "Extra Skill" (sampai heading setingkat/lebih tinggi)
   const out = [];
   for (const line of text.split(/\r?\n/)) {
     if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+    const h = !inFence && /^(#{1,6})\s+(.*)$/.exec(line);
+    if (h) {
+      if (skipLevel && h[1].length <= skipLevel) skipLevel = 0;
+      // DM-ONLY: Extra Skill = spoiler. Bagian ini SELALU dibuang, walau ada yang menulisnya di note.
+      if (!skipLevel && /^extra\s*skills?\b/i.test(h[2].trim())) skipLevel = h[1].length;
+    }
+    if (skipLevel) continue;
     if (!inFence) {
       if (/^\s*<style[\s>]/i.test(line)) inStyle = true;
       if (inStyle) { if (/<\/style>/i.test(line)) inStyle = false; continue; }
@@ -206,6 +214,13 @@ function render(source, links = {}) {
       : `<span class="ph" title="{{${esc(f.inner)}}}">${esc(f.value)}</span>`;
   });
 
+  // Link ke note lain yang ada di daftar (HackMD dll.) → buka di tracker. #bagian & ?query diabaikan.
+  if (links.map && links.map.size) {
+    html = html.replace(/href="([^"#?]+)[^"]*"/g, (all, url) => {
+      const id = links.map.get(url.replace(/\/+$/, ''));
+      return id ? `href="/wiki#${encodeURIComponent(id)}"` : all;
+    });
+  }
   // Link Outline (/doc/judul-xxxx, relatif atau lengkap) ke dokumen di daftar → buka di tracker.
   const base = WIKI_URL ? `(?:${reEsc(WIKI_URL)})?` : '';
   html = html.replace(new RegExp(`href="${base}(/doc/[A-Za-z0-9_-]+)(#[^"]*)?"`, 'g'),
@@ -271,6 +286,38 @@ function flatten(tree) {
 // ===== Sumber: HedgeDoc (lama) =====
 
 const cache = new Map(); // id → { at, text }
+const HACKMD_CACHE_MS = Number(process.env.HACKMD_CACHE_MS ?? 2 * 60 * 1000);
+
+/** Hapus simpanan isi note (tombol "Segarkan" DM). */
+function clearCache() {
+  cache.clear();
+  treeCache = { at: 0, value: null };
+}
+
+/**
+ * Ambil isi note. HackMD: lewat link download (bukan API → tidak memakai kuota), disimpan 2 menit;
+ * kalau HackMD gagal, versi terakhir tetap ditampilkan (stale = true).
+ */
+async function fetchPage(meta) {
+  if (!meta.src) return { text: await fetchNote(meta.id), stale: false };
+  const hit = cache.get(meta.id);
+  if (hit && Date.now() - hit.at < HACKMD_CACHE_MS) return { text: hit.text, stale: false };
+  try {
+    const r = await fetch(meta.src, { redirect: 'follow', signal: AbortSignal.timeout(10000) });
+    const allowed = new URL(process.env.HACKMD_ORIGIN || 'https://hackmd.io').host;
+    if (new URL(r.url).host.replace(/^www\./, '') !== allowed) throw new Error('Alamat note dialihkan ke situs lain.');
+    if (r.status === 401 || r.status === 403) throw new Error('Note ini tidak bisa dibaca lewat link (izinnya privat). Ubah izin baca di HackMD.');
+    if (r.status === 404) throw new Error('Note tidak ditemukan di HackMD. Cek link di tab Wiki.');
+    if (!r.ok) throw new Error(`HackMD membalas ${r.status}.`);
+    const text = await r.text();
+    if (/^\s*<!doctype html/i.test(text)) throw new Error('Note ini tidak bisa dibaca lewat link (izinnya privat?).');
+    cache.set(meta.id, { at: Date.now(), text });
+    return { text, stale: false };
+  } catch (err) {
+    if (hit) return { text: hit.text, stale: true };
+    throw err;
+  }
+}
 
 /** Ambil isi catatan dari HedgeDoc (disimpan 10 detik). */
 async function fetchNote(id) {
@@ -298,7 +345,18 @@ const errMsg = (err) => (err.name === 'TimeoutError' ? 'Wiki tidak menjawab.' : 
 /** Daftar catatan sebagai pohon folder. */
 async function tree() {
   if (MODE === 'outline') return outlineTree();
-  return [{ title: null, children: rules.wikiPages().map((p) => ({ id: p.id, title: p.title, children: [] })) }];
+  // Daftar dari tab Wiki di Sheet; kolom Folder "A/B" = folder bertingkat.
+  const root = { children: [] };
+  for (const p of rules.wikiPages()) {
+    let node = root;
+    for (const name of (p.folder || '').split('/').filter(Boolean)) {
+      let f = node.children.find((c) => !c.id && c.title === name);
+      if (!f) { f = { title: name, children: [] }; node.children.push(f); }
+      node = f;
+    }
+    node.children.push({ id: p.id, title: p.title, children: [] });
+  }
+  return [{ title: null, children: root.children }];
 }
 
 /**
@@ -319,8 +377,12 @@ async function page(id, forDM = false) {
     const pages = rules.wikiPages();
     const meta = pages.find((p) => p.id === id);
     if (!meta) return { status: 404, error: 'Catatan ini tidak ada di daftar wiki.' };
-    const { html, unresolved } = render(await fetchNote(id), { ids: new Set(pages.map((p) => p.id)) });
-    return { status: 200, id, title: meta.title, html, unresolved, editUrl: forDM && WIKI_URL ? `${WIKI_URL}/${id}` : null };
+    const { text, stale } = await fetchPage(meta);
+    const map = new Map();
+    for (const p of pages) for (const a of p.aliases || []) map.set(a, p.id);
+    const { html, unresolved } = render(text, { ids: new Set(pages.map((p) => p.id)), map });
+    const editUrl = !forDM ? null : meta.edit || (WIKI_URL && !meta.src ? `${WIKI_URL}/${id}` : null);
+    return { status: 200, id, title: meta.title, html, unresolved, editUrl, stale };
   } catch (err) {
     return { status: err.status || 502, error: errMsg(err) };
   }
@@ -350,4 +412,4 @@ async function file(id) {
   return r.ok ? r : null;
 }
 
-module.exports = { render, page, tree, file, resolve, WIKI_URL, MODE };
+module.exports = { render, page, tree, file, resolve, clearCache, WIKI_URL, MODE };

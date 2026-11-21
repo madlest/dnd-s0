@@ -58,6 +58,14 @@
             <summary id="syncWarnSum"></summary>
             <ul id="syncWarn" class="small muted"></ul>
           </details>
+          <div id="clBox" hidden>
+            <div><span id="clDot" class="sync-dot"></span> <span id="clText"></span></div>
+            <details id="clWarnBox" hidden>
+              <summary id="clWarnSum"></summary>
+              <ul id="clWarn" class="small muted"></ul>
+            </details>
+            <button type="button" class="ghost small" id="refreshSources">Segarkan sekarang</button>
+          </div>
         </div>
         <div class="section-title" style="margin-top:0">Log semua pemain</div>
         <ul class="log" id="log"></ul>
@@ -86,10 +94,29 @@
     }
 
     // Status sinkron Google Sheets (DM saja).
-    function renderSync(st) {
-      const box = document.getElementById('syncBox');
+    // Status baca note Class Lists (DM saja).
+    function renderClassList(st) {
+      const box = document.getElementById('clBox');
       box.hidden = !st;
       if (!st) return;
+      document.getElementById('syncBox').hidden = false;
+      const ok = !st.error;
+      document.getElementById('clDot').className = `sync-dot ${ok ? 'ok' : 'bad'}`;
+      const t = st.lastOk ? new Date(st.lastOk).toLocaleTimeString('id-ID') : '—';
+      const c = st.counts ? `${st.counts.classes} class, ${st.counts.skills} skill, ${st.counts.boosts} boost` : 'belum ada data';
+      document.getElementById('clText').textContent = ok ? `Class Lists terbaca ${t} (${c})` : `${st.error} (terakhir benar ${t}, ${c})`;
+      const wb = document.getElementById('clWarnBox');
+      wb.hidden = !st.warnings.length;
+      document.getElementById('clWarnSum').textContent = `${st.warnings.length} baris Class Lists tidak terbaca`;
+      document.getElementById('clWarn').replaceChildren(...st.warnings.map((w) => el('li', {}, w)));
+    }
+
+    function renderSync(st) {
+      const box = document.getElementById('syncBox');
+      const line = document.getElementById('syncText').parentElement;
+      line.hidden = !st;
+      if (!st) { document.getElementById('syncWarnBox').hidden = true; return; }
+      box.hidden = false;
       const ok = !st.error;
       document.getElementById('syncDot').className = `sync-dot ${ok ? 'ok' : 'bad'}`;
       const t = st.lastOk ? new Date(st.lastOk).toLocaleTimeString('id-ID') : '—';
@@ -124,9 +151,18 @@
       renderLog(document.getElementById('log'), state.log, { showChar: true });
       renderWikiUsers(state.wikiUsers);
       renderSync(state.sync);
+      renderClassList(state.classlist);
     });
 
     socket.on('sync', renderSync);
+    document.getElementById('refreshSources').addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      e.target.textContent = 'Menyegarkan…';
+      const ok = await send('refreshSources', {});
+      e.target.disabled = false;
+      e.target.textContent = 'Segarkan sekarang';
+      if (ok) toast('Class Lists & wiki disegarkan.');
+    });
 
     // Daftar Kontributor wiki. Hapus = klik dua kali.
     let wikiKey = '';

@@ -85,7 +85,9 @@
       }
       const contains = (n) => n.id === activeId || (n.children || []).some(contains);
       const item = (n) => {
-        const link = el('a', { href: `#${n.id}`, class: n.id === activeId ? 'active' : null }, n.title);
+        const link = n.id
+          ? el('a', { href: `#${encodeURIComponent(n.id)}`, class: n.id === activeId ? 'active' : null }, n.title)
+          : el('span', { class: 'nav-folder-name' }, n.title); // folder (tanpa halaman)
         if (!n.children || !n.children.length) return el('li', {}, link);
         const d = el('details', { class: 'nav-folder', open: contains(n) || null });
         d.append(el('summary', {}, link), el('ul', {}, ...n.children.map(item)));
@@ -120,9 +122,10 @@
       const box = $('content');
       box.innerHTML = data.html; // HTML sudah dibersihkan di server (markdown-it tanpa HTML mentah)
       foldHeadings(box);
-      $('info').textContent = data.unresolved.length && data.editUrl
-        ? `⚠ ${data.unresolved.length} penanda tidak dikenal (ditandai merah).`
-        : '';
+      $('info').textContent = [
+        data.stale ? '⚠ HackMD sedang tidak bisa dihubungi; ini versi terakhir yang tersimpan.' : '',
+        data.unresolved.length && data.editUrl ? `⚠ ${data.unresolved.length} penanda tidak dikenal (ditandai merah).` : '',
+      ].filter(Boolean).join(' ');
     }
 
     const current = () => decodeURIComponent(location.hash.slice(1));

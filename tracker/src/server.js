@@ -14,6 +14,9 @@ const wiki = require('./wiki');
 const SHEET_ID = process.env.SHEET_ID || '';
 const SHEET_KEY = process.env.GOOGLE_APPLICATION_CREDENTIALS || '';
 let sheetSync = null;
+// Note Class Lists (HackMD) = sumber class/skill/boost/feat. Kosong = pakai Sheet / data contoh.
+const CLASSLIST_URL = process.env.CLASSLIST_URL || '';
+let classList = null;
 
 const PORT = Number(process.env.PORT || 8792);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -179,6 +182,7 @@ function dmState() {
     wikiUsers: stmt.wikiUsers.all(), // DM-ONLY: kode Kontributor wiki
     wikiUrl: oauth.WIKI_URL,
     sync: sheetSync ? sheetSync.status() : null, // DM-ONLY: status sinkron Sheet
+    classlist: classList ? classList.status() : null, // DM-ONLY: status baca Class Lists
   };
 }
 
@@ -247,10 +251,27 @@ io.on('connection', (socket) => {
   socket.on('statusRemove', handle(actions.statusRemove));
   socket.on('wikiUserAdd', handle(actions.wikiUserAdd));
   socket.on('wikiUserRemove', handle(actions.wikiUserRemove));
+
+  // DM: ambil ulang Class Lists & isi wiki sekarang (tanpa menunggu jadwal).
+  socket.on('refreshSources', async (payload, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const current = whoIs(socket.data.token);
+    if (!current || current.role !== 'DM') return reply({ error: 'Hanya DM yang boleh melakukan ini.' });
+    wiki.clearCache();
+    const changed = classList ? await classList.refresh() : false;
+    reply({ ok: true, changed });
+    if (!changed) io.to('dm').emit('state', dmState()); // perbarui status (onChange sudah broadcast kalau berubah)
+  });
 });
 
 // ===== Mulai =====
 let codes = null;
+if (CLASSLIST_URL) {
+  const { createClassListSource } = require('./classlist-source');
+  classList = createClassListSource({ url: CLASSLIST_URL, onChange: broadcastAll });
+  classList.refresh().finally(() => classList.start(Number(process.env.CLASSLIST_MS || 5 * 60 * 1000)));
+  console.log('Class Lists dibaca dari note (tiap 5 menit).');
+}
 if (SHEET_ID) {
   // Data dari Sheet; tidak ada data contoh.
   const { createSheetsClient } = require('./sheets-client');

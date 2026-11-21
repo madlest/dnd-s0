@@ -91,6 +91,20 @@ let currentRaw = null;
 /** Ganti seluruh data aturan (dipakai nanti oleh sinkron Google Sheets). */
 function setRules(raw) {
   currentRaw = raw;
+  rebuild();
+}
+
+// Data dari note Class Lists (class, skill, boost, feat) menimpa bagian yang sama dari Sheet.
+let override = null;
+
+/** Pakai (atau lepas dengan null) data dari Class Lists. */
+function setClassListOverride(data) {
+  override = data ? { classes: data.classes, skills: data.skills, boosts: data.boosts, feats: data.feats } : null;
+  rebuild();
+}
+
+function rebuild() {
+  const raw = override ? { ...currentRaw, ...override } : currentRaw;
   const skills = raw.skills.map((s) => ({ ...s, id: `${s.cls}/${s.name}` }));
   const boosts = raw.boosts.map((b, i) => ({ ...b, id: `${b.skill}#${i}` }));
   current = {
@@ -146,7 +160,7 @@ function wikiPages() {
   return current.wiki;
 }
 
-/** Data mentah terakhir (bentuk yang diterima setRules). Dipakai sinkron Sheets. */
+/** Data mentah terakhir dari Sheet (tanpa Class Lists). Dipakai sinkron Sheets untuk membandingkan. */
 function getRaw() {
   return currentRaw;
 }
@@ -156,4 +170,4 @@ function dmRules() {
   return current;
 }
 
-module.exports = { setRules, getRaw, wikiPages, getClass, getSkill, getBoost, getItem, getStatus, playerRulesFor, dmRules };
+module.exports = { setRules, setClassListOverride, getRaw, wikiPages, getClass, getSkill, getBoost, getItem, getStatus, playerRulesFor, dmRules };

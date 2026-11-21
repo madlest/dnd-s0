@@ -1,0 +1,72 @@
+// Wiki dari HackMD (lewat link download, tanpa kuota API): folder, link antar-note, Extra Skill dibuang,
+// note privat, versi tersimpan saat HackMD gagal. Dijalankan di proses uji dengan HackMD palsu.
+const http = require('http');
+const path = require('path');
+
+module.exports = async (t) => {
+  const { check, WIKI } = t;
+  const origin = `http://127.0.0.1:${WIKI.hackmdPort}`;
+  let down = false;
+  const NOTES = {
+    '@tim/Home': `---\ntags: x\n---\n# Home\nLihat [Kelas](${origin}/AbCdEf123#Warrior) dan [luar](https://example.com).`,
+    AbCdEf123: '# Class Lists\n## Warrior\nHP 50\n### Skills\nSkill umum\n### Extra Skill\n:::spoiler Level 3\n* Jurus Rahasia : bocor\n:::\n#### Sub rahasia\nmasih rahasia\n### Senjata\nPedang',
+    '@tim/Privat': null,
+  };
+  const srv = http.createServer((req, res) => {
+    const m = /^\/(.+)\/download$/.exec(req.url);
+    const key = m && decodeURIComponent(m[1]);
+    if (down) { res.writeHead(500); return res.end(); }
+    if (key === '@tim/Privat') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<!DOCTYPE html><html>login</html>'); }
+    if (key in NOTES) { res.writeHead(200, { 'Content-Type': 'text/markdown' }); return res.end(NOTES[key]); }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((r) => srv.listen(WIKI.hackmdPort, '127.0.0.1', r));
+  const saved = { ...process.env };
+  try {
+    Object.assign(process.env, { HACKMD_ORIGIN: origin, HACKMD_CACHE_MS: '0' });
+    delete process.env.OUTLINE_URL; delete process.env.OUTLINE_API_KEY;
+    const rules = require('../src/rules');
+    const { noteRef } = require('../src/sheet-tabs');
+    delete require.cache[require.resolve(path.join(__dirname, '../src/wiki'))];
+    const wiki = require('../src/wiki');
+    check('mode daftar (bukan Outline)', wiki.MODE === 'hedgedoc');
+
+    const entry = (title, links, folder, order) => {
+      const refs = links.map(noteRef);
+      return { id: refs[0].id, title, order, folder, src: refs[0].src, edit: refs[0].edit, aliases: refs.map((r) => r.url) };
+    };
+    const home = entry('Home', [`${origin}/@tim/Home`], 'DnD S0', 1);
+    const cls = entry('Class Lists', [`${origin}/@tim/ClassLists`, `${origin}/AbCdEf123`], 'DnD S0/Aturan', 2);
+    cls.src = `${origin}/AbCdEf123/download`; // isi diambil dari alamat kedua (lihat NOTES)
+    const priv = entry('Privat', [`${origin}/@tim/Privat`], '', 3);
+    rules.setRules({ ...rules.getRaw(), wiki: [home, cls, priv] });
+
+    const tree = await wiki.tree();
+    const dnd = tree[0].children.find((n) => n.title === 'DnD S0');
+    check('folder bertingkat dari kolom Folder', dnd && dnd.children[0].id === home.id && dnd.children[1].title === 'Aturan' && dnd.children[1].children[0].id === cls.id);
+    check('note tanpa folder di akar', tree[0].children.some((n) => n.id === priv.id));
+
+    const h = await wiki.page(home.id, true);
+    check('note HackMD tampil', h.status === 200 && h.html.includes('<h1>Home</h1>') && !h.html.includes('tags: x'), h.error || '');
+    check('link ke note lain (alamat kedua) → tracker', h.html.includes(`href="/wiki#${encodeURIComponent(cls.id)}"`));
+    check('link luar tetap', h.html.includes('href="https://example.com"'));
+    check('DM dapat link edit HackMD', h.editUrl === `${origin}/@tim/Home`);
+    check('pemain tidak dapat link edit', (await wiki.page(home.id, false)).editUrl === null);
+
+    const c = await wiki.page(cls.id);
+    check('bagian "Extra Skill" (dan subjudulnya) SELALU dibuang', c.status === 200 && !/Rahasia|rahasia|bocor/.test(c.html), c.html);
+    check('bagian setelahnya tetap tampil', c.html.includes('Senjata') && c.html.includes('Skill umum'));
+
+    const p = await wiki.page(priv.id);
+    check('note privat → pesan jelas', p.status === 502 && /privat/i.test(p.error), p.error);
+
+    down = true;
+    const s = await wiki.page(home.id);
+    check('HackMD gagal → versi tersimpan + tanda', s.status === 200 && s.stale === true);
+    check('note di luar daftar ditolak', (await wiki.page('tim~Lain')).status === 404);
+    check('link situs lain ditolak di tab Wiki', noteRef('https://evil.example/@tim/x') === null);
+  } finally {
+    for (const k of ['HACKMD_ORIGIN', 'HACKMD_CACHE_MS', 'OUTLINE_URL', 'OUTLINE_API_KEY']) { if (k in saved) process.env[k] = saved[k]; else delete process.env[k]; }
+    srv.close();
+  }
+};

@@ -20,6 +20,7 @@ const WIKI = {
   url: 'https://wiki.contoh.test',
   fakePort: PORT + 2, // HedgeDoc palsu untuk uji tampilan wiki
   outlinePort: PORT + 3, // Outline palsu (dipakai langsung oleh 8-outline.test.js)
+  hackmdPort: PORT + 4, // HackMD palsu (dipakai langsung oleh 10-hackmd-wiki.test.js)
   outlineSecret: 'uji-rahasia-outline-0123456789',
   outlineRedirect: 'https://outline.contoh.test/auth/oidc.callback',
 };
@@ -38,8 +39,18 @@ const FAKE_NOTES = {
     '```', 'kode ==tetap== :::spoiler', '```',
   ].join('\n'),
 };
+// Note Class Lists palsu (HackMD) — isinya diganti uji 10 lewat PUT /_classlist.
+let fakeClassList = null;
 function startFakeWiki() {
   const srv = http.createServer((req, res) => {
+    if (req.url === '/_classlist' && req.method === 'PUT') {
+      let b = ''; req.on('data', (c) => { b += c; });
+      return req.on('end', () => { fakeClassList = b; res.writeHead(204); res.end(); });
+    }
+    if (req.url === '/@tim/ClassLists/download') {
+      if (fakeClassList === null) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'text/markdown' }); return res.end(fakeClassList);
+    }
     const m = /^\/([^/]+)\/download$/.exec(req.url);
     if (m && m[1] === 'privat') { res.writeHead(403); return res.end(); }
     if (m && FAKE_NOTES[m[1]]) { res.writeHead(200, { 'Content-Type': 'text/markdown' }); return res.end(FAKE_NOTES[m[1]]); }
@@ -65,6 +76,7 @@ function startServer(dataDir) {
         WIKI_OAUTH_SECRET: WIKI.secret, WIKI_OAUTH_REDIRECT: WIKI.redirect, WIKI_URL: WIKI.url,
         WIKI_INTERNAL_URL: `http://127.0.0.1:${WIKI.fakePort}`, SHEET_ID: '',
         OUTLINE_OAUTH_SECRET: WIKI.outlineSecret, OUTLINE_OAUTH_REDIRECT: WIKI.outlineRedirect,
+        CLASSLIST_URL: `http://127.0.0.1:${WIKI.fakePort}/@tim/ClassLists`,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -118,7 +130,7 @@ async function as(code) {
 }
 
 (async () => {
-  for (const p of [PORT, WIKI.fakePort, WIKI.outlinePort]) {
+  for (const p of [PORT, WIKI.fakePort, WIKI.outlinePort, WIKI.hackmdPort]) {
     if (await portInUse(p)) {
       console.error(`Port ${p} sedang dipakai (mungkin server demo). Hentikan dulu, lalu jalankan uji lagi.`);
       process.exit(2);
@@ -130,7 +142,8 @@ async function as(code) {
 
   let pass = 0;
   let fail = 0;
-  const files = fs.readdirSync(__dirname).filter((f) => f.endsWith('.test.js')).sort();
+  // Urut berdasarkan angka di depan nama (2 sebelum 10).
+  const files = fs.readdirSync(__dirname).filter((f) => f.endsWith('.test.js')).sort((a, b) => parseInt(a, 10) - parseInt(b, 10) || a.localeCompare(b));
   try {
     for (const f of files) {
       console.log(`\n# ${f}`);

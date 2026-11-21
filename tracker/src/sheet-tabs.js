@@ -337,8 +337,9 @@ const RULE_HEADERS = {
   ExtraSkill: ['Class', 'Level Buka', 'Nama', 'Biaya MP', 'Deskripsi'],
   Item: ['Nama', 'Efek', 'Pulih HP', 'Bisa Dipakai'],
   Status: ['Nama', 'Kategori', 'Deskripsi', 'Maks Stack'],
-  // Catatan wiki yang tampil di tracker. Link = alamat catatan HedgeDoc.
-  Wiki: ['Judul', 'Link', 'Urutan'],
+  // Catatan wiki yang tampil di tracker. Link = alamat note (HackMD/HedgeDoc); boleh beberapa alamat
+  // (dipisah spasi/baris baru) untuk note yang sama. Folder = menu bertingkat, mis. "DnD S0/Aturan".
+  Wiki: ['Judul', 'Link', 'Urutan', 'Folder'],
 };
 
 const LOG_HEADERS = ['Waktu', 'ID Karakter', 'Pelaku', 'Aksi', 'Perubahan'];
@@ -489,16 +490,38 @@ function parseRules(data, warn) {
   if (wikiRows) {
     wiki = [];
     for (const { row, o } of wikiRows) {
-      const id = noteIdFrom(o.Link);
+      const refs = String(o.Link).split(/\s+/).filter(Boolean).map(noteRef);
       const order = num(o.Urutan);
-      if (!id) { warn('Wiki', row, `Link "${o.Link}" bukan alamat catatan wiki, baris dilewati`); continue; }
-      if (wiki.some((w) => w.id === id)) { warn('Wiki', row, 'catatan dobel, baris dilewati'); continue; }
-      wiki.push({ id, title: o.Judul || id, order: order ?? 9999 });
+      if (!refs.length || refs.some((r) => !r)) { warn('Wiki', row, `Link "${o.Link}" bukan alamat note wiki, baris dilewati`); continue; }
+      const [main] = refs;
+      if (wiki.some((w) => w.id === main.id)) { warn('Wiki', row, 'catatan dobel, baris dilewati'); continue; }
+      const folder = String(o.Folder || '').split('/').map((x) => x.trim()).filter(Boolean).join('/');
+      wiki.push({ id: main.id, title: o.Judul || main.id, order: order ?? 9999, folder, src: main.src, edit: main.edit, aliases: refs.map((r) => r.url).filter(Boolean) });
     }
     wiki.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
   }
 
   return { classes, skills, boosts, feats, items, statuses, extraSkills, wiki };
+}
+
+/**
+ * Baca link note wiki.
+ *   HackMD: https://hackmd.io/@tim/ClassLists atau https://hackmd.io/Gk3X... (#bagian & ?view diabaikan)
+ *     → { id: 'tim~ClassLists', src: '.../download', edit: link note, url: link tanpa #/? }
+ *   HedgeDoc / ID saja (lama) → { id, src: null, edit: null, url }
+ */
+function noteRef(link) {
+  let u = null;
+  try { u = /^https?:\/\//i.test(link) ? new URL(link) : null; } catch { return null; }
+  const hackmd = new URL(process.env.HACKMD_ORIGIN || 'https://hackmd.io'); // bisa diganti untuk uji
+  if (u && (u.host === hackmd.host || u.hostname === 'www.hackmd.io')) {
+    const path = u.pathname.replace(/^\/+|\/+$/g, '').replace(/\/download$/, '');
+    if (!/^(@[A-Za-z0-9_-]+\/)?[A-Za-z0-9_-]{1,100}$/.test(path)) return null;
+    const base = `${hackmd.origin}/${path}`;
+    return { id: path.replace(/^@/, '').replace('/', '~'), src: `${base}/download`, edit: base, url: base };
+  }
+  const id = noteIdFrom(link);
+  return id ? { id, src: null, edit: null, url: u ? `${u.origin}/${id}` : null } : null;
 }
 
 /**
@@ -514,4 +537,4 @@ function noteIdFrom(link) {
   return /^[A-Za-z0-9_-]{1,100}$/.test(path) ? path : null;
 }
 
-module.exports = { SESSION_TABS, RULE_HEADERS, LOG_HEADERS, NEW_COLUMN_DEFAULTS, norm, readRows, parseRules, noteIdFrom };
+module.exports = { SESSION_TABS, RULE_HEADERS, LOG_HEADERS, NEW_COLUMN_DEFAULTS, norm, readRows, parseRules, noteIdFrom, noteRef };
