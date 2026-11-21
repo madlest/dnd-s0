@@ -7,7 +7,7 @@
 // Kolom dikenali dari JUDUL di baris 1, jadi urutan kolom di Sheet boleh diubah DM.
 // Nilai yang tidak valid dari Sheet tidak dipakai; nilai lama dari tracker ditulis ulang ke Sheet.
 const rules = require('./rules');
-const { db, stmt, newUniqueCode, nextCharId } = require('./db');
+const { db, stmt, newUniqueCode, nextCharId, ensureDefaultEncounter } = require('./db');
 
 // ===== Alat bantu =====
 
@@ -132,6 +132,7 @@ const karakter = {
       char_name: field(ctx, 'Nama Karakter', text(60, false), cur?.char_name ?? ''),
       class: clsName, level, hp, hp_max: hpMax, mp, mp_max: mpMax,
     });
+    if (!cur) stmt.partAdd.run(ensureDefaultEncounter(), 'char', id, null); // ikut giliran "Di luar combat"
     if (cur) {
       const change = [cur.hp !== hp && `HP ${cur.hp} → ${hp}`, cur.mp !== mp && `MP ${cur.mp} → ${mp}`].filter(Boolean).join(', ');
       if (change) logSheet(id, 'Ubah dari Sheet', change);
@@ -170,6 +171,7 @@ const musuh = {
       ctx.warn(`Encounter ${encId} tidak ada, dipakai nilai lama`);
       encId = cur ? cur.encounter_id : null;
     }
+    if (encId == null) encId = ensureDefaultEncounter(); // kosong = "Di luar combat"
     const info = q.enemyUpsert.run({
       id: cur ? cur.id : ctx.key ? Number(ctx.key) : null,
       name, hp, hp_max: hpMax, mp, mp_max: mpMax,

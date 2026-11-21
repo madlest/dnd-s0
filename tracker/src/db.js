@@ -135,6 +135,8 @@ db.exec(`
 `);
 // Musuh milik encounter. NULL = musuh lama tanpa encounter.
 addColumnIfMissing('enemies', 'encounter_id', 'INTEGER');
+// Encounter tetap "Di luar combat": tiap orang tetap punya giliran (aksi & jalan) di luar combat.
+addColumnIfMissing('encounters', 'is_default', 'INTEGER NOT NULL DEFAULT 0');
 
 // Tabel akses lama (tanpa peran Kontributor): buat ulang, data kode lama tetap.
 if (!db.prepare("SELECT sql FROM sqlite_master WHERE name = 'access'").get().sql.includes('Kontributor')) {
@@ -186,6 +188,8 @@ const stmt = {
   enemyGet: db.prepare('SELECT * FROM enemies WHERE id = ?'),
   enemyInsert: db.prepare('INSERT INTO enemies (name, hp, hp_max, mp, mp_max, ac, encounter_id) VALUES (?, ?, ?, ?, ?, ?, ?)'),
   enemiesOf: db.prepare('SELECT id FROM enemies WHERE encounter_id = ?'),
+  enemiesLoose: db.prepare('SELECT id FROM enemies WHERE encounter_id IS NULL'),
+  enemySetEnc: db.prepare('UPDATE enemies SET encounter_id = ? WHERE id = ?'),
   // Encounter
   encAll: db.prepare('SELECT * FROM encounters ORDER BY id'),
   encGet: db.prepare('SELECT * FROM encounters WHERE id = ?'),
@@ -194,6 +198,7 @@ const stmt = {
   encSetInfo: db.prepare('UPDATE encounters SET name = @name, notes = @notes WHERE id = @id'),
   encSetTurn: db.prepare('UPDATE encounters SET state = @state, round = @round, current_participant = @current WHERE id = @id'),
   encDelete: db.prepare('DELETE FROM encounters WHERE id = ?'),
+  encDefault: db.prepare('SELECT * FROM encounters WHERE is_default = 1 ORDER BY id LIMIT 1'),
   // Urutan giliran: inisiatif terbesar dulu; yang belum diisi di belakang; seri → yang ditambah lebih dulu.
   partOf: db.prepare('SELECT * FROM encounter_participants WHERE encounter_id = ? ORDER BY initiative IS NULL, initiative DESC, id'),
   partGet: db.prepare('SELECT * FROM encounter_participants WHERE id = ?'),
@@ -232,6 +237,27 @@ const stmt = {
   recentLog: db.prepare('SELECT * FROM log ORDER BY id DESC LIMIT ?'),
   recentLogFor: db.prepare('SELECT * FROM log WHERE char_id = ? ORDER BY id DESC LIMIT ?'),
 };
+
+/**
+ * Pastikan encounter tetap "Di luar combat" ada; musuh tanpa encounter & semua karakter ikut gilirannya.
+ * Dipanggil saat start dan setelah data berubah dari luar (mis. Sheet).
+ * @returns {number} id encounter "Di luar combat"
+ */
+function ensureDefaultEncounter() {
+  return db.transaction(() => {
+    let enc = stmt.encDefault.get();
+    if (!enc) {
+      const id = db.prepare("INSERT INTO encounters (name, is_default) VALUES ('Di luar combat', 1)").run().lastInsertRowid;
+      enc = stmt.encGet.get(id);
+    }
+    for (const { id } of stmt.enemiesLoose.all()) {
+      stmt.enemySetEnc.run(enc.id, id);
+      stmt.partAdd.run(enc.id, 'enemy', String(id), null);
+    }
+    for (const c of stmt.allChars.all()) stmt.partAdd.run(enc.id, 'char', c.id, null);
+    return enc.id;
+  })();
+}
 
 /** ID karakter baru: K1, K2, ... (lanjut dari angka terbesar). */
 function nextCharId() {
@@ -326,4 +352,4 @@ function seedInventoryIfEmpty() {
   })();
 }
 
-module.exports = { db, stmt, login, whoIs, logout, findAccess, newUniqueCode, nextCharId, seedIfEmpty, seedInventoryIfEmpty };
+module.exports = { db, stmt, login, whoIs, logout, findAccess, newUniqueCode, nextCharId, ensureDefaultEncounter, seedIfEmpty, seedInventoryIfEmpty };

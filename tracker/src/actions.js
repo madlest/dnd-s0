@@ -1,7 +1,7 @@
 // actions.js — aksi yang mengubah data karakter (Cast, ubah HP/MP).
 // Semua aturan game untuk aksi ada di sini, supaya mudah diubah.
 const rules = require('./rules');
-const { db, stmt, newUniqueCode, nextCharId } = require('./db');
+const { db, stmt, newUniqueCode, nextCharId, ensureDefaultEncounter } = require('./db');
 
 class ActionError extends Error {}
 
@@ -177,7 +177,8 @@ function setItemQty(user, p) {
 /** Tambah musuh. count > 1 → "Goblin 1", "Goblin 2", ... */
 function enemyAdd(user, p) {
   requireDM(user);
-  const enc = p.encounterId == null || p.encounterId === '' ? null : getEncounter(p.encounterId);
+  // Tanpa encounter = masuk "Di luar combat" (tiap orang tetap punya giliran).
+  const enc = getEncounter(p.encounterId == null || p.encounterId === '' ? ensureDefaultEncounter() : p.encounterId);
   const name = cleanText(p.name, 40, 'Nama musuh');
   const hpMax = parseIntIn(p.hpMax, 1, 99999, 'HP');
   const mpMax = optionalInt(p.mpMax, 0, 99999, 'MP');
@@ -190,7 +191,8 @@ function enemyAdd(user, p) {
       if (enc) stmt.partAdd.run(enc.id, 'enemy', String(info.lastInsertRowid), null);
     }
   })();
-  return enc ? ALL : DM_ONLY;
+  // Pemain hanya perlu tahu kalau urutan giliran yang SEDANG berjalan berubah.
+  return enc.state === 'berjalan' ? ALL : DM_ONLY;
 }
 
 /** Angka opsional: kosong/null → null. */
@@ -396,6 +398,7 @@ function charAdd(user, p) {
     const id = nextCharId();
     stmt.insertChar.run({ id, player_name: playerName, char_name: charName, class: cls.name, level, hp: cls.hpMax, hp_max: cls.hpMax, mp: cls.mpMax, mp_max: cls.mpMax });
     stmt.insertAccess.run(newUniqueCode(), 'Pemain', id);
+    stmt.partAdd.run(ensureDefaultEncounter(), 'char', id, null); // ikut giliran "Di luar combat"
     stmt.insertLog.run(id, 'DM', 'Karakter baru', `${charName} (${cls.name} Lv ${level})`);
     return ALL;
   })();
@@ -451,11 +454,42 @@ function encEdit(user, p) {
 function encDelete(user, p) {
   requireDM(user);
   const enc = getEncounter(p.id);
+  if (enc.is_default) throw new ActionError('"Di luar combat" tidak bisa dihapus.');
   db.transaction(() => {
     for (const { id } of stmt.enemiesOf.all(enc.id)) removeEnemy(id);
     stmt.encDelete.run(enc.id);
   })();
   return ALL;
+}
+
+/**
+ * Pindahkan musuh ke encounter (otomatis ikut urutan giliran encounter itu).
+ * p: { encounterId, id } untuk satu musuh, atau { encounterId, loose: true } untuk semua musuh tanpa encounter.
+ * encounterId 'new' + newName = buat encounter baru dulu.
+ */
+function enemyMove(user, p) {
+  requireDM(user);
+  return db.transaction(() => {
+    let encId;
+    if (p.encounterId === 'new') {
+      encId = stmt.encInsert.run(cleanText(p.newName || 'Encounter baru', 60, 'Nama encounter')).lastInsertRowid;
+      for (const c of stmt.allChars.all()) stmt.partAdd.run(encId, 'char', c.id, null);
+    } else {
+      encId = getEncounter(p.encounterId).id;
+    }
+    const ids = p.loose === true ? stmt.enemiesLoose.all().map((e) => e.id) : [Number(p.id)];
+    if (!ids.length) throw new ActionError('Tidak ada musuh untuk dipindahkan.');
+    for (const id of ids) {
+      if (!stmt.enemyGet.get(id)) throw new ActionError('Musuh tidak ditemukan.');
+      // Keluar dari giliran encounter lama, masuk giliran encounter baru.
+      for (const part of db.prepare("SELECT * FROM encounter_participants WHERE kind = 'enemy' AND ref_id = ?").all(String(id))) {
+        if (part.encounter_id !== encId) removeParticipantRow(part);
+      }
+      stmt.enemySetEnc.run(encId, id);
+      stmt.partAdd.run(encId, 'enemy', String(id), null);
+    }
+    return ALL;
+  })();
 }
 
 /** Tambah karakter pemain ke encounter. */
@@ -493,8 +527,17 @@ function encStart(user, p) {
   if (!order.length) throw new ActionError('Belum ada peserta.');
   db.transaction(() => {
     const running = stmt.encRunning.get();
-    if (running && running.id !== enc.id) stmt.encSetTurn.run({ id: running.id, state: 'selesai', round: running.round, current: null });
-    stmt.encSetTurn.run({ id: enc.id, state: 'berjalan', round: 1, current: order[0].id });
+    if (running && running.id !== enc.id) {
+      // "Di luar combat" hanya dijeda (posisi giliran disimpan); combat lain diselesaikan.
+      if (running.is_default) stmt.encSetTurn.run({ id: running.id, state: 'persiapan', round: running.round, current: running.current_participant });
+      else stmt.encSetTurn.run({ id: running.id, state: 'selesai', round: running.round, current: null });
+    }
+    // "Di luar combat" yang dijeda dilanjutkan dari posisi terakhir; encounter lain mulai dari ronde 1.
+    if (enc.is_default && enc.round > 0 && order.some((x) => x.id === enc.current_participant)) {
+      stmt.encSetTurn.run({ id: enc.id, state: 'berjalan', round: enc.round, current: enc.current_participant });
+    } else {
+      stmt.encSetTurn.run({ id: enc.id, state: 'berjalan', round: 1, current: order[0].id });
+    }
   })();
   return ALL;
 }
@@ -683,13 +726,28 @@ function reportResolve(user, p) {
 function encEnd(user, p) {
   requireDM(user);
   const enc = getEncounter(p.id);
-  stmt.encSetTurn.run({ id: enc.id, state: 'selesai', round: enc.round, current: null });
+  db.transaction(() => {
+    if (enc.is_default) {
+      stmt.encSetTurn.run({ id: enc.id, state: 'persiapan', round: enc.round, current: enc.current_participant }); // dijeda
+      return;
+    }
+    stmt.encSetTurn.run({ id: enc.id, state: 'selesai', round: enc.round, current: null });
+    // Combat selesai → giliran "Di luar combat" otomatis lanjut.
+    const def = stmt.encDefault.get();
+    if (def && !stmt.encRunning.get()) {
+      const order = orderOf(def.id);
+      if (order.length) {
+        const cur = order.some((x) => x.id === def.current_participant) ? def.current_participant : order[0].id;
+        stmt.encSetTurn.run({ id: def.id, state: 'berjalan', round: Math.max(1, def.round), current: cur });
+      }
+    }
+  })();
   return ALL;
 }
 
 module.exports = {
   charAdd,
-  encCreate, encEdit, encDelete, encAddChar, encRemovePart, encSetInitiative, encStart, encNext, encPrev, encEnd, encAction,
+  encCreate, encEdit, encDelete, encAddChar, enemyMove, encRemovePart, encSetInitiative, encStart, encNext, encPrev, encEnd, encAction,
   actionReport, reportResolve,
   wikiUserAdd, wikiUserRemove,
   cast, adjust, useItem, setItemQty,

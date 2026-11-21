@@ -114,6 +114,15 @@
           <div class="section-title">Musuh <span id="enemyCount"></span></div>
           <button type="button" class="ghost danger small" id="clearEnemies">Hapus semua</button>
         </div>
+        <!-- Musuh lama tanpa encounter: pindahkan supaya punya giliran -->
+        <form class="card loose-move" id="looseMove" hidden>
+          <p class="small">Musuh ini belum masuk encounter, jadi belum punya giliran. Pindahkan ke:</p>
+          <div class="loose-row">
+            <select id="looseTarget" aria-label="Encounter tujuan"></select>
+            <input id="looseNewName" maxlength="60" placeholder="Nama encounter baru" hidden>
+            <button type="submit" class="primary">Pindahkan</button>
+          </div>
+        </form>
         <form class="card enemy-add" id="enemyForm">
           <label class="grow">Nama <input name="name" required maxlength="40" placeholder="Goblin"></label>
           <label>HP <input name="hpMax" type="number" min="1" required class="qty" inputmode="numeric"></label>
@@ -243,7 +252,8 @@
         const running = encs.find((e) => e.state === 'berjalan');
         selected = running ? String(running.id) : encs.length ? String(encs[encs.length - 1].id) : loose ? NO_ENC : '';
       }
-      const opts = encs.map((e) => el('option', { value: String(e.id) }, `${e.name}${e.state === 'berjalan' ? ' ⚔' : e.state === 'selesai' ? ' ✓' : ''}`));
+      const sorted = [...encs].sort((a, b) => (b.is_default || 0) - (a.is_default || 0) || a.id - b.id); // "Di luar combat" paling atas
+      const opts = sorted.map((e) => el('option', { value: String(e.id) }, `${e.name}${e.state === 'berjalan' ? ' ▶' : e.state === 'selesai' ? ' ✓' : ''}`));
       if (loose) opts.push(el('option', { value: NO_ENC }, 'Musuh tanpa encounter'));
       if (!opts.length) opts.push(el('option', { value: '' }, '— belum ada encounter —'));
       const sig = JSON.stringify(opts.map((o) => [o.value, o.textContent]));
@@ -257,16 +267,22 @@
       if (!enc) return;
       if (document.activeElement !== $('encName')) $('encName').value = enc.name;
       if (document.activeElement !== $('encNotes')) $('encNotes').value = enc.notes;
-      $('encState').textContent = STATE_LABEL[enc.state];
+      const paused = enc.is_default && enc.state === 'persiapan' && enc.round > 0;
+      $('encState').textContent = paused ? 'Dijeda' : STATE_LABEL[enc.state];
       $('encState').className = `chip enc-state-${enc.state}`;
-      $('encRound').textContent = enc.state === 'persiapan' ? 'Belum mulai' : `Ronde ${enc.round}`;
-      $('encStart').textContent = enc.state === 'berjalan' ? 'Mulai ulang' : 'Mulai';
+      $('encRound').textContent = enc.state === 'persiapan' && !paused ? 'Belum mulai' : `Ronde ${enc.round}`;
+      $('encStart').textContent = paused ? 'Lanjutkan' : enc.state === 'berjalan' ? 'Mulai ulang' : 'Mulai';
+      $('encStart').hidden = enc.is_default && enc.state === 'berjalan'; // jangan reset giliran di luar combat tanpa sengaja
+      $('encDelete').hidden = !!enc.is_default;
+      $('encName').readOnly = !!enc.is_default;
+      $('encEnd').textContent = enc.is_default ? 'Jeda' : 'Selesai';
       $('encPrev').disabled = enc.state !== 'berjalan';
       $('encNext').disabled = enc.state !== 'berjalan';
       $('encEnd').hidden = enc.state !== 'berjalan';
       const other = state.encounters.find((e) => e.state === 'berjalan' && e.id !== enc.id);
       $('encHint').textContent = [
-        other ? `Encounter "${other.name}" sedang berjalan; menekan Mulai di sini akan menyelesaikannya.` : '',
+        enc.is_default ? 'Giliran di luar combat (aksi & jalan). Dijeda otomatis saat combat dimulai, lanjut lagi saat combat selesai.' : '',
+        other ? (other.is_default ? 'Menekan Mulai akan menjeda giliran "Di luar combat".' : `Encounter "${other.name}" sedang berjalan; menekan Mulai di sini akan menyelesaikannya.`) : '',
         enc.state === 'berjalan' ? 'Giliran berikutnya: Sisa Turn status milik peserta yang gilirannya selesai berkurang 1.' : 'Isi inisiatif, lalu tekan Mulai. Pemain melihat urutan giliran (dengan nama musuh) selama encounter berjalan.',
       ].filter(Boolean).join(' ');
 
@@ -295,7 +311,9 @@
         actorSel.replaceChildren(el('option', { value: '' }, '(DM)'), ...enc.participants.map(opt));
         targetSel.replaceChildren(...enc.participants.map(opt));
         actorSel.dataset.sig = sig;
-        if (keepT) targetSel.value = keepT;
+        // Pertahankan target sebelumnya kalau masih ada di encounter ini; kalau tidak, pilih peserta pertama.
+        if ([...targetSel.options].some((o) => o.value === keepT)) targetSel.value = keepT;
+        else if (targetSel.options.length) targetSel.selectedIndex = 0;
       }
       if (actorSel.dataset.turn !== String(enc.current_participant) && document.activeElement !== actorSel) {
         actorSel.value = enc.current_participant ? String(enc.current_participant) : '';
@@ -346,7 +364,20 @@
       const alive = enemies.filter((e) => e.hp > 0).length;
       $('enemyCount').textContent = enemies.length ? `(${alive}/${enemies.length} hidup)` : '';
       $('clearEnemies').hidden = !enemies.length;
-      $('enemyForm').hidden = selected === '';
+      $('enemyForm').hidden = selected === '' || selected === NO_ENC; // musuh baru selalu masuk encounter
+      const loose = selected === NO_ENC && enemies.length > 0;
+      $('looseMove').hidden = !loose;
+      if (loose) {
+        const sel = $('looseTarget');
+        const sig = JSON.stringify(state.encounters.map((e) => [e.id, e.name]));
+        if (sel.dataset.sig !== sig) {
+          const keep = sel.value;
+          sel.replaceChildren(...state.encounters.map((e) => el('option', { value: String(e.id) }, e.name)), el('option', { value: 'new' }, '+ Encounter baru'));
+          sel.dataset.sig = sig;
+          sel.value = keep && [...sel.options].some((o) => o.value === keep) ? keep : sel.options[0].value;
+        }
+        $('looseNewName').hidden = sel.value !== 'new';
+      }
 
       renderLog($('log'), state.log, { showChar: true });
       $('wikiUsersSection').hidden = !state.wikiLogin;
@@ -493,6 +524,20 @@
       const encounterId = selected === NO_ENC ? null : encId();
       const ok = await send('enemyAdd', { name: v('name'), hpMax: v('hpMax'), mpMax: v('mpMax'), ac: v('ac'), count: v('count'), encounterId });
       if (ok) { f.reset(); f.elements.name.focus(); }
+    });
+
+    $('looseTarget').addEventListener('change', () => { $('looseNewName').hidden = $('looseTarget').value !== 'new'; });
+    $('looseMove').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const target = $('looseTarget').value;
+      const newName = $('looseNewName').value;
+      const before = last ? last.encounters.map((x) => x.id) : [];
+      if (await send('enemyMove', { loose: true, encounterId: target, newName })) {
+        $('looseNewName').value = '';
+        const created = last && last.encounters.find((x) => !before.includes(x.id));
+        select(target === 'new' && created ? created.id : target);
+        toast('Musuh dipindahkan dan ikut giliran.');
+      }
     });
 
     // Hapus semua musuh di encounter yang dipilih: klik dua kali (tanpa dialog browser).

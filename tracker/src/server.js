@@ -298,6 +298,7 @@ io.on('connection', (socket) => {
   socket.on('charAdd', handle(actions.charAdd));
   socket.on('actionReport', handle(actions.actionReport));
   socket.on('reportResolve', handle(actions.reportResolve));
+  socket.on('enemyMove', handle(actions.enemyMove));
   for (const ev of ['encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction']) {
     socket.on(ev, handle(actions[ev]));
   }
@@ -340,6 +341,7 @@ if (SHEET_ID) {
   codes = seedIfEmpty(rules);
   seedInventoryIfEmpty();
 }
+require('./db').ensureDefaultEncounter(); // giliran "Di luar combat" selalu ada (setelah data contoh dibuat)
 if (codes) {
   console.log('\n=== DATA CONTOH dibuat. Kode login: ===');
   for (const [who, code] of Object.entries(codes)) console.log(`  ${who.padEnd(3)} : ${code}`);

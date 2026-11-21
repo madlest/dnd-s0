@@ -473,3 +473,7 @@ details.skill > summary button.small { min-width: 56px; padding: 2px 10px; }
 .st .st-ctl button.x:hover { color: var(--danger); border-color: var(--danger); }
 /* Nama skill panjang boleh turun ke baris kedua (tidak terpotong) */
 details.skill > summary .name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.25; }
+.loose-move p { margin: 0 0 8px; }
+.loose-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.loose-row select, .loose-row input { flex: 1 1 180px; min-width: 0; font: inherit; color: inherit; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; min-height: 36px; }
+button:disabled:not(.primary) { opacity: .45; }
