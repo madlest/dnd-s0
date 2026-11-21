@@ -1,128 +1,153 @@
 # CLAUDE.md — DnD S0 Tracker
 
 Panduan untuk Claude saat bekerja di repo ini. Baca sampai habis sebelum mengubah kode.
+Keadaan terakhir: **2026-11-21** (semua fitur di bawah sudah di-deploy ke VM, 269 uji lulus).
 
 ## Tentang proyek
 
 Web app tracker karakter untuk campaign D&D homebrew **DnD S0**. Sistemnya memakai **MP**, bukan spell slot.
 
-- **Pemain**: tiap pemain punya data karakter sendiri (HP, MP, status, item). Tombol **Cast** otomatis mengurangi MP sesuai biaya skill.
-- **DM**: dashboard yang menampilkan semua pemain sekaligus, untuk memantau HP/MP dan status selama sesi.
-- **Data terpusat** di server, bukan di browser masing-masing pemain. Keputusan ini sudah final; jangan sarankan localStorage sebagai penyimpanan utama.
-- **Hosting**: VM Oracle Cloud milik pemilik repo (ada ruang kosong di sana).
+- **Pemain**: data karakter sendiri (HP, MP, status, item), tombol **Cast** mengurangi MP sesuai biaya skill, melihat urutan giliran encounter, melaporkan hasil aksi ke DM.
+- **DM**: dashboard semua pemain + musuh + encounter/turn, realtime.
+- **Data terpusat** di server, bukan di browser pemain. Keputusan final; jangan sarankan localStorage sebagai penyimpanan utama (localStorage hanya untuk kenyamanan tampilan, mis. encounter yang dipilih DM).
+- **Hosting**: VM Oracle Cloud milik pemilik repo. Domain: **<https://dnd.madlest.my.id**.>
+- Repo GitHub **privat**: `madlest/dnd-s0` (branch `main`).
 
 ## Tentang pemilik repo
 
-- Lulusan IT (S.Kom.), paham logika, tapi **bukan programmer ahli**. Jelaskan keputusan teknis dengan bahasa sederhana, tanpa jargon yang tidak perlu.
-- Komunikasi dalam **Bahasa Indonesia**, singkat dan langsung, tanpa basa-basi.
+- Lulusan IT (S.Kom.), paham logika, tapi **bukan programmer ahli**. Jelaskan keputusan teknis dengan bahasa sederhana.
+- Komunikasi dalam **Bahasa Indonesia**, singkat dan langsung.
 - Sebelum memilih library, framework, atau skema database baru, **tanya dulu** dan beri 2–3 opsi beserta untung-ruginya.
+- **Tanya dulu sebelum deploy / mengubah apa pun di VM** (nginx, firewall, service, container). Hapus data permanen hanya dengan "ya, hapus" yang jelas.
+- Commit & push ke GitHub boleh setelah fitur selesai dan uji lulus (selama ini selalu diminta/diizinkan).
+- Uji di browser: pakai **satu** alamat lokal `http://127.0.0.1:8792`, jangan ganti-ganti port/host.
 
 ## Sumber data aturan (HackMD)
 
-Workspace tim HackMD "Rajelas DnD", folder `DnD S0`. Aturan di sini adalah sumber kebenaran; kalau kode bertentangan dengan catatan ini, tanyakan dulu, jangan menebak.
+Workspace tim HackMD "Rajelas DnD", folder `DnD S0`. Aturan di sini sumber kebenaran; kalau kode bertentangan, tanya dulu.
 
-| Note | URL |
+| Note | URL (permalink / alamat ID) |
 |---|---|
-| Home | https://hackmd.io/@rajelasdnd/dnd-s0-home |
-| Class Lists | https://hackmd.io/@rajelasdnd/ClassLists |
-| Status Effects & Istilah | https://hackmd.io/@rajelasdnd/dnd-s0-status-effects |
-| Aturan Dasar | https://hackmd.io/@rajelasdnd/dnd-s0-aturan-dasar |
-| Item List | https://hackmd.io/@rajelasdnd/dnd-s0-item-list |
+| Home | <https://hackmd.io/@rajelasdnd/dnd-s0-home> |
+| Class Lists | <https://hackmd.io/@rajelasdnd/ClassLists> · <https://hackmd.io/Gk3XscMkRGypYf2z0Lwu5Q> |
+| Status Effects & Istilah | <https://hackmd.io/@rajelasdnd/dnd-s0-status-effects> · <https://hackmd.io/2O7pEcOMQ9K0ioqkarcjmw> |
+| Aturan Dasar | <https://hackmd.io/@rajelasdnd/dnd-s0-aturan-dasar> · <https://hackmd.io/ZS2S-XhuQO68xnpxCz177g> |
+| Item List | <https://hackmd.io/@rajelasdnd/dnd-s0-item-list> · <https://hackmd.io/cvzw0XYLQ-mjpw4MHMScFA> |
+| Session 0 | <https://hackmd.io/TNGKssdkQ-yOrvXmSyte5A> |
 
-Data class awalnya juga ada di Excel mastersheet. Kalau perlu data mentah, minta file-nya ke pemilik repo.
+Kuota API HackMD hanya **400 panggilan/bulan** → tracker **tidak memakai API HackMD**; isi note diambil lewat `…/download` (tidak memakai kuota; note harus bisa dibaca lewat link).
 
 ## Aturan game yang relevan untuk tracker
 
-- **Class** dikelompokkan menjadi Melee, Ranged, dan Extra.
-- **Skill** per class: Passive (contoh: Stance), Cantrip, dan Spell Tier 1–3. Tiap skill punya biaya MP.
-- **Cast**: MP dikurangi sesuai biaya skill. Kalau MP tidak cukup, cast ditolak.
-- **Boost**: tambahan MP saat cast untuk efek ekstra. Maksimal **satu** Boost per cast.
-- **Feat**: efek tambahan yang terbuka di level tertentu.
-- **Extra Skill**: skill tambahan yang terbuka di level tertentu.
-- **Grid**: 1 kotak = 5 feet; area ditulis dalam kotak (3x3, 5x5).
-- **Status effect**: daftar lengkap di note Status Effects (Debuff, Buff & Kondisi, dst.).
-- **Item**: daftar di Item List; beberapa memulihkan HP (Healing Herb, Bandage Roll) atau mengubah aturan cast (Purified Herb, Simbol Suci).
-
-Bagian yang di catatan masih "To be cooked" (pemulihan MP, rest, aksi per turn) **belum ada aturannya**. Jangan mengarang mekaniknya; buat agar mudah ditambahkan nanti dan tandai dengan `TODO(rules)`.
+- **Class**: Melee, Ranged, Extra (13 class). **Skill** per class: Passive, Cantrip 1–2, Spell Tier 1–3, tiap skill punya biaya MP (kadang + HP).
+- **Cast**: MP (dan HP) dikurangi sesuai biaya; kalau kurang, ditolak. **Boost**: tambahan MP, maks. **satu** per cast; "Per N MP" = bisa diulang.
+- **Feat**: efek tambahan di level tertentu. **Extra Skill**: skill tambahan di level tertentu (spoiler, DM saja).
+- **Grid**: 1 kotak = 5 feet. **Status effect**: daftar di note Status Effects. **Item**: daftar di Item List.
+- **Mekanik class**: Tenet (Paladin, maks. 3; didapat dari aksi Dodge), Crest (Magician; didapat "jika spell kena"), Katalis (Alchemist; dibuat dengan Brew).
+- Bagian "To be cooked" (pemulihan MP, rest, aksi per turn, Sisa Turn) **belum ada aturannya**. Jangan mengarang; buat mudah diganti dan tandai `TODO(rules)`.
 
 ## Batasan penting
 
-- **Extra Skill adalah spoiler jangka panjang.** Jangan pernah tampilkan ke pemain, baik di UI, respons API, maupun data yang dikirim ke browser pemain. Hanya DM yang boleh melihatnya.
-- **Data DM-only** (catatan DM, musuh, NPC, balancing) hanya boleh diakses peran DM. Pengecekan dilakukan di server, bukan hanya disembunyikan di tampilan.
-- Pemain hanya bisa mengubah data karakternya sendiri. DM bisa melihat dan mengubah semua.
-- Jangan commit kredensial, file `.env`, atau data pemain asli.
+- **Extra Skill = spoiler.** Jangan pernah dikirim ke pemain (UI, API, data browser). Hanya DM. Juga **tidak boleh ditulis di wiki**; hanya di Sheet tab ExtraSkill. Pengaman: tracker **selalu membuang** bagian berjudul "Extra Skill" dari note mana pun (wiki & Class Lists).
+- **Data DM-only** (catatan DM, musuh, NPC, balancing, kode login, laporan pemain lain) hanya untuk DM, dicek di server. Pengecualian yang diputuskan pemilik repo: **nama musuh** tampil di urutan giliran encounter yang berjalan.
+- Pemain hanya bisa mengubah data karakternya sendiri. Data musuh hanya diubah DM (laporan pemain harus disetujui DM).
+- Jangan commit kredensial, `.env`, kunci Google, atau data pemain asli.
 
-## Stack
+## Arsitektur & peta kode
 
-Diputuskan 2026-11-21. Detail VM: lihat bagian "Server" di bawah.
+- **Node.js 26 LTS** (laptop: `~/.local/opt/node`, pakai `export PATH="$HOME/.local/opt/node/bin:$PATH"`; Node 18 bawaan sistem TIDAK bisa). Express 5, Socket.IO 4.8, better-sqlite3 12 (disetujui di `allowScripts`), markdown-it 15, @googleapis/sheets 18. Frontend HTML/CSS/JS biasa.
+- `tracker/src/`
+  - `server.js` — HTTP + Socket.IO; `playerState()` (tanpa Extra Skill/musuh/catatan) & `dmState()`; `handle()` mengecek ulang login di setiap aksi; hasil aksi `DM_ONLY` / `ALL` / id karakter → broadcast.
+  - `actions.js` — **semua aksi & aturan**: cast (`castCost`/`payCost` = satu-satunya tempat biaya, `TODO(rules)` spell slot), adjust, item, musuh, status (`statusClassProblem`), tambah pemain (`charAdd`), encounter & turn (`endOfTurnStatuses` = `TODO(rules)`), aksi cepat (`applyAction`), laporan pemain (`actionReport`, `reportResolve`), Kontributor wiki.
+  - `db.js` — skema SQLite + migrasi kecil (`addColumnIfMissing`, rebuild tabel akses), prepared statements, login/sesi, `nextCharId`, data contoh (hanya tanpa Sheet).
+  - `rules.js` — data aturan (contoh untuk laptop) + `setRules` (dari Sheet) + `setClassListOverride` (dari Class Lists) + `playerRulesFor` (tanpa Extra Skill) / `dmRules`.
+  - `sync.js`, `sheet-tabs.js`, `sheets-client.js` — sinkron Google Sheets.
+  - `classlist.js` (pembaca note Class Lists), `classlist-source.js` (unduh tiap 5 menit, simpan versi benar di tabel `kv`).
+  - `wiki.js` — menu Wiki `/wiki`: daftar dari tab Wiki Sheet, isi dari HackMD; penanda `{{...}}`; spoiler/toggle/`==mark==`; buang `<style>`, `{%hackmd%}`, bagian Extra Skill. (Mode Outline/HedgeDoc masih ada di kode tapi **tidak aktif**.)
+  - `oauth.js` — penyedia login wiki pakai kode tracker (untuk HedgeDoc/Outline lama) — **tidak aktif** (tanpa secret).
+  - `show-codes.js` — daftar kode login.
+- `tracker/public/`: `index.html` (login kode), `player.html`, `dm.html`, `wiki.html`, `common.js` (kartu karakter/musuh, status box, meter), `app.css` (tema gelap). Static file `Cache-Control: no-cache` (F5 cukup).
+- `tracker/test/`: `run.js` (server sendiri + DB sementara + HackMD/HedgeDoc/Outline palsu; urut berdasarkan angka nama file) + `N-*.test.js`. `99-classlist-source` harus **terakhir** (mengganti aturan server).
+- `deploy/`: `docker-compose.yml` (hanya tracker), `.env.example`, `nginx/dnd-s0.conf`. `apps-script/Setup.gs`: membuat tab Sheet baru (menu "DnD Tracker → Siapkan tab").
 
-- **Tracker app**: Node.js + Socket.IO (realtime), HTML/CSS/JS biasa di browser. Domain: `dnd.madlest.my.id`.
-- **Wiki**: **HackMD** (workspace tim "Rajelas DnD"; diputuskan akhir 2026-11-21 setelah mencoba HedgeDoc lalu Outline). HackMD punya folder. Kuota API HackMD hanya **400 panggilan/bulan** → tracker **tidak** memakai API; isi note diambil lewat link `…/download` (tidak memakai kuota).
-  - **Angka tanpa penanda**: note **Class Lists** = sumber class (tabel Stats), skill (`#### Slot: Nama (X MP [+ Y HP])`, `(Passive)`), boost (`* (+N MP) efek`, `* (Per N MP) efek` = bisa diulang) dan feat (`:::spoiler Feat (buka di Level N)`). Dibaca `tracker/src/classlist.js`, diambil tiap 5 menit oleh `classlist-source.js` (`CLASSLIST_URL`). Versi benar terakhir disimpan di SQLite; note rusak (skill turun > 50%) ditolak. Status + tombol "Segarkan sekarang" di dashboard DM. Tab Class/Skill/Boost/Feat di Sheet **tidak dipakai** selama `CLASSLIST_URL` diisi. Penanda `{{...}}` masih didukung di note lain (opsional).
-  - Menu Wiki tracker (`/wiki`): daftar dari tab **Wiki** di Sheet (Judul, Link, Urutan, **Folder** "A/B" = menu bertingkat). Link boleh beberapa alamat untuk note yang sama (permalink `@rajelasdnd/...` + alamat ID) supaya link antar-note dibuka di tracker. Cache 2 menit; kalau HackMD gagal tampil versi tersimpan.
-  - Note yang tampil di tracker harus bisa dibaca lewat link. Plot/rahasia = note privat di HackMD, **jangan** dimasukkan ke tab Wiki.
-  - Extra Skill **tidak boleh** ditulis di wiki; hanya di Sheet (tab ExtraSkill, 43 entri dari HackMD, Biaya MP belum diisi). Pengaman: bagian berjudul "Extra Skill" di note mana pun **selalu dibuang** oleh tracker (wiki & Class Lists). Class Lists di HackMD saat ini masih memuat Extra Skill dan bisa dibaca publik → pemilik repo perlu menghapusnya.
-  - Tampilan: markdown-it tanpa HTML mentah; heading bisa dilipat seperti Obsidian; `:::spoiler`/toggle `+++` = blok lipat; `==sorotan==`; `<style>` & `{%hackmd%}` dibuang.
-  - **Outline & HedgeDoc dihentikan** 2026-11-21: container dihapus dari compose (konfigurasinya di riwayat git), domain `wiki.madlest.my.id` dihapus dari nginx dan sertifikat. Volume datanya juga sudah **dihapus permanen** (disetujui pemilik repo). Kode mode Outline/HedgeDoc & login wiki (OAuth) di tracker masih ada tapi tidak aktif; bagian "Akses wiki (Kontributor)" di dashboard tersembunyi kalau login wiki tidak aktif.
-- **Versi**: pakai versi stabil terbaru yang cocok. Saat ini Node.js 26 LTS (lokal di `~/.local/opt/node`, bukan Node 18 bawaan sistem). npm 11 memblokir install script; library yang butuh (better-sqlite3) disetujui di `allowScripts` package.json.
-- **Data aturan**: Google Sheets (class, skill, boost, feat, item, status, ExtraSkill, akses). Dibaca server lewat service account. Sheet privat: hanya DM dan service account, **tidak pernah "Anyone with link"**.
-- **Data sesi**: SQLite di VM (HP, MP, status aktif, inventori, log) sebagai tempat kerja utama.
-- **Sinkron ke Sheets tiap 10 detik** (dibangun 2026-11-21; kode: `tracker/src/sync.js`, `sheet-tabs.js`, `sheets-client.js`; aktif kalau env `SHEET_ID` diisi):
-  - Karakter, Musuh, Akses, Inventori, StatusAktif: **dua arah**, dibandingkan per sel terhadap snapshot terakhir. Kalau sel yang sama berubah di kedua sisi, **editan DM di sheet menang** dan dicatat di Log.
-  - Baris dikenali dari kolom ID (Inventori: pasangan ID Karakter + Item). ID kosong di sheet = dibuatkan tracker lalu ditulis ke sheet. Baris baru di sheet ikut masuk; baris yang dihapus di sheet **tidak** menghapus data di aplikasi (baris ditulis ulang). Data yang dihapus di aplikasi (musuh, item jumlah 0, status lepas, Kontributor) → barisnya dihapus di sheet.
-  - Nilai tidak valid di sheet tidak dipakai; nilai aplikasi ditulis ulang, peringatan tampil di dashboard DM.
-  - Akses **dua arah** (diputuskan 2026-11-21): kode Kontributor dari dashboard ikut ke sheet. Kode kosong di sheet = dibuatkan. Kolom: ID, Kode, Peran (DM/Pemain/Kontributor), ID Karakter, Nama.
-  - StatusAktif: kolom Target (Karakter/Musuh) + ID Target; status musuh ikut disinkron (sheet privat).
-  - Tab aturan (Class, Skill, Boost, Feat, Item, Status, ExtraSkill): sheet → aplikasi saja. Item punya kolom "Bisa Dipakai", Status punya "Maks Stack". Aturan terakhir disimpan di SQLite agar tetap jalan saat Google tidak bisa dihubungi.
-  - Log: aplikasi → sheet (append, kolom Pelaku, waktu Asia/Makassar).
-  - Kolom yang kurang ditambahkan otomatis oleh tracker (judul dikenali dari baris 1, urutan bebas).
-  - Pertama kali aktif: data sesi aplikasi **dihapus lalu diisi dari sheet** ("mulai dari Sheet", diputuskan 2026-11-21). Tanpa `SHEET_ID` (laptop/uji) tracker memakai data contoh.
-  - Hanya **satu** tracker yang boleh menyinkron satu sheet. Jangan jalankan sinkron di laptop terhadap sheet produksi.
-  - Musuh (DM-only, tab merah): dua arah. Data musuh **tidak pernah** dikirim ke pemain (hanya ke room socket `dm`).
-  - Nanti opsional: Apps Script `onEdit` di sheet memberi tahu server agar editan DM instan.
-- **Tambah pemain dari dashboard DM** (2026-11-21): nama karakter, nama pemain, class, level → HP/MP dari class + kode login otomatis (tampil di kartu pemain, DM saja). Ikut tersinkron ke tab Karakter & Akses.
-- **Encounter & turn** (2026-11-21; tabel `encounters`, `encounter_participants`, kolom `enemies.encounter_id`; kode di `actions.js` bagian Encounter):
-  - Tiap encounter punya nama, **catatan DM (DM-only)**, musuh sendiri (tab Musuh di Sheet: kolom "Encounter" = ID encounter), peserta + inisiatif, ronde & giliran sekarang. Satu encounter "berjalan" dalam satu waktu.
-  - Urutan giliran: inisiatif terbesar dulu, kosong di belakang. Tombol Mulai / Berikutnya / Sebelumnya / Selesai.
-  - **Pemain melihat urutan giliran encounter yang berjalan termasuk NAMA musuh** (keputusan pemilik repo, pengecualian dari aturan data musuh DM-only). HP/MP/status/catatan musuh dan encounter lain tetap tidak dikirim ke pemain.
-  - **Sisa Turn status −1 saat giliran pemilik status selesai** (0 = lepas). Keputusan sementara pemilik repo karena aturan resminya "To be cooked"; ada di satu fungsi `endOfTurnStatuses` bertanda `TODO(rules)`. Tombol "Sebelumnya" tidak mengembalikan status yang sudah berkurang.
-  - **Aksi cepat** (DM): pelaku (default = yang sedang giliran) → target peserta, Damage/Heal (angka dari meja) + status opsional. HP dibatasi 0..max (`TODO(rules)` overheal/Temp HP). Log ke pemain yang terkena; aksi ke musuh hanya di log DM. Musuh belum punya skill/biaya MP sendiri (ide berikutnya: skill musuh + note "Bestiary" di HackMD — tanya bentuk datanya dulu).
-  - Encounter (catatan, giliran) belum disinkron ke Sheet; hanya kolom Encounter di tab Musuh.
-- **Status khusus class** (2026-11-21): kolom "Class" di tab Status (Tenet → Paladin, Crest → Magician, Katalis → Alchemist; terisi otomatis dari deskripsi). Server menolak memasangnya ke class lain atau musuh (`statusClassProblem` di `actions.js`, juga untuk sinkron Sheet). Kartu pemain: penghitung khusus (pips/angka, −, +, Habiskan) + tombol cepat "+1 X / Pakai semua X" di skill yang menyebut mekanik itu. Pemain sendiri yang menekan sesuai hasil di meja (tidak otomatis: aturan didapat/dipakai belum lengkap, mis. Crest "jika kena", Tenet dari aksi Dodge).
-- **Skill pemain ringkas**: satu baris (slot singkat C1/T2/Pasif, nama, biaya, Cast); deskripsi/Boost/Feat dibuka saat diklik.
-- **Login**: kode per pemain (tab Akses). DM punya kode sendiri. Dicek di server pada setiap request dan koneksi socket; jangan percaya peran/ID dari browser.
-- **Login wiki**: lewat kode tracker (tracker = penyedia OAuth2 untuk HedgeDoc, `tracker/src/oauth.js`). **Hanya DM dan Kontributor** (kode khusus wiki, dibuat DM di dashboard) yang boleh mengedit; **pemain tidak boleh mengedit wiki**. Login email/password HedgeDoc dimatikan. Kontributor tidak bisa membuka tracker.
-- `apps-script/Setup.gs`: script untuk membuat tab-tab Sheet. Tetap dipakai.
+## Data
 
-### Server (VM Oracle, dipakai bersama aplikasi lain yang sedang berjalan)
+### SQLite (VM, volume `dnd-s0_tracker-data`)
 
-- Ubuntu 24.04 **ARM (aarch64)**, 2 core, 11 GB RAM. Docker + Compose, nginx, certbot sudah terpasang.
-- nginx sudah memegang port 80/443 untuk situs lain → tambahkan **site nginx baru + certbot**, jangan pasang Caddy/web server lain.
-- Port internal: tracker `127.0.0.1:8792` (8793/8794 dulu HedgeDoc/Outline, sekarang kosong). Selalu bind ke 127.0.0.1 (port Docker yang di-publish ke 0.0.0.0 bisa melewati ufw).
-- Image Docker harus mendukung ARM64.
-- **Tanya dulu** sebelum mengubah nginx, firewall, service, atau apa pun di VM. Jangan sentuh aplikasi lain.
+Tabel: `characters`, `access` (id, code, role DM/Pemain/Kontributor, char_id, name), `sessions`, `inventory`, `enemies` (+`encounter_id`), `status_active` (target char/enemy), `log`, `encounters`, `encounter_participants`, `action_reports`, `sync_snapshot`, `sync_meta`, `kv`.
 
-### Deploy (aktif sejak 2026-11-21)
+### Google Sheets (privat: hanya DM + service account, **tidak pernah "Anyone with link"**)
 
-- Kode di VM: `~/dnd-s0/{tracker,deploy}`. Docker Compose project `dnd-s0` (hanya tracker; dulu juga HedgeDoc/Outline + database-nya = PostgreSQL 18). Rahasia di `~/dnd-s0/deploy/.env` (chmod 600, dibuat di VM, tidak ada di repo). Kunci service account Google di `~/dnd-s0/secrets/google.json` (di luar folder yang di-rsync, pemilik uid 1000 = user `node` di container, chmod 400). Di laptop: `~/.config/dnd-s0/service-account.json`.
-- nginx: `/etc/nginx/sites-available/dnd-s0` (HTTPS oleh certbot). Lihat `deploy/nginx/dnd-s0.conf` untuk versi sebelum certbot. Hanya `dnd.madlest.my.id` (blok `wiki` dihapus 2026-11-21; cadangan `~/dnd-s0/nginx-dnd-s0.bak-*`). Sertifikat `dnd.madlest.my.id` sekarang hanya untuk domain itu. Uji perpanjangan: `sudo certbot renew --dry-run --no-random-sleep-on-renew --cert-name dnd.madlest.my.id` (tanpa opsi itu certbot menunggu acak ±8 menit).
-- Update tracker (setelah `npm test` lulus di laptop):
-  ```bash
-  rsync -az --delete -e "ssh -i ~/.ssh/oracle_vm_key -o IdentitiesOnly=yes" --exclude node_modules --exclude data --exclude '*.db*' --exclude .env tracker deploy ubuntu@129.225.0.217:dnd-s0/
-  ssh -i ~/.ssh/oracle_vm_key -o IdentitiesOnly=yes ubuntu@129.225.0.217 'cd ~/dnd-s0/deploy && docker compose up -d --build tracker'
-  ```
-- Lihat kode login di VM: `docker compose exec tracker node src/show-codes.js`.
-- Uji di laptop: `npm test` (server sendiri + DB sementara, port 8792; menolak jalan kalau server demo hidup). Jangan menguji terhadap server yang sedang dipakai orang.
+- Sheet "DnD S0 Data", ID ada di `.env` VM (`SHEET_ID`). Service account `dnd-tracker@dnd-s0.iam.gserviceaccount.com` (Editor).
+- **Sinkron tiap 10 detik** (`SHEET_ID` diisi): tab Karakter, Musuh, Akses, Inventori, StatusAktif **dua arah** per sel terhadap snapshot; konflik → **Sheet menang** + dicatat di Log. Baris dikenali dari kolom ID (Inventori: ID Karakter + Item); ID/Kode kosong = dibuatkan tracker. Baris dihapus di Sheet **tidak** menghapus data app (ditulis ulang); data dihapus di app (musuh, item 0, status lepas) → baris Sheet dihapus. Nilai tidak valid → nilai app ditulis ulang + peringatan di dashboard DM. Kolom kurang ditambah otomatis. Log: app → Sheet (Asia/Makassar).
+- Tab aturan Sheet → app: Item (Bisa Dipakai), Status (Maks Stack, **Class**), ExtraSkill (43 entri dari HackMD; **Biaya MP belum diisi**), Wiki (Judul, Link, Urutan, Folder). Tab Class/Skill/Boost/Feat **tidak dipakai** selama `CLASSLIST_URL` diisi.
+- Pertama kali aktif = "mulai dari Sheet" (data app dihapus lalu diisi Sheet; sudah terjadi). Hanya **satu** tracker boleh menyinkron satu Sheet — jangan jalankan sinkron di laptop ke Sheet produksi.
 
-## Pertanyaan terbuka
+### Class Lists (HackMD) = sumber class/skill/boost/feat (tanpa penanda)
 
-- **MP mungkin diganti spell slot** (belum fix). MP saat ini dianggap sistem "konversi" menuju spell slot. Logika bayar biaya cast harus terkumpul di **satu fungsi** agar mudah diganti; tandai `TODO(rules)`.
+Format yang dibaca `classlist.js`: `# Melee|Ranged|Extra` → `## Nama // Alias` → `### Stats` (tabel HP 50/50, MP, AC, INIT, ATK Melee/Ranged, DEF, Gerakan (N Feet), Jangkauan) → `### Skills` → `#### Slot: Nama (X MP [+ Y HP])` / `#### Nama (Passive)` + paragraf deskripsi + `:::spoiler Boost` (`* (+N MP) efek` / `* (Per N MP) efek`) + `:::spoiler Feat (buka di Level N)` ("To be cooked" dilewati). `### Extra Skill` dilewati seluruhnya. Hasil saat ini: 13 class, 79 skill, 78 boost, 2 feat, 0 peringatan. Note rusak (skill turun > 50%) ditolak; versi lama dipakai.
 
-- Extra Skill terbuka di level berapa saja? Aturan Dasar menyebut Level 3 dan 6, sedangkan Class Lists memakai spoiler Level 3, 6, 9, dan 12.
-- Healing Herb: +15 HP atau +25 HP untuk class tertentu (di Item List tertulis "perlu diseragamkan").
+### Wiki = HackMD
+
+Menu `/wiki` di tracker dari tab Wiki (6 note di folder "DnD S0"). Plot/rahasia = note privat HackMD, jangan masuk tab Wiki. Penanda `{{Class.Skill.MP}}` dll. masih didukung (opsional).
+
+## Fitur (semua di produksi)
+
+- **Login** kode 8 karakter per orang (tab Akses). Dicek di server pada setiap request & socket. Batas 10 percobaan/10 menit per IP.
+- **Pemain**: kartu HP/MP, inventori (Pakai item; Healing Herb +15 HP `TODO(rules)`), status, **skill ringkas** (satu baris: slot C1/T2/Pasif, nama, +B, biaya, Cast; klik untuk deskripsi/Boost/Feat), **penghitung mekanik class** (pips, −, +, Habiskan) + tombol cepat "+1 X / Pakai semua X" di skill yang menyebut mekanik itu, kotak giliran encounter ("Giliranmu!", tombol **Serang**), **Lapor aksi** setelah Cast/Serang, daftar "Laporanmu", riwayat.
+- **DM**: semua kartu pemain (slider, atur item, **kode login tampil**), **+ Tambah pemain** (HP/MP dari class, kode otomatis), **Encounter** (buat/pilih, nama, **catatan DM**, musuh milik encounter, peserta + inisiatif, Mulai/Berikutnya/Sebelumnya/Selesai, hapus encounter = musuhnya ikut), **Aksi cepat** (pelaku → target, Damage/Heal + status), **Laporan pemain** (ubah angka → Terapkan/Tolak), musuh (HP/MP/AC/catatan, MP opsional), status sinkron Sheet + Class Lists + tombol "Segarkan sekarang", log semua.
+- **Keputusan aturan sementara** (pemilik repo, ditandai `TODO(rules)`): Sisa Turn status −1 saat **giliran pemilik status selesai** (0 = lepas; "Sebelumnya" tidak mengembalikan); HP dibatasi 0..max (tanpa overheal/Temp HP); status khusus class hanya untuk class-nya (kolom Class; ditolak untuk class lain/musuh, juga lewat Sheet); mekanik class **tidak otomatis** (pemain menekan sesuai hasil meja).
+
+## Server (VM Oracle, dipakai bersama aplikasi lain)
+
+- SSH: `ssh -i ~/.ssh/oracle_vm_key -o IdentitiesOnly=yes ubuntu@129.225.0.217`. Ubuntu 24.04 **ARM64**, 2 core, 11 GB RAM. Docker + Compose, nginx, certbot.
+- nginx memegang 80/443 untuk situs lain (cbt, farmasi, pbm, progtest, surat, madlest.my.id) → jangan pasang web server lain; jangan sentuh aplikasi lain.
+- Port internal tracker `127.0.0.1:8792` (selalu bind 127.0.0.1). Image Docker harus ARM64.
+- Kode: `~/dnd-s0/{tracker,deploy}`; compose project `dnd-s0` (hanya `tracker`). Rahasia `~/dnd-s0/deploy/.env` (chmod 600; berisi `SHEET_ID`, `CLASSLIST_URL`, plus rahasia lama HedgeDoc/Outline yang tidak dipakai). Kunci Google `~/dnd-s0/secrets/google.json` (uid 1000 = user `node` container, chmod 400); di laptop `~/.config/dnd-s0/service-account.json`.
+- nginx: `/etc/nginx/sites-available/dnd-s0` (hanya `dnd.madlest.my.id`; cadangan `~/dnd-s0/nginx-dnd-s0.bak-*`). Sertifikat `dnd.madlest.my.id` hanya domain itu. Uji perpanjangan: `sudo certbot renew --dry-run --no-random-sleep-on-renew --cert-name dnd.madlest.my.id`.
+- HedgeDoc & Outline (wiki lama) sudah dihapus beserta volume datanya; domain `wiki.madlest.my.id` dihapus dari nginx & sertifikat.
+
+### Deploy (setelah `npm test` lulus & pemilik repo setuju)
+
+```bash
+rsync -az --delete -e "ssh -i ~/.ssh/oracle_vm_key -o IdentitiesOnly=yes" --exclude node_modules --exclude data --exclude '*.db*' --exclude .env tracker deploy ubuntu@129.225.0.217:dnd-s0/
+ssh -i ~/.ssh/oracle_vm_key -o IdentitiesOnly=yes ubuntu@129.225.0.217 'cd ~/dnd-s0/deploy && docker compose up -d --build tracker'
+```
+
+- Kode login di VM: `docker compose exec tracker node src/show-codes.js` (jangan tampilkan kode DM di chat tanpa perlu).
+- Verifikasi produksi tanpa membuat data uji: login DM lewat `/api/login`, baca `state` socket (sync, classlist, jumlah data).
+
+## Pengujian
+
+- `cd tracker && npm test` — server sendiri + DB sementara di port 8792 (+ 8794–8796 untuk server palsu). **Menolak jalan kalau server demo hidup**: hentikan dulu dengan `pkill -f "^node src/server.js"` (pola `^` wajib, kalau tidak shell sendiri ikut terbunuh), jalankan uji, nyalakan lagi demo.
+- Server demo laptop: `DATA_DIR=<scratchpad>/testdata PORT=8792 node src/server.js` (tanpa SHEET_ID → data contoh K1 Aldric Warrior, K2 Brakka Barbarian, K3 Cyra Magician).
+- Jangan menguji terhadap server yang sedang dipakai orang. Uji Sheet/HackMD/Outline memakai versi palsu di memori.
+
+## Pekerjaan terbuka
+
+Untuk pemilik repo:
+
+- Hapus bagian **Extra Skill** dari note Class Lists di HackMD (note bisa dibaca publik; tracker sudah membuangnya dari tampilan).
+- Isi **Biaya MP** di tab ExtraSkill. Hapus record DNS `wiki`.
+
+Ide/teknis berikutnya (tanya dulu sebelum dikerjakan):
+
+- **Skill musuh** (biaya MP, tombol Pakai) + note **Bestiary** di HackMD (format seperti Class Lists) — butuh keputusan bentuk data.
+- Encounter & laporan belum disinkron ke Sheet (hanya kolom Encounter di tab Musuh).
+- Bersihkan image Docker lama (outline, hedgedoc, redis; cek dulu apakah postgres dipakai aplikasi lain) & rahasia lama di `.env` VM.
+- Kode mode Outline/HedgeDoc + `oauth.js` + peran Kontributor bisa dihapus kalau dipastikan tidak kembali.
+- Apps Script `onEdit` opsional agar editan DM di Sheet instan.
+
+## Pertanyaan terbuka (aturan)
+
+- **MP mungkin diganti spell slot** (belum fix; MP = "konversi"). Biaya cast terkumpul di `castCost`/`payCost` (`TODO(rules)`).
+- Extra Skill terbuka di level berapa? Aturan Dasar: Level 3 & 6; Class Lists: 3, 6, 9, 12.
+- Healing Herb +15 atau +25 HP untuk class tertentu ("perlu diseragamkan").
+- Sisa Turn, pemulihan MP, rest, aksi per turn, overheal/Temp HP: belum ada aturan resmi.
+- Batas stack Crest & Katalis belum ditulis (sementara 999).
 
 ## Cara kerja
 
-- Kerjakan bertahap: fitur kecil, jalankan, cek, baru lanjut.
+- Kerjakan bertahap: fitur kecil, uji (`npm test`), commit, minta izin deploy, verifikasi di produksi.
 - Setelah mengubah kode, jelaskan singkat apa yang berubah dan cara mencobanya.
 - Kalau aturan game di kode berubah, sebutkan note HackMD mana yang perlu ikut diperbarui.
