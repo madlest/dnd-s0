@@ -433,3 +433,43 @@ details.skill.passive > summary .cost { color: var(--muted); }
 .report-edit { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .report-edit input:not(.qty) { flex: 1 1 120px; min-width: 0; }
 .report-btns { display: flex; gap: 8px; }
+
+/* ===== Penyesuaian tampilan DM (layout penuh, log di kanan) ===== */
+main.dm-main { max-width: none; padding: 0; margin: 0; }
+.dm-main .dm-layout { grid-template-columns: minmax(0, 1fr) 360px; gap: 0; }
+.dm-main .dm-content { padding: 16px 20px; min-width: 0; }
+.dm-main .dm-layout > .side {
+  position: sticky; top: 57px; height: calc(100vh - 57px); overflow-y: auto;
+  margin: 0; border-radius: 0; border-width: 0 0 0 1px;
+}
+@media (max-width: 900px) {
+  .dm-main .dm-layout { grid-template-columns: minmax(0, 1fr); }
+  .dm-main .dm-layout > .side { position: static; height: auto; border-width: 1px 0 0; }
+}
+
+/* Bilah giliran di header */
+.turn-bar { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; justify-content: center; min-width: 0; }
+.turn-bar-info { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turn-bar #tbCurrent { color: var(--accent); }
+@media (max-width: 700px) { header.top { flex-wrap: wrap; } .turn-bar { order: 3; flex-basis: 100%; justify-content: flex-start; } }
+
+/* Skill tidak keluar dari kartu */
+.skills { grid-template-columns: minmax(0, 1fr); }
+.skills > * { min-width: 0; }
+details.skill > summary.head { min-width: 0; }
+details.skill > summary button.small { min-width: 56px; padding: 2px 10px; }
+.dm-grid details.skill > summary .cost { font-size: 12px; }
+
+/* Tombol di chip status: terpisah jelas dari nama status */
+.st { padding: 2px 3px 2px 10px; }
+.st-ctl { display: inline-flex; gap: 3px; margin-left: 4px; padding-left: 6px; border-left: 1px solid color-mix(in srgb, var(--text) 18%, transparent); }
+.st .st-ctl button {
+  min-height: 22px; min-width: 24px; padding: 0 6px; font-size: 12px; border-radius: 6px;
+  background: var(--panel-3); border: 1px solid var(--border); color: var(--text);
+}
+.st .st-ctl button.turn { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); font-weight: 600; }
+.st .st-ctl button:hover:not(:disabled) { border-color: var(--accent); }
+.st .st-ctl button.x { background: transparent; border-color: transparent; color: var(--muted); }
+.st .st-ctl button.x:hover { color: var(--danger); border-color: var(--danger); }
+/* Nama skill panjang boleh turun ke baris kedua (tidak terpotong) */
+details.skill > summary .name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.25; }

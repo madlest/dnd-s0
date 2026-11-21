@@ -511,10 +511,12 @@ function createStatusBox(target, getId, defs, send, opts = {}) {
         el('b', { text: r.status }),
         max > 1 ? el('span', { class: 'st-n', text: `×${r.stack}` }) : '',
         r.turns != null ? el('span', { class: 'st-t', text: `${r.turns}t` }) : '',
-        max > 1 ? el('button', { type: 'button', text: '−', title: 'Kurangi stack', onclick: () => send('statusUpdate', { statusId: r.id, stackDelta: -1 }) }) : '',
-        max > 1 ? el('button', { type: 'button', text: '+', title: 'Tambah stack', disabled: r.stack >= max, onclick: () => send('statusUpdate', { statusId: r.id, stackDelta: 1 }) }) : '',
-        r.turns != null ? el('button', { type: 'button', text: '−1t', title: 'Kurangi 1 turn', onclick: () => send('statusUpdate', { statusId: r.id, turnsDelta: -1 }) }) : '',
-        el('button', { type: 'button', class: 'x', text: '✕', title: 'Lepas status', 'aria-label': `Lepas ${r.status}`, onclick: () => send('statusRemove', { statusId: r.id }) }),
+        // Tombol kontrol dipisah dari nama status (garis pemisah + bentuk tombol) supaya jelas.
+        el('span', { class: 'st-ctl' },
+          max > 1 ? el('button', { type: 'button', text: '−', title: 'Kurangi stack', onclick: () => send('statusUpdate', { statusId: r.id, stackDelta: -1 }) }) : '',
+          max > 1 ? el('button', { type: 'button', text: '+', title: 'Tambah stack', disabled: r.stack >= max, onclick: () => send('statusUpdate', { statusId: r.id, stackDelta: 1 }) }) : '',
+          r.turns != null ? el('button', { type: 'button', class: 'turn', text: '−1t', title: 'Kurangi 1 turn', onclick: () => send('statusUpdate', { statusId: r.id, turnsDelta: -1 }) }) : '',
+          el('button', { type: 'button', class: 'x', text: '✕', title: 'Lepas status', 'aria-label': `Lepas ${r.status}`, onclick: () => send('statusRemove', { statusId: r.id }) })),
       );
     }));
     list.hidden = !rows.length;

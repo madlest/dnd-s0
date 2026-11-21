@@ -15,14 +15,20 @@
       <h1>Dashboard DM</h1>
       <span id="conn" class="conn">● menghubungkan…</span>
     </div>
+    <!-- Bilah giliran: selalu terlihat selama ada encounter yang berjalan -->
+    <div class="turn-bar" id="turnBar" hidden>
+      <span class="turn-bar-info"><strong id="tbName"></strong> <span class="chip" id="tbRound"></span> <span class="muted">Giliran:</span> <strong id="tbCurrent"></strong></span>
+      <button type="button" class="small" id="tbPrev" title="Giliran sebelumnya">◀</button>
+      <button type="button" class="primary" id="tbNext">Giliran berikutnya ▶</button>
+    </div>
     <div class="top-actions">
       <a class="button ghost" href="/wiki">Wiki</a>
       <button class="ghost" type="button" onclick="logout()">Keluar</button>
     </div>
   </header>
-  <main>
+  <main class="dm-main">
     <div class="dm-layout">
-      <div>
+      <div class="dm-content">
         <!-- ===== Pemain ===== -->
         <div class="section-row">
           <div class="section-title" style="margin-top:0">Pemain</div>
@@ -326,6 +332,7 @@
         (ch) => { const c = createCharCard(ch, state.rules, send, { compact: true, showPlayer: true, dm: true, inventory: invOf(ch.id), statuses: stOf('char', ch.id) }); showCode(c, state.playerCodes[ch.id]); return c; },
         (card, ch) => { card.update(ch, invOf(ch.id), stOf('char', ch.id)); showCode(card, state.playerCodes[ch.id]); });
 
+      renderTurnBar(state);
       renderReports(state.reports || []);
       renderEncounterSelect(state);
       renderEncounterPanel(state);
@@ -347,6 +354,21 @@
       renderSync(state.sync);
       renderClassList(state.classlist);
     }
+
+    // Bilah giliran di header (encounter yang sedang berjalan).
+    let runningId = null;
+    function renderTurnBar(state) {
+      const enc = state.encounters.find((e) => e.state === 'berjalan');
+      runningId = enc ? enc.id : null;
+      $('turnBar').hidden = !enc;
+      if (!enc) return;
+      const cur = enc.participants.find((p) => p.id === enc.current_participant);
+      $('tbName').textContent = enc.name;
+      $('tbRound').textContent = `Ronde ${enc.round}`;
+      $('tbCurrent').textContent = cur ? cur.name : '—';
+    }
+    $('tbNext').addEventListener('click', () => runningId && send('encNext', { id: runningId }));
+    $('tbPrev').addEventListener('click', () => runningId && send('encPrev', { id: runningId }));
 
     // Laporan aksi pemain: angka bisa diubah dulu, lalu Terapkan / Tolak.
     function renderReports(reports) {
