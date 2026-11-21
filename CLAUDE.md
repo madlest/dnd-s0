@@ -1,7 +1,7 @@
 # CLAUDE.md — DnD S0 Tracker
 
 Panduan untuk Claude saat bekerja di repo ini. Baca sampai habis sebelum mengubah kode.
-Keadaan terakhir: **2026-11-21** (semua fitur di bawah sudah di-deploy ke VM, 269 uji lulus).
+Keadaan terakhir: **2026-11-21 malam** (semua fitur di bawah sudah di-deploy ke VM, 269 uji lulus, commit terakhir di `main`).
 
 ## Tentang proyek
 
@@ -94,8 +94,9 @@ Menu `/wiki` di tracker dari tab Wiki (6 note di folder "DnD S0"). Plot/rahasia 
 ## Fitur (semua di produksi)
 
 - **Login** kode 8 karakter per orang (tab Akses). Dicek di server pada setiap request & socket. Batas 10 percobaan/10 menit per IP.
+- Chip status: tombol −/+/−1t/✕ berbentuk tombol kecil di balik garis pemisah (−1t berwarna emas) supaya jelas bagi DM. Skill di kartu sempit tidak overflow (nama panjang turun ke baris kedua).
 - **Pemain**: kartu HP/MP, inventori (Pakai item; Healing Herb +15 HP `TODO(rules)`), status, **skill ringkas** (satu baris: slot C1/T2/Pasif, nama, +B, biaya, Cast; klik untuk deskripsi/Boost/Feat), **penghitung mekanik class** (pips, −, +, Habiskan) + tombol cepat "+1 X / Pakai semua X" di skill yang menyebut mekanik itu, kotak giliran encounter ("Giliranmu!", tombol **Serang**), **Lapor aksi** setelah Cast/Serang, daftar "Laporanmu", riwayat.
-- **DM**: semua kartu pemain (slider, atur item, **kode login tampil**), **+ Tambah pemain** (HP/MP dari class, kode otomatis), **Encounter** (buat/pilih, nama, **catatan DM**, musuh milik encounter, peserta + inisiatif, Mulai/Berikutnya/Sebelumnya/Selesai, hapus encounter = musuhnya ikut), **Aksi cepat** (pelaku → target, Damage/Heal + status), **Laporan pemain** (ubah angka → Terapkan/Tolak), musuh (HP/MP/AC/catatan, MP opsional), status sinkron Sheet + Class Lists + tombol "Segarkan sekarang", log semua.
+- **DM**: layout selebar layar dengan **kolom log menempel di kanan** (bisa digulir sendiri; di layar sempit pindah ke bawah), **bilah giliran di header** selama encounter berjalan (nama · ronde · giliran siapa + ◀ / **Giliran berikutnya ▶**), semua kartu pemain (slider, atur item, **kode login tampil**), **+ Tambah pemain** (HP/MP dari class, kode otomatis), **Encounter** (buat/pilih, nama, **catatan DM**, musuh milik encounter, peserta + inisiatif, Mulai/Berikutnya/Sebelumnya/Selesai, hapus encounter = musuhnya ikut), **Aksi cepat** (pelaku → target, Damage/Heal + status), **Laporan pemain** (ubah angka → Terapkan/Tolak), musuh (HP/MP/AC/catatan, MP opsional), status sinkron Sheet + Class Lists + tombol "Segarkan sekarang", log semua.
 - **Keputusan aturan sementara** (pemilik repo, ditandai `TODO(rules)`): Sisa Turn status −1 saat **giliran pemilik status selesai** (0 = lepas; "Sebelumnya" tidak mengembalikan); HP dibatasi 0..max (tanpa overheal/Temp HP); status khusus class hanya untuk class-nya (kolom Class; ditolak untuk class lain/musuh, juga lewat Sheet); mekanik class **tidak otomatis** (pemain menekan sesuai hasil meja).
 
 ## Server (VM Oracle, dipakai bersama aplikasi lain)
@@ -121,6 +122,7 @@ ssh -i ~/.ssh/oracle_vm_key -o IdentitiesOnly=yes ubuntu@129.225.0.217 'cd ~/dnd
 
 - `cd tracker && npm test` — server sendiri + DB sementara di port 8792 (+ 8794–8796 untuk server palsu). **Menolak jalan kalau server demo hidup**: hentikan dulu dengan `pkill -f "^node src/server.js"` (pola `^` wajib, kalau tidak shell sendiri ikut terbunuh), jalankan uji, nyalakan lagi demo.
 - Server demo laptop: `DATA_DIR=<scratchpad>/testdata PORT=8792 node src/server.js` (tanpa SHEET_ID → data contoh K1 Aldric Warrior, K2 Brakka Barbarian, K3 Cyra Magician).
+- **Uji tampilan**: pemilik repo mengizinkan memakai Chrome-nya (Claude in Chrome). Buka tab baru ke `http://127.0.0.1:8792` (server demo), login lewat `fetch('/api/login')` dengan kode DM demo (lihat `DATA_DIR=<scratchpad>/testdata node src/show-codes.js`), siapkan data uji (encounter, status) lewat skrip socket.io-client lokal, ambil screenshot, lalu tutup tab. Jangan mengutak-atik tab milik pemilik repo.
 - Jangan menguji terhadap server yang sedang dipakai orang. Uji Sheet/HackMD/Outline memakai versi palsu di memori.
 
 ## Pekerjaan terbuka
