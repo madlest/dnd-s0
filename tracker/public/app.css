@@ -574,3 +574,24 @@ header.top > div:first-child { display: flex; align-items: center; gap: 10px; fl
 .wiki-content .flash { animation: wiki-flash 1.6s ease-out; border-radius: 4px; }
 @keyframes wiki-flash { from { background: rgba(224, 172, 82, .35); } to { background: transparent; } }
 .wiki-toc a.active { background: var(--panel-2); color: var(--accent); }
+
+/* Pencarian & tag wiki */
+.wiki-search { display: grid; gap: 8px; margin-bottom: 12px; }
+.wiki-search input { width: 100%; }
+.wiki-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+#pageTags:empty { display: none; }
+#pageTags { margin-top: 8px; }
+.wiki-tags .tag, .tag { font: inherit; font-size: 12px; line-height: 1.4; min-height: 0; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); cursor: pointer; }
+span.tag { cursor: default; }
+.tag:hover { color: var(--accent); border-color: var(--accent); }
+.tag.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); border-color: var(--accent); }
+.tag .tag-n { margin-left: 4px; opacity: .7; }
+.wiki-results { list-style: none; margin: 8px 0 0; padding: 0; }
+.wiki-results li { margin: 0; }
+.wiki-results .res-note { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 0 4px; }
+.wiki-results a { display: block; padding: 8px 10px; border-radius: 8px; color: inherit; text-decoration: none; }
+.wiki-results a:hover { background: var(--panel-2); }
+.wiki-results .res-title { display: block; font-weight: 600; color: var(--accent); }
+.wiki-results .res-snip { display: block; color: var(--muted); font-size: 14px; margin-top: 2px; overflow-wrap: anywhere; }
+.wiki-results li > .wiki-tags { padding: 0 10px 6px; }
+.wiki-results mark { background: rgba(224, 172, 82, .28); color: inherit; border-radius: 3px; padding: 0 1px; }

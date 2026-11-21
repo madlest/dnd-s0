@@ -409,6 +409,67 @@ async function tree() {
 }
 
 /**
+ * Tag catatan dari metadata YAML ala HackMD/Obsidian:
+ *   tags: a, b   ·   tags: [a, b]   ·   tags:\n  - a\n  - b   ·   ###### tags: `a` `b` (HackMD lama)
+ * Hasil: huruf kecil, tanpa "#", tanpa dobel.
+ */
+function parseTags(text) {
+  const out = [];
+  const src = String(text);
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(src);
+  if (fm) {
+    const m = /^tags\s*:[ \t]*(.*)$/im.exec(fm[1]);
+    if (m && m[1].trim()) out.push(...m[1].replace(/^\[|\]$/g, '').split(','));
+    else if (m) {
+      const after = fm[1].slice(m.index + m[0].length).split(/\r?\n/);
+      for (const l of after) { const li = /^\s*-\s*(.+)$/.exec(l); if (!li) { if (l.trim()) break; continue; } out.push(li[1]); }
+    }
+  }
+  const old = /^#{1,6}\s*tags\s*:\s*(.+)$/im.exec(src);
+  if (old) out.push(...(old[1].match(/`([^`]+)`/g) || []).map((t) => t.slice(1, -1)));
+  const clean = out.map((t) => t.trim().replace(/^["']|["']$/g, '').replace(/^#/, '').toLowerCase()).filter(Boolean);
+  return [...new Set(clean)];
+}
+
+const decode = (s) => s.replace(/&(amp|lt|gt|quot|#39);/g, (all, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }[e]));
+// Tag blok → spasi, tag sebaris (<strong>, <a>, <mark>, …) → dibuang supaya "kena <b>Stun</b>." tetap rapi.
+const plain = (html) => decode(html
+  .replace(/<\/?(?:p|li|ul|ol|h[1-6]|div|details|summary|table|thead|tbody|tr|td|th|br|hr|blockquote|pre)\b[^>]*>/gi, ' ')
+  .replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
+
+/**
+ * Isi catatan sebagai teks per bagian (untuk pencarian di browser) + tag.
+ * Diambil dari HTML yang SUDAH dibersihkan (Extra Skill sudah dibuang), jadi pemain hanya
+ * mendapat teks yang memang bisa dibacanya di halaman wiki.
+ * @returns {Promise<{id, title, tags, error?, sections: {id, heading, level, text}[]}[]>}
+ */
+async function index() {
+  if (MODE === 'outline') return [];
+  const pages = rules.wikiPages();
+  return Promise.all(pages.map(async (meta) => {
+    try {
+      const { text } = await fetchPage(meta);
+      const { html } = render(text, { self: meta.id });
+      const sections = [];
+      // Potong di setiap heading: teks sebelum heading pertama = bagian tanpa judul.
+      const parts = html.split(/(<h[1-6] id="h-[^"]*">[\s\S]*?<\/h[1-6]>)/);
+      let cur = { id: '', heading: '', level: 0, text: '' };
+      for (const part of parts) {
+        const h = /^<h([1-6]) id="h-([^"]*)">([\s\S]*?)<\/h[1-6]>$/.exec(part);
+        if (h) {
+          if (cur.heading || cur.text) sections.push(cur);
+          cur = { id: decode(h[2]), heading: plain(h[3]), level: Number(h[1]), text: '' };
+        } else cur.text = `${cur.text} ${plain(part)}`.trim();
+      }
+      if (cur.heading || cur.text) sections.push(cur);
+      return { id: meta.id, title: meta.title, tags: parseTags(text), sections };
+    } catch (err) {
+      return { id: meta.id, title: meta.title, tags: [], sections: [], error: errMsg(err) };
+    }
+  }));
+}
+
+/**
  * Halaman wiki siap tampil, atau error.
  * @param {boolean} forDM tambahkan alamat edit (hanya untuk DM)
  */
@@ -431,7 +492,7 @@ async function page(id, forDM = false) {
     for (const p of pages) for (const a of p.aliases || []) map.set(a, p.id);
     const { html, unresolved, toc } = render(text, { ids: new Set(pages.map((p) => p.id)), map, self: id });
     const editUrl = !forDM ? null : meta.edit || (WIKI_URL && !meta.src ? `${WIKI_URL}/${id}` : null);
-    return { status: 200, id, title: meta.title, html, unresolved, toc, editUrl, stale };
+    return { status: 200, id, title: meta.title, html, unresolved, toc, tags: parseTags(text), editUrl, stale };
   } catch (err) {
     return { status: err.status || 502, error: errMsg(err) };
   }
@@ -461,4 +522,4 @@ async function file(id) {
   return r.ok ? r : null;
 }
 
-module.exports = { render, page, tree, file, resolve, clearCache, WIKI_URL, MODE };
+module.exports = { render, page, tree, file, resolve, clearCache, index, parseTags, WIKI_URL, MODE };

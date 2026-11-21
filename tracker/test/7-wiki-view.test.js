@@ -6,6 +6,8 @@ module.exports = async (t) => {
   const dm = (await t.login(codes.DM)).cookie;
 
   check('tanpa login ditolak', (await get('/api/wiki')).status === 401);
+  check('indeks pencarian tanpa login ditolak', (await get('/api/wiki-index')).status === 401);
+  check('pemain dapat indeks pencarian', Array.isArray((await (await get('/api/wiki-index', p1)).json()).pages));
   const lp = await (await get('/api/wiki', p1)).json();
   check('pemain melihat daftar catatan', lp.tree[0].children.some((p) => p.id === 'contoh-aturan'));
   check('pemain tidak dapat alamat edit', (await (await get('/api/wiki/contoh-aturan', p1)).json()).editUrl === null);

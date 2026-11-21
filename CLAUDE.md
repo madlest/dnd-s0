@@ -93,6 +93,8 @@ Menu `/wiki` di tracker dari tab Wiki (6 note di folder "DnD S0"). Plot/rahasia 
 
 Referensi mengikuti HackMD: id heading dibuat persis seperti HackMD (`Warrior // Petarung` → `Warrior--Petarung`, kembar → `-1`; di HTML diberi awalan `h-`). Link `hackmd.io/<note>#Bagian` ke note di daftar → `/wiki#<id>/<Bagian>`, link `#Bagian` di note yang sama juga. Alamat `/wiki#<id catatan>/<bagian>` membuka lipatan lalu menggulir ke bagian itu. **Daftar isi H1–H3** yang bisa dilipat ada di menu kiri ("Isi catatan"; di HP terlipat) dan di tempat `[TOC]`.
 
+**Pencarian & tag** (seperti Obsidian): `/api/wiki-index` = isi semua note per bagian (dari HTML yang sudah dibersihkan, **tanpa Extra Skill**) + tag dari metadata `tags:` note HackMD (`wiki.parseTags`). Pencarian dilakukan di browser: semua kata harus ada; `tag:rules` / `#rules` = filter tag; deretan tag di menu kiri bisa diklik (menyaring daftar catatan & hasil); `/` atau Ctrl+K = fokus kotak cari. Tag sekarang: `dnd-s0`, `rules`, `draft`, `session`. Session 0 ada di folder `DnD S0/Session` (kolom Folder tab Wiki).
+
 ## Fitur (semua di produksi)
 
 - **Login** kode 8 karakter per orang (tab Akses). Dicek di server pada setiap request & socket. Batas 10 percobaan/10 menit per IP.

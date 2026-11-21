@@ -22,7 +22,11 @@
   <main>
     <div class="wiki-layout">
       <nav class="card wiki-nav" aria-label="Daftar catatan">
-        <div class="section-title" style="margin-top:0">Catatan</div>
+        <div class="wiki-search">
+          <input type="search" id="q" placeholder="Cari di wiki…" autocomplete="off" aria-label="Cari di wiki">
+          <div class="wiki-tags" id="tagBar" aria-label="Filter tag"></div>
+        </div>
+        <div class="section-title">Catatan</div>
         <ul id="pages"></ul>
         <details class="wiki-toc-box" id="tocBox" open hidden>
           <summary class="section-title">Isi catatan</summary>
@@ -30,6 +34,15 @@
         </details>
       </nav>
       <article class="card wiki-page">
+        <section id="results" hidden>
+          <div class="wiki-tools">
+            <h2 id="resultsTitle">Hasil pencarian</h2>
+            <div class="wiki-tools-buttons"><button type="button" class="ghost small" id="clearSearch">Tutup pencarian</button></div>
+          </div>
+          <p class="muted small" id="resultsInfo"></p>
+          <ul class="wiki-results" id="resultsList"></ul>
+        </section>
+        <div id="pageView">
         <div class="wiki-tools">
           <h2 id="title">Wiki</h2>
           <div class="wiki-tools-buttons">
@@ -39,8 +52,10 @@
             <a class="button ghost small" id="edit" target="_blank" rel="noopener" hidden>Edit di wiki</a>
           </div>
         </div>
+        <div class="wiki-tags" id="pageTags"></div>
         <p class="muted small" id="info"></p>
         <div class="wiki-content" id="content"></div>
+        </div>
       </article>
     </div>
   </main>
@@ -137,6 +152,120 @@
       target.classList.add('flash');
     }
 
+    // ===== Pencarian & filter tag (seperti Obsidian) =====
+    // Indeks = isi semua catatan per bagian + tag, dari /api/wiki-index (tanpa Extra Skill).
+    // Kotak cari: kata biasa (semua harus ada), "tag:rules" atau "#rules" = filter tag.
+    let index = null;
+    const activeTags = new Set();
+    const tagsOf = (id) => ((index || []).find((p) => p.id === id) || {}).tags || [];
+    const passTags = (id) => [...activeTags].every((t) => tagsOf(id).includes(t));
+
+    async function loadIndex() {
+      try {
+        const r = await fetch('/api/wiki-index');
+        if (!r.ok) throw new Error();
+        index = (await r.json()).pages;
+      } catch { index = []; }
+      renderTagBar();
+      runSearch();
+    }
+
+    function parseQuery() {
+      const tags = new Set(activeTags);
+      const words = [];
+      for (const w of $('q').value.toLowerCase().split(/\s+/).filter(Boolean)) {
+        const m = /^(?:tag:#?|#)(.+)$/.exec(w);
+        if (m) tags.add(m[1]); else words.push(w);
+      }
+      return { words, tags: [...tags] };
+    }
+
+    function tagChip(t, onClick) {
+      return el('button', { type: 'button', class: `tag${activeTags.has(t) ? ' on' : ''}`, onclick: onClick, title: activeTags.has(t) ? 'Hapus filter tag' : 'Filter tag ini' }, `#${t}`);
+    }
+    function toggleTag(t) {
+      if (activeTags.has(t)) activeTags.delete(t); else activeTags.add(t);
+      renderTagBar();
+      renderNav(loadedId);
+      runSearch();
+    }
+    function renderTagBar() {
+      const count = new Map();
+      for (const p of index || []) for (const t of p.tags) count.set(t, (count.get(t) || 0) + 1);
+      const tags = [...count.keys()].sort();
+      $('tagBar').replaceChildren(...tags.map((t) => {
+        const b = tagChip(t, () => toggleTag(t));
+        b.append(el('span', { class: 'tag-n' }, count.get(t)));
+        return b;
+      }));
+      $('pageTags').replaceChildren(...tagsOf(loadedId).map((t) => tagChip(t, () => toggleTag(t))));
+    }
+
+    /** Potongan teks di sekitar kata pertama yang cocok, kata yang cocok disorot. */
+    function snippet(text, words) {
+      const low = text.toLowerCase();
+      const at = Math.min(...words.map((w) => low.indexOf(w)).filter((i) => i >= 0));
+      const start = Number.isFinite(at) ? Math.max(0, at - 60) : 0;
+      const cut = text.slice(start, start + 200);
+      return highlight(`${start > 0 ? '…' : ''}${cut}${start + 200 < text.length ? '…' : ''}`, words);
+    }
+    function highlight(text, words) {
+      if (!words.length) return [text];
+      const re = new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
+      return text.split(re).map((part, i) => (i % 2 ? el('mark', {}, part) : part));
+    }
+
+    function runSearch() {
+      const { words, tags } = parseQuery();
+      const searching = words.length > 0 || tags.length > 0;
+      $('results').hidden = !searching;
+      $('pageView').hidden = searching;
+      if (!searching) return;
+      if (!index) { $('resultsInfo').textContent = 'Memuat isi wiki…'; $('resultsList').replaceChildren(); return; }
+      const pages = index.filter((p) => tags.every((t) => p.tags.includes(t)));
+      const items = [];
+      if (!words.length) {
+        // Hanya tag: daftar catatan bertag itu.
+        for (const p of pages) items.push(el('li', {}, el('a', { href: pageHref(p.id), class: 'res-title' }, p.title),
+          el('div', { class: 'wiki-tags' }, ...p.tags.map((t) => el('span', { class: 'tag' }, `#${t}`)))));
+        $('resultsTitle').textContent = `Tag ${tags.map((t) => `#${t}`).join(' ')}`;
+        $('resultsInfo').textContent = `${pages.length} catatan.`;
+      } else {
+        const hits = [];
+        pages.forEach((p, pi) => p.sections.forEach((s, si) => {
+          const head = `${p.title} ${s.heading}`.toLowerCase();
+          const hay = `${head} ${s.text.toLowerCase()}`;
+          if (!words.every((w) => hay.includes(w))) return;
+          const inHead = words.every((w) => s.heading.toLowerCase().includes(w)) ? 2 : words.some((w) => head.includes(w)) ? 1 : 0;
+          hits.push({ p, s, score: inHead, pi, si });
+        }));
+        hits.sort((a, b) => b.score - a.score || a.pi - b.pi || a.si - b.si);
+        const shown = hits.slice(0, 100);
+        let last = null;
+        for (const h of shown) {
+          if (h.p !== last) { items.push(el('li', { class: 'res-note' }, h.p.title)); last = h.p; }
+          items.push(el('li', {}, el('a', { href: pageHref(h.p.id, h.s.id), class: 'res-hit' },
+            el('span', { class: 'res-title' }, ...highlight(h.s.heading || h.p.title, words)),
+            h.s.text ? el('span', { class: 'res-snip' }, ...snippet(h.s.text, words)) : null)));
+        }
+        $('resultsTitle').textContent = 'Hasil pencarian';
+        $('resultsInfo').textContent = hits.length
+          ? `${hits.length} bagian cocok${hits.length > shown.length ? ` (100 pertama ditampilkan)` : ''}.`
+          : 'Tidak ada yang cocok.';
+      }
+      const broken = index.filter((p) => p.error).map((p) => p.title);
+      if (broken.length) $('resultsInfo').textContent += ` Tidak bisa dicari: ${broken.join(', ')}.`;
+      $('resultsList').replaceChildren(...items);
+    }
+
+    function closeSearch() {
+      $('q').value = '';
+      activeTags.clear();
+      renderTagBar();
+      renderNav(loadedId);
+      runSearch();
+    }
+
     /** Daftar catatan sebagai pohon folder (collection → dokumen → subdokumen). */
     function renderNav(activeId) {
       const ul = $('pages');
@@ -145,17 +274,20 @@
         return;
       }
       const contains = (n) => n.id === activeId || (n.children || []).some(contains);
+      // Filter tag: sembunyikan catatan tanpa tag itu (folder kosong ikut hilang).
+      const visible = (n) => (n.id && passTags(n.id)) || (n.children || []).some(visible);
       const item = (n) => {
+        if (activeTags.size && !visible(n)) return null;
         const link = n.id
           ? el('a', { href: `#${encodeURIComponent(n.id)}`, class: n.id === activeId ? 'active' : null }, n.title)
           : el('span', { class: 'nav-folder-name' }, n.title); // folder (tanpa halaman)
         if (!n.children || !n.children.length) return el('li', {}, link);
         const d = el('details', { class: 'nav-folder', open: contains(n) || null });
-        d.append(el('summary', {}, link), el('ul', {}, ...n.children.map(item)));
+        d.append(el('summary', {}, link), el('ul', {}, ...n.children.map(item).filter(Boolean)));
         return el('li', {}, d);
       };
       ul.replaceChildren(...list.tree.map((c) => {
-        const kids = c.children.map(item);
+        const kids = c.children.map(item).filter(Boolean);
         if (!c.title) return kids;
         const d = el('details', { class: 'nav-folder nav-collection', open: true });
         d.append(el('summary', {}, c.title), el('ul', {}, ...kids));
@@ -195,6 +327,7 @@
         const t = buildToc(data.toc, id);
         if (t) slot.replaceChildren(el('div', { class: 'section-title' }, 'Daftar isi'), t);
       });
+      renderTagBar();
       goToAnchor(anchor);
       $('info').textContent = [
         data.stale ? '⚠ HackMD sedang tidak bisa dihubungi; ini versi terakhir yang tersimpan.' : '',
@@ -205,6 +338,10 @@
     /** Pindah sesuai alamat: catatan lain → muat; catatan yang sama → cukup lompat ke bagiannya. */
     function route(force = false) {
       const { id, anchor } = parseHash();
+      // Membuka catatan/bagian (mis. dari hasil pencarian) menutup tampilan hasil; filter tag tetap.
+      if ($('q').value) { $('q').value = ''; }
+      $('results').hidden = true;
+      $('pageView').hidden = false;
       if (!force && id && id === loadedId) { goToAnchor(anchor); return; }
       show(id, anchor);
     }
@@ -220,7 +357,16 @@
     }
 
     window.addEventListener('hashchange', () => route());
-    $('reload').addEventListener('click', () => route(true));
+    $('reload').addEventListener('click', () => { route(true); loadIndex(); });
+    $('q').addEventListener('input', runSearch);
+    $('q').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSearch(); });
+    $('clearSearch').addEventListener('click', closeSearch);
+    // "/" atau Ctrl+K = fokus ke kotak cari.
+    document.addEventListener('keydown', (e) => {
+      if (e.target.matches('input, textarea')) return;
+      if (e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) { e.preventDefault(); $('q').focus(); }
+    });
+    loadIndex();
     $('openAll').addEventListener('click', () => document.querySelectorAll('#content details').forEach((d) => { d.open = true; }));
     $('closeAll').addEventListener('click', () => document.querySelectorAll('#content details').forEach((d) => { d.open = false; }));
     init();

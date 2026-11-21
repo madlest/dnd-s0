@@ -8,7 +8,7 @@ module.exports = async (t) => {
   const origin = `http://127.0.0.1:${WIKI.hackmdPort}`;
   let down = false;
   const NOTES = {
-    '@tim/Home': `---\ntags: x\n---\n# Home\n[TOC]\nLihat [Kelas](${origin}/AbCdEf123#Warrior) dan [luar](https://example.com). Ke [bawah](#Bonus-Action).\n## Bonus Action\nx\n## Status Effects & Istilah\n### Melee\n#### Terlalu dalam\n### Melee\ny`,
+    '@tim/Home': `---\ntags: x, Rules\n---\n# Home\n[TOC]\nLihat [Kelas](${origin}/AbCdEf123#Warrior) dan [luar](https://example.com). Ke [bawah](#Bonus-Action).\n## Bonus Action\nx\n## Status Effects & Istilah\n### Melee\n#### Terlalu dalam\n### Melee\ny`,
     AbCdEf123: '# Class Lists\n## Warrior\nHP 50\n### Skills\nSkill umum\n### Extra Skill\n:::spoiler Level 3\n* Jurus Rahasia : bocor\n:::\n#### Sub rahasia\nmasih rahasia\n### Senjata\nPedang',
     '@tim/Privat': null,
   };
@@ -63,6 +63,19 @@ module.exports = async (t) => {
     check('bagian "Extra Skill" (dan subjudulnya) SELALU dibuang', c.status === 200 && !/Rahasia|rahasia|bocor/.test(c.html), c.html);
     check('bagian setelahnya tetap tampil', c.html.includes('Senjata') && c.html.includes('Skill umum'));
     check('Extra Skill tidak masuk daftar isi', c.toc.every((x) => !/extra|rahasia/i.test(x.text)) && c.toc.some((x) => x.text === 'Senjata'));
+
+    check('tag dari metadata note', JSON.stringify(h.tags) === '["x","rules"]', JSON.stringify(h.tags));
+    check('format tag lain (daftar, [..], HackMD lama)', JSON.stringify(wiki.parseTags('---\ntags:\n  - a\n  - "#B"\ntitle: t\n---\nx')) === '["a","b"]'
+      && JSON.stringify(wiki.parseTags('---\ntags: [a, b]\n---')) === '["a","b"]'
+      && JSON.stringify(wiki.parseTags('# J\n###### tags: `sesi` `dnd`')) === '["sesi","dnd"]'
+      && wiki.parseTags('# tanpa tag').length === 0);
+
+    const idx = await wiki.index();
+    const ih = idx.find((x) => x.id === home.id);
+    const ic = idx.find((x) => x.id === cls.id);
+    check('indeks: tag + bagian per heading', ih && ih.tags.includes('rules') && ih.sections.some((x) => x.id === 'Bonus-Action' && x.heading === 'Bonus Action' && x.text === 'x'), JSON.stringify(ih));
+    check('indeks: Extra Skill TIDAK ikut (tidak bisa dicari)', ic && !/rahasia|bocor/i.test(JSON.stringify(ic)) && ic.sections.some((x) => x.heading === 'Senjata'));
+    check('indeks: note privat ditandai, tidak menggagalkan yang lain', idx.find((x) => x.id === priv.id).error && ih);
 
     const p = await wiki.page(priv.id);
     check('note privat → pesan jelas', p.status === 502 && /privat/i.test(p.error), p.error);

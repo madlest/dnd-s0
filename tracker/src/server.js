@@ -107,6 +107,14 @@ app.get('/api/wiki', async (req, res) => {
   }
 });
 
+// Isi semua catatan per bagian + tag, untuk pencarian & filter tag di browser (tanpa Extra Skill).
+app.get('/api/wiki-index', async (req, res) => {
+  const user = trackerUser(req, res);
+  if (!user) return;
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ pages: await wiki.index() });
+});
+
 app.get('/api/wiki/:id', async (req, res) => {
   const user = trackerUser(req, res);
   if (!user) return;
