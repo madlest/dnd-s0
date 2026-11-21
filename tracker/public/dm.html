@@ -40,6 +40,12 @@
         </details>
         <div class="dm-grid" id="chars"></div>
 
+        <!-- ===== Laporan aksi dari pemain ===== -->
+        <div id="reportsSection" hidden>
+          <div class="section-title">Laporan pemain <span id="reportCount"></span></div>
+          <div class="card reports" id="reports"></div>
+        </div>
+
         <!-- ===== Encounter ===== -->
         <div class="section-row">
           <div class="section-title">Encounter</div>
@@ -320,6 +326,7 @@
         (ch) => { const c = createCharCard(ch, state.rules, send, { compact: true, showPlayer: true, dm: true, inventory: invOf(ch.id), statuses: stOf('char', ch.id) }); showCode(c, state.playerCodes[ch.id]); return c; },
         (card, ch) => { card.update(ch, invOf(ch.id), stOf('char', ch.id)); showCode(card, state.playerCodes[ch.id]); });
 
+      renderReports(state.reports || []);
       renderEncounterSelect(state);
       renderEncounterPanel(state);
 
@@ -339,6 +346,36 @@
       renderWikiUsers(state.wikiUsers);
       renderSync(state.sync);
       renderClassList(state.classlist);
+    }
+
+    // Laporan aksi pemain: angka bisa diubah dulu, lalu Terapkan / Tolak.
+    function renderReports(reports) {
+      $('reportsSection').hidden = !reports.length;
+      $('reportCount').textContent = reports.length ? `(${reports.length})` : '';
+      const box = $('reports');
+      const sig = JSON.stringify(reports.map((r) => r.id));
+      if (box.dataset.sig === sig) return; // jangan hapus isian yang sedang diubah DM
+      box.dataset.sig = sig;
+      box.replaceChildren(...reports.map((r) => {
+        const amount = el('input', { type: 'number', min: 0, max: 9999, class: 'qty', value: r.amount, 'aria-label': 'Jumlah' });
+        const status = el('input', { value: r.status, maxlength: 40, placeholder: 'status', 'aria-label': 'Status', list: 'actStatusList' });
+        const turns = el('input', { type: 'number', min: 1, max: 99, class: 'qty', value: r.turns ?? '', placeholder: '∞', 'aria-label': 'Turn' });
+        const apply = el('button', { type: 'button', class: 'primary small' }, r.hit ? 'Terapkan' : 'Oke (meleset)');
+        apply.addEventListener('click', () => send('reportResolve', r.hit
+          ? { id: r.id, apply: true, amount: amount.value, status: status.value, turns: turns.value }
+          : { id: r.id, apply: true }));
+        const reject = el('button', { type: 'button', class: 'ghost danger small' }, 'Tolak');
+        reject.addEventListener('click', () => send('reportResolve', { id: r.id, apply: false }));
+        return el('div', { class: 'report-row' },
+          el('div', { class: 'report-text' },
+            el('strong', {}, r.reporter), ` — ${r.skill} → `, el('strong', {}, r.target),
+            el('span', { class: `chip small ${r.hit ? 'rep-hit' : 'rep-miss'}` }, r.hit ? 'kena' : 'meleset'),
+            el('span', { class: 'muted small' }, ` ${r.encounter}`),
+            r.note ? el('div', { class: 'muted small' }, `Catatan: ${r.note}`) : ''),
+          r.hit ? el('div', { class: 'report-edit' },
+            el('span', { class: 'small muted' }, r.kind === 'heal' ? 'Heal' : 'Damage'), amount, status, turns) : '',
+          el('div', { class: 'report-btns' }, apply, reject));
+      }));
     }
 
     const { send, socket } = connect((state) => {

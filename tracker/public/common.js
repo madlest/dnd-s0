@@ -291,6 +291,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
         const ok = await send('cast', { charId: ch.id, skillId: skill.id, boostId: pick.boostId || null, times: pick.times });
         if (ok) toast(`${skill.name} di-cast.`);
         if (ok && mechQuick) row.open = true; // tampilkan tombol mekanik (mis. +1 Crest kalau kena)
+        if (ok && opts.onCast) opts.onCast(skill); // halaman pemain: buka formulir laporan aksi
         refresh();
       },
     });

@@ -115,6 +115,24 @@ db.exec(`
     UNIQUE (encounter_id, kind, ref_id)
   );
 `);
+// Laporan aksi dari pemain (setelah Cast / Serang) yang menunggu persetujuan DM.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS action_reports (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    encounter_id INTEGER NOT NULL REFERENCES encounters(id) ON DELETE CASCADE,
+    char_id      TEXT NOT NULL,
+    skill        TEXT NOT NULL,
+    target_part  INTEGER NOT NULL,
+    hit          INTEGER NOT NULL DEFAULT 1,
+    kind         TEXT NOT NULL CHECK (kind IN ('damage', 'heal')),
+    amount       INTEGER NOT NULL DEFAULT 0,
+    status       TEXT NOT NULL DEFAULT '',
+    turns        INTEGER,
+    note         TEXT NOT NULL DEFAULT '',
+    state        TEXT NOT NULL DEFAULT 'menunggu' CHECK (state IN ('menunggu', 'diterapkan', 'ditolak')),
+    created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+`);
 // Musuh milik encounter. NULL = musuh lama tanpa encounter.
 addColumnIfMissing('enemies', 'encounter_id', 'INTEGER');
 
@@ -183,6 +201,13 @@ const stmt = {
   partSetInit: db.prepare('UPDATE encounter_participants SET initiative = ? WHERE id = ?'),
   partDelete: db.prepare('DELETE FROM encounter_participants WHERE id = ?'),
   partDeleteRef: db.prepare('DELETE FROM encounter_participants WHERE kind = ? AND ref_id = ?'),
+  // Laporan aksi pemain
+  repInsert: db.prepare(`INSERT INTO action_reports (encounter_id, char_id, skill, target_part, hit, kind, amount, status, turns, note)
+                         VALUES (@encounter_id, @char_id, @skill, @target_part, @hit, @kind, @amount, @status, @turns, @note)`),
+  repGet: db.prepare('SELECT * FROM action_reports WHERE id = ?'),
+  repPending: db.prepare("SELECT * FROM action_reports WHERE state = 'menunggu' ORDER BY id"),
+  repSetState: db.prepare('UPDATE action_reports SET state = ? WHERE id = ?'),
+  repOfChar: db.prepare('SELECT * FROM action_reports WHERE char_id = ? ORDER BY id DESC LIMIT 5'),
   // Akses: kode login pemain (DM-ONLY)
   playerCodes: db.prepare("SELECT char_id, code FROM access WHERE role = 'Pemain' AND char_id IS NOT NULL"),
   charIds: db.prepare('SELECT id FROM characters'),

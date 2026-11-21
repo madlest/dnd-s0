@@ -164,9 +164,14 @@ function playerEncounter(charId) {
   const enc = stmt.encRunning.get();
   if (!enc) return null;
   const order = stmt.partOf.all(enc.id)
-    .map((pt) => ({ name: participantName(pt), kind: pt.kind, current: pt.id === enc.current_participant, me: pt.kind === 'char' && pt.ref_id === charId }))
+    .map((pt) => ({ id: pt.id, name: participantName(pt), kind: pt.kind, current: pt.id === enc.current_participant, me: pt.kind === 'char' && pt.ref_id === charId }))
     .filter((x) => x.name);
   return { name: enc.name, round: enc.round, order };
+}
+
+function targetNameOf(r) {
+  const pt = stmt.partGet.get(r.target_part);
+  return pt ? participantName(pt) || '?' : '?';
 }
 
 /** Data untuk pemain: hanya karakternya + aturan class-nya. TANPA Extra Skill. */
@@ -181,6 +186,8 @@ function playerState(charId) {
     statuses: stmt.statusFor.all('char', charId),
     log: stmt.recentLogFor.all(charId, 20),
     encounter: playerEncounter(charId),
+    // Laporan aksi terakhir milik pemain ini (tanpa data musuh selain nama target).
+    reports: stmt.repOfChar.all(charId).map((r) => ({ id: r.id, skill: r.skill, target: targetNameOf(r), hit: !!r.hit, kind: r.kind, amount: r.amount, status: r.status, state: r.state })),
   };
 }
 
@@ -208,6 +215,12 @@ function dmState() {
       ...enc,
       participants: stmt.partOf.all(enc.id).map((pt) => ({ ...pt, name: participantName(pt) })).filter((x) => x.name),
     })),
+    // Laporan aksi pemain yang menunggu persetujuan DM.
+    reports: stmt.repPending.all().map((r) => {
+      const c = stmt.getChar.get(r.char_id);
+      const enc = stmt.encGet.get(r.encounter_id);
+      return { ...r, hit: !!r.hit, reporter: c ? c.char_name || c.id : r.char_id, target: targetNameOf(r), encounter: enc ? enc.name : '?' };
+    }),
     playerCodes: Object.fromEntries(stmt.playerCodes.all().map((r) => [r.char_id, r.code])), // DM-ONLY
     wikiUsers: stmt.wikiUsers.all(), // DM-ONLY: kode Kontributor wiki
     wikiLogin: oauth.ENABLED, // login wiki pakai kode aktif? (tidak, kalau wiki = HackMD)
@@ -283,6 +296,8 @@ io.on('connection', (socket) => {
   socket.on('statusRemove', handle(actions.statusRemove));
   socket.on('wikiUserAdd', handle(actions.wikiUserAdd));
   socket.on('charAdd', handle(actions.charAdd));
+  socket.on('actionReport', handle(actions.actionReport));
+  socket.on('reportResolve', handle(actions.reportResolve));
   for (const ev of ['encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction']) {
     socket.on(ev, handle(actions[ev]));
   }
