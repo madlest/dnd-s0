@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DnD S0 Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <form class="login" id="form">
+    <h1>DnD S0 Tracker</h1>
+    <p class="muted">Masukkan kode dari DM.</p>
+    <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" required autofocus>
+    <button class="primary" type="submit">Masuk</button>
+    <p class="err" id="err"></p>
+  </form>
+  <div class="login" id="wikiOnly" hidden>
+    <h1>Kode khusus wiki</h1>
+    <p class="muted">Kode ini untuk mengedit wiki, bukan untuk tracker.</p>
+    <p><a class="button primary" id="wikiLink" href="#">Buka wiki</a></p>
+    <button class="ghost" type="button" onclick="logout()">Keluar</button>
+  </div>
+  <script>
+    async function logout() {
+      await fetch('/api/logout', { method: 'POST' });
+      location.reload();
+    }
+    const go = (role, wikiUrl) => {
+      if (role === 'Kontributor') {
+        document.getElementById('form').hidden = true;
+        document.getElementById('wikiOnly').hidden = false;
+        document.getElementById('wikiLink').href = wikiUrl || '#';
+        return;
+      }
+      location.replace(role === 'DM' ? '/dm' : '/pemain');
+    };
+
+    // Sudah login? Langsung ke halaman yang sesuai.
+    fetch('/api/me').then((r) => (r.ok ? r.json() : null)).then((me) => me && go(me.role, me.wikiUrl));
+
+    document.getElementById('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = document.getElementById('err');
+      err.textContent = '';
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: document.getElementById('code').value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { err.textContent = data.error || 'Gagal masuk.'; return; }
+      go(data.role, data.wikiUrl);
+    });
+  </script>
+</body>
+</html>

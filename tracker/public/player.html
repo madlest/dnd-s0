@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Karakter — DnD S0</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>DnD S0 Tracker</h1>
+      <span id="conn" class="conn">● menghubungkan…</span>
+    </div>
+    <button class="ghost" type="button" onclick="logout()">Keluar</button>
+  </header>
+  <main class="narrow">
+    <div id="char"></div>
+    <div class="section-title">Riwayat</div>
+    <div class="card">
+      <ul class="log" id="log"></ul>
+    </div>
+  </main>
+  <div id="toast"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/common.js"></script>
+  <script>
+    let card = null;
+    let rulesKey = '';
+    const { send } = connect((state) => {
+      if (state.error) { toast(state.error, 'error'); return; }
+      if (state.role !== 'Pemain') { location.replace('/dm'); return; }
+
+      // Buat ulang kartu hanya kalau aturan berubah; selain itu cukup update angka.
+      const key = JSON.stringify(state.rules);
+      if (!card || key !== rulesKey) {
+        rulesKey = key;
+        card = createCharCard(state.character, state.rules, send, { inventory: state.inventory, statuses: state.statuses });
+        document.getElementById('char').replaceChildren(card.root);
+      } else {
+        card.update(state.character, state.inventory, state.statuses);
+      }
+      document.title = `${state.character.char_name} — DnD S0`;
+      renderLog(document.getElementById('log'), state.log);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,109 @@
+# CLAUDE.md — DnD S0 Tracker
+
+Panduan untuk Claude saat bekerja di repo ini. Baca sampai habis sebelum mengubah kode.
+
+## Tentang proyek
+
+Web app tracker karakter untuk campaign D&D homebrew **DnD S0**. Sistemnya memakai **MP**, bukan spell slot.
+
+- **Pemain**: tiap pemain punya data karakter sendiri (HP, MP, status, item). Tombol **Cast** otomatis mengurangi MP sesuai biaya skill.
+- **DM**: dashboard yang menampilkan semua pemain sekaligus, untuk memantau HP/MP dan status selama sesi.
+- **Data terpusat** di server, bukan di browser masing-masing pemain. Keputusan ini sudah final; jangan sarankan localStorage sebagai penyimpanan utama.
+- **Hosting**: VM Oracle Cloud milik pemilik repo (ada ruang kosong di sana).
+
+## Tentang pemilik repo
+
+- Lulusan IT (S.Kom.), paham logika, tapi **bukan programmer ahli**. Jelaskan keputusan teknis dengan bahasa sederhana, tanpa jargon yang tidak perlu.
+- Komunikasi dalam **Bahasa Indonesia**, singkat dan langsung, tanpa basa-basi.
+- Sebelum memilih library, framework, atau skema database baru, **tanya dulu** dan beri 2–3 opsi beserta untung-ruginya.
+
+## Sumber data aturan (HackMD)
+
+Workspace tim HackMD "Rajelas DnD", folder `DnD S0`. Aturan di sini adalah sumber kebenaran; kalau kode bertentangan dengan catatan ini, tanyakan dulu, jangan menebak.
+
+| Note | URL |
+|---|---|
+| Home | https://hackmd.io/@rajelasdnd/dnd-s0-home |
+| Class Lists | https://hackmd.io/@rajelasdnd/ClassLists |
+| Status Effects & Istilah | https://hackmd.io/@rajelasdnd/dnd-s0-status-effects |
+| Aturan Dasar | https://hackmd.io/@rajelasdnd/dnd-s0-aturan-dasar |
+| Item List | https://hackmd.io/@rajelasdnd/dnd-s0-item-list |
+
+Data class awalnya juga ada di Excel mastersheet. Kalau perlu data mentah, minta file-nya ke pemilik repo.
+
+## Aturan game yang relevan untuk tracker
+
+- **Class** dikelompokkan menjadi Melee, Ranged, dan Extra.
+- **Skill** per class: Passive (contoh: Stance), Cantrip, dan Spell Tier 1–3. Tiap skill punya biaya MP.
+- **Cast**: MP dikurangi sesuai biaya skill. Kalau MP tidak cukup, cast ditolak.
+- **Boost**: tambahan MP saat cast untuk efek ekstra. Maksimal **satu** Boost per cast.
+- **Feat**: efek tambahan yang terbuka di level tertentu.
+- **Extra Skill**: skill tambahan yang terbuka di level tertentu.
+- **Grid**: 1 kotak = 5 feet; area ditulis dalam kotak (3x3, 5x5).
+- **Status effect**: daftar lengkap di note Status Effects (Debuff, Buff & Kondisi, dst.).
+- **Item**: daftar di Item List; beberapa memulihkan HP (Healing Herb, Bandage Roll) atau mengubah aturan cast (Purified Herb, Simbol Suci).
+
+Bagian yang di catatan masih "To be cooked" (pemulihan MP, rest, aksi per turn) **belum ada aturannya**. Jangan mengarang mekaniknya; buat agar mudah ditambahkan nanti dan tandai dengan `TODO(rules)`.
+
+## Batasan penting
+
+- **Extra Skill adalah spoiler jangka panjang.** Jangan pernah tampilkan ke pemain, baik di UI, respons API, maupun data yang dikirim ke browser pemain. Hanya DM yang boleh melihatnya.
+- **Data DM-only** (catatan DM, musuh, NPC, balancing) hanya boleh diakses peran DM. Pengecekan dilakukan di server, bukan hanya disembunyikan di tampilan.
+- Pemain hanya bisa mengubah data karakternya sendiri. DM bisa melihat dan mengubah semua.
+- Jangan commit kredensial, file `.env`, atau data pemain asli.
+
+## Stack
+
+Diputuskan 2026-11-21. Detail VM: lihat bagian "Server" di bawah.
+
+- **Tracker app**: Node.js + Socket.IO (realtime), HTML/CSS/JS biasa di browser. Domain: `dnd.madlest.my.id`.
+- **Wiki**: HedgeDoc (self-hosted, mirip HackMD, edit kolaboratif realtime) + PostgreSQL sendiri di Docker. Domain: `wiki.madlest.my.id`.
+  - Angka di wiki **tidak ditulis langsung**, pakai penanda seperti `{{Warrior.ShieldSlam.MP}}`. Tracker menampilkan versi wiki yang penandanya sudah diganti angka dari data.
+  - Extra Skill **tidak boleh** ditulis di wiki; hanya di Sheet (tab ExtraSkill).
+  - Tampilan wiki di tracker: **tiap heading bisa dilipat/dibuka** seperti Obsidian (bertingkat, ## melipat ### di bawahnya).
+- **Versi**: pakai versi stabil terbaru yang cocok. Saat ini Node.js 26 LTS (lokal di `~/.local/opt/node`, bukan Node 18 bawaan sistem). npm 11 memblokir install script; library yang butuh (better-sqlite3) disetujui di `allowScripts` package.json.
+- **Data aturan**: Google Sheets (class, skill, boost, feat, item, status, ExtraSkill, akses). Dibaca server lewat service account. Sheet privat: hanya DM dan service account, **tidak pernah "Anyone with link"**.
+- **Data sesi**: SQLite di VM (HP, MP, status aktif, inventori, log) sebagai tempat kerja utama.
+- **Sinkron ke Sheets tiap 10 detik**:
+  - Karakter, Inventori, StatusAktif: **dua arah**, dibandingkan per sel terhadap snapshot terakhir. Kalau sel yang sama berubah di kedua sisi, **editan DM di sheet menang** dan dicatat di Log.
+  - Baris dikenali dari kolom ID. Baris baru di sheet ikut masuk; baris yang dihapus di sheet **tidak** menghapus data di aplikasi.
+  - Tab aturan (Class, Skill, Boost, Feat, Item, Status, ExtraSkill, Akses): sheet → aplikasi saja.
+  - Log: aplikasi → sheet (append).
+  - Musuh (DM-only, tab merah): dua arah. Data musuh **tidak pernah** dikirim ke pemain (hanya ke room socket `dm`).
+  - Nanti opsional: Apps Script `onEdit` di sheet memberi tahu server agar editan DM instan.
+- **Login**: kode per pemain (tab Akses). DM punya kode sendiri. Dicek di server pada setiap request dan koneksi socket; jangan percaya peran/ID dari browser.
+- **Login wiki**: lewat kode tracker (tracker = penyedia OAuth2 untuk HedgeDoc, `tracker/src/oauth.js`). **Hanya DM dan Kontributor** (kode khusus wiki, dibuat DM di dashboard) yang boleh mengedit; **pemain tidak boleh mengedit wiki**. Login email/password HedgeDoc dimatikan. Kontributor tidak bisa membuka tracker.
+- `apps-script/Setup.gs`: script untuk membuat tab-tab Sheet. Tetap dipakai.
+
+### Server (VM Oracle, dipakai bersama aplikasi lain yang sedang berjalan)
+
+- Ubuntu 24.04 **ARM (aarch64)**, 2 core, 11 GB RAM. Docker + Compose, nginx, certbot sudah terpasang.
+- nginx sudah memegang port 80/443 untuk situs lain → tambahkan **site nginx baru + certbot**, jangan pasang Caddy/web server lain.
+- Port internal: tracker `127.0.0.1:8792`, HedgeDoc `127.0.0.1:8793`. Selalu bind ke 127.0.0.1 (port Docker yang di-publish ke 0.0.0.0 bisa melewati ufw).
+- Image Docker harus mendukung ARM64.
+- **Tanya dulu** sebelum mengubah nginx, firewall, service, atau apa pun di VM. Jangan sentuh aplikasi lain.
+
+### Deploy (aktif sejak 2026-11-21)
+
+- Kode di VM: `~/dnd-s0/{tracker,deploy}`. Docker Compose project `dnd-s0` (tracker, wiki = HedgeDoc 1.12.0, wiki-db = PostgreSQL 18). Rahasia di `~/dnd-s0/deploy/.env` (chmod 600, dibuat di VM, tidak ada di repo).
+- nginx: `/etc/nginx/sites-available/dnd-s0` (HTTPS oleh certbot). Lihat `deploy/nginx/dnd-s0.conf` untuk versi sebelum certbot.
+- Update tracker (setelah `npm test` lulus di laptop):
+  ```bash
+  rsync -az --delete -e "ssh -i ~/.ssh/oracle_vm_key -o IdentitiesOnly=yes" --exclude node_modules --exclude data --exclude '*.db*' --exclude .env tracker deploy ubuntu@129.225.0.217:dnd-s0/
+  ssh -i ~/.ssh/oracle_vm_key -o IdentitiesOnly=yes ubuntu@129.225.0.217 'cd ~/dnd-s0/deploy && docker compose up -d --build tracker'
+  ```
+- Lihat kode login di VM: `docker compose exec tracker node src/show-codes.js`.
+- Uji di laptop: `npm test` (server sendiri + DB sementara, port 8792; menolak jalan kalau server demo hidup). Jangan menguji terhadap server yang sedang dipakai orang.
+
+## Pertanyaan terbuka
+
+- **MP mungkin diganti spell slot** (belum fix). MP saat ini dianggap sistem "konversi" menuju spell slot. Logika bayar biaya cast harus terkumpul di **satu fungsi** agar mudah diganti; tandai `TODO(rules)`.
+
+- Extra Skill terbuka di level berapa saja? Aturan Dasar menyebut Level 3 dan 6, sedangkan Class Lists memakai spoiler Level 3, 6, 9, dan 12.
+- Healing Herb: +15 HP atau +25 HP untuk class tertentu (di Item List tertulis "perlu diseragamkan").
+
+## Cara kerja
+
+- Kerjakan bertahap: fitur kecil, jalankan, cek, baru lanjut.
+- Setelah mengubah kode, jelaskan singkat apa yang berubah dan cara mencobanya.
+- Kalau aturan game di kode berubah, sebutkan note HackMD mana yang perlu ikut diperbarui.

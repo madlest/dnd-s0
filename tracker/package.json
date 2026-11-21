@@ -1,0 +1,27 @@
+{
+  "name": "dnd-s0-tracker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tracker karakter DnD S0 (HP/MP, Cast, dashboard DM realtime)",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "codes": "node src/show-codes.js",
+    "test": "node test/run.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.11.1",
+    "express": "^5.1.0",
+    "socket.io": "^4.8.1"
+  },
+  "allowScripts": {
+    "better-sqlite3@12.11.1": true
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}

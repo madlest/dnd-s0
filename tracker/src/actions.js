@@ -1,0 +1,359 @@
+// actions.js — aksi yang mengubah data karakter (Cast, ubah HP/MP).
+// Semua aturan game untuk aksi ada di sini, supaya mudah diubah.
+const rules = require('./rules');
+const { db, stmt, newUniqueCode } = require('./db');
+
+class ActionError extends Error {}
+
+/** Boleh tidak user ini mengubah karakter tsb? DM: semua. Pemain: hanya miliknya. */
+function canEdit(user, charId) {
+  return user.role === 'DM' || user.char_id === charId;
+}
+
+/**
+ * Hitung biaya cast. SATU-SATUNYA tempat aturan biaya.
+ * TODO(rules): kalau sistem pindah ke spell slot, ganti fungsi ini (dan payCost).
+ */
+function castCost(skill, boost, times) {
+  let mp = skill.mp || 0;
+  if (boost) mp += boost.mp * (boost.repeatable ? times : 1);
+  return { mp, hp: skill.hp || 0 };
+}
+
+/**
+ * Kurangi sumber daya karakter. Melempar error kalau tidak cukup.
+ * TODO(rules): bila HP habis karena biaya HP, apa yang terjadi? Untuk sekarang ditolak kalau HP kurang.
+ */
+function payCost(ch, cost) {
+  if (ch.mp < cost.mp) throw new ActionError(`MP tidak cukup (butuh ${cost.mp}, sisa ${ch.mp}).`);
+  if (ch.hp < cost.hp) throw new ActionError(`HP tidak cukup untuk biaya HP (butuh ${cost.hp}, sisa ${ch.hp}).`);
+  return { hp: ch.hp - cost.hp, mp: ch.mp - cost.mp };
+}
+
+/**
+ * Cast skill. Maksimal satu Boost per cast.
+ * @param {object} p { charId, skillId, boostId?, times? }
+ */
+function cast(user, p) {
+  const ch = stmt.getChar.get(p.charId);
+  if (!ch) throw new ActionError('Karakter tidak ditemukan.');
+  if (!canEdit(user, ch.id)) throw new ActionError('Tidak boleh mengubah karakter ini.');
+
+  // Hanya skill class karakter itu sendiri. Extra Skill tidak bisa di-cast lewat sini.
+  const skill = rules.getSkill(p.skillId);
+  if (!skill || skill.cls !== ch.class) throw new ActionError('Skill tidak valid untuk class ini.');
+  if (skill.slot === 'Passive') throw new ActionError('Skill Passive tidak perlu di-cast.');
+
+  let boost = null;
+  let times = 1;
+  if (p.boostId) {
+    boost = rules.getBoost(p.boostId);
+    if (!boost || boost.skill !== skill.id) throw new ActionError('Boost tidak valid untuk skill ini.');
+    if (boost.repeatable) {
+      times = Number.parseInt(p.times, 10);
+      if (!Number.isInteger(times) || times < 1 || times > 20) throw new ActionError('Jumlah Boost tidak valid.');
+    }
+  }
+
+  const cost = castCost(skill, boost, times);
+
+  return db.transaction(() => {
+    const fresh = stmt.getChar.get(ch.id); // baca ulang di dalam transaksi
+    const next = payCost(fresh, cost);
+    stmt.setHpMp.run({ id: ch.id, ...next });
+
+    let action = `Cast ${skill.name}`;
+    if (boost) action += ` + Boost (${boost.effect})${boost.repeatable ? ` x${times}` : ''}`;
+    const change = [cost.mp && `-${cost.mp} MP`, cost.hp && `-${cost.hp} HP`].filter(Boolean).join(', ');
+    stmt.insertLog.run(ch.id, actorName(user), action, change);
+    return ch.id;
+  })();
+}
+
+/**
+ * Ubah HP/MP: mode 'delta' (tambah/kurang) atau 'set' (nilai pasti).
+ * Dibatasi 0..max.
+ * TODO(rules): overheal / Temporary HP belum ada aturannya.
+ */
+function adjust(user, p) {
+  const ch = stmt.getChar.get(p.charId);
+  if (!ch) throw new ActionError('Karakter tidak ditemukan.');
+  if (!canEdit(user, ch.id)) throw new ActionError('Tidak boleh mengubah karakter ini.');
+  if (p.stat !== 'hp' && p.stat !== 'mp') throw new ActionError('Stat tidak valid.');
+  const value = Number.parseInt(p.value, 10);
+  if (!Number.isInteger(value) || Math.abs(value) > 9999) throw new ActionError('Angka tidak valid.');
+
+  return db.transaction(() => {
+    const fresh = stmt.getChar.get(ch.id);
+    const max = fresh[`${p.stat}_max`];
+    const before = fresh[p.stat];
+    let after = p.mode === 'set' ? value : before + value;
+    after = Math.max(0, Math.min(max, after));
+    if (after === before) return ch.id;
+
+    stmt.setHpMp.run({ id: ch.id, hp: fresh.hp, mp: fresh.mp, [p.stat]: after });
+    const diff = after - before;
+    const label = p.stat.toUpperCase();
+    stmt.insertLog.run(ch.id, actorName(user), `Ubah ${label}`, `${diff > 0 ? '+' : ''}${diff} ${label} (${before} → ${after})`);
+    return ch.id;
+  })();
+}
+
+function actorName(user) {
+  return user.role === 'DM' ? 'DM' : `Pemain ${user.char_id}`;
+}
+
+function requireDM(user) {
+  if (user.role !== 'DM') throw new ActionError('Hanya DM yang boleh melakukan ini.');
+}
+
+function parseIntIn(v, min, max, what) {
+  const n = Number.parseInt(v, 10);
+  if (!Number.isInteger(n) || n < min || n > max) throw new ActionError(`${what} tidak valid.`);
+  return n;
+}
+
+function cleanText(v, maxLen, what) {
+  const s = String(v ?? '').trim();
+  if (!s || s.length > maxLen) throw new ActionError(`${what} tidak valid.`);
+  return s;
+}
+
+// Penanda: perubahan hanya perlu dikirim ke DM (mis. data musuh).
+const DM_ONLY = Symbol('dm-only');
+
+// ===== Inventory =====
+
+/** Pakai 1 item. Pemain (miliknya) atau DM. Item dengan healHp langsung menambah HP. */
+function useItem(user, p) {
+  const ch = stmt.getChar.get(p.charId);
+  if (!ch) throw new ActionError('Karakter tidak ditemukan.');
+  if (!canEdit(user, ch.id)) throw new ActionError('Tidak boleh mengubah karakter ini.');
+  const name = cleanText(p.item, 60, 'Item');
+  const def = rules.getItem(name);
+  if (def && def.notUsable) throw new ActionError(`${name} tidak bisa dipakai.`);
+
+  return db.transaction(() => {
+    const row = stmt.invGet.get(ch.id, name);
+    if (!row || row.qty < 1) throw new ActionError(`${name} habis.`);
+    if (row.qty === 1) stmt.invDelete.run(ch.id, name);
+    else stmt.invSet.run(ch.id, name, row.qty - 1);
+
+    let change = `${name} -1`;
+    if (def && def.healHp) {
+      const fresh = stmt.getChar.get(ch.id);
+      const hp = Math.min(fresh.hp_max, fresh.hp + def.healHp);
+      stmt.setHpMp.run({ id: ch.id, hp, mp: fresh.mp });
+      change += `, +${hp - fresh.hp} HP (${fresh.hp} → ${hp})`;
+    }
+    stmt.insertLog.run(ch.id, actorName(user), `Pakai ${name}`, change);
+    return ch.id;
+  })();
+}
+
+/** DM: atur jumlah item (0 = hapus). Nama bebas, boleh item khusus di luar daftar. */
+function setItemQty(user, p) {
+  requireDM(user);
+  const ch = stmt.getChar.get(p.charId);
+  if (!ch) throw new ActionError('Karakter tidak ditemukan.');
+  const name = cleanText(p.item, 60, 'Nama item');
+  const qty = parseIntIn(p.qty, 0, 9999, 'Jumlah');
+
+  return db.transaction(() => {
+    const before = (stmt.invGet.get(ch.id, name) || { qty: 0 }).qty;
+    if (before === qty) return ch.id;
+    if (qty === 0) stmt.invDelete.run(ch.id, name);
+    else stmt.invSet.run(ch.id, name, qty);
+    const diff = qty - before;
+    stmt.insertLog.run(ch.id, 'DM', `Inventory ${name}`, `${diff > 0 ? '+' : ''}${diff} (${before} → ${qty})`);
+    return ch.id;
+  })();
+}
+
+// ===== Musuh (DM-only) =====
+
+/** Tambah musuh. count > 1 → "Goblin 1", "Goblin 2", ... */
+function enemyAdd(user, p) {
+  requireDM(user);
+  const name = cleanText(p.name, 40, 'Nama musuh');
+  const hpMax = parseIntIn(p.hpMax, 1, 99999, 'HP');
+  const mpMax = optionalInt(p.mpMax, 0, 99999, 'MP');
+  const ac = optionalInt(p.ac, 0, 99, 'AC');
+  const count = parseIntIn(p.count ?? 1, 1, 20, 'Jumlah');
+  db.transaction(() => {
+    for (let i = 1; i <= count; i++) {
+      stmt.enemyInsert.run(count > 1 ? `${name} ${i}` : name, hpMax, hpMax, mpMax, mpMax, ac);
+    }
+  })();
+  return DM_ONLY;
+}
+
+/** Angka opsional: kosong/null → null. */
+function optionalInt(v, min, max, what) {
+  return v === '' || v == null ? null : parseIntIn(v, min, max, what);
+}
+
+/** Ubah HP/MP musuh: 'delta' atau 'set', dibatasi 0..max. */
+function enemyAdjust(user, p) {
+  requireDM(user);
+  const e = stmt.enemyGet.get(p.id);
+  if (!e) throw new ActionError('Musuh tidak ditemukan.');
+  const stat = p.stat === 'mp' ? 'mp' : 'hp';
+  if (stat === 'mp' && e.mp_max == null) throw new ActionError('Musuh ini tidak punya MP.');
+  const value = parseIntIn(p.value, -99999, 99999, 'Angka');
+  const max = e[`${stat}_max`];
+  const next = Math.max(0, Math.min(max, p.mode === 'set' ? value : e[stat] + value));
+  (stat === 'mp' ? stmt.enemySetMp : stmt.enemySetHp).run(next, e.id);
+  return DM_ONLY;
+}
+
+/** Ubah nama / HP max / MP max / AC / catatan musuh. mpMax kosong = musuh tanpa MP. */
+function enemyEdit(user, p) {
+  requireDM(user);
+  const e = stmt.enemyGet.get(p.id);
+  if (!e) throw new ActionError('Musuh tidak ditemukan.');
+  stmt.enemySetInfo.run({
+    id: e.id,
+    name: p.name == null ? e.name : cleanText(p.name, 40, 'Nama musuh'),
+    hpMax: p.hpMax == null ? e.hp_max : parseIntIn(p.hpMax, 1, 99999, 'HP max'),
+    mpMax: p.mpMax === undefined ? e.mp_max : optionalInt(p.mpMax, 0, 99999, 'MP max'),
+    ac: p.ac === undefined ? e.ac : optionalInt(p.ac, 0, 99, 'AC'),
+    notes: p.notes == null ? e.notes : String(p.notes).slice(0, 2000),
+  });
+  return DM_ONLY;
+}
+
+function enemyRemove(user, p) {
+  requireDM(user);
+  db.transaction(() => {
+    if (p.all === true) {
+      stmt.enemyClear.run();
+      stmt.statusDeleteAllOf.run('enemy');
+    } else {
+      stmt.enemyDelete.run(p.id);
+      stmt.statusDeleteTarget.run('enemy', String(p.id));
+    }
+  })();
+  return DM_ONLY;
+}
+
+// ===== Status aktif =====
+
+/**
+ * Cek target status & izin. Karakter: pemain (miliknya) atau DM. Musuh: DM saja.
+ * Mengembalikan nilai untuk broadcast: id karakter, atau DM_ONLY untuk musuh.
+ */
+function statusTarget(user, type, id) {
+  if (type === 'char') {
+    const ch = stmt.getChar.get(String(id));
+    if (!ch) throw new ActionError('Karakter tidak ditemukan.');
+    if (!canEdit(user, ch.id)) throw new ActionError('Tidak boleh mengubah karakter ini.');
+    return { key: ch.id, broadcast: ch.id, label: ch.id };
+  }
+  if (type === 'enemy') {
+    requireDM(user);
+    const e = stmt.enemyGet.get(id);
+    if (!e) throw new ActionError('Musuh tidak ditemukan.');
+    return { key: String(e.id), broadcast: DM_ONLY, label: null };
+  }
+  throw new ActionError('Target status tidak valid.');
+}
+
+/** Batas stack: dari data status; status yang tidak dikenal/tidak bertumpuk = 1. */
+function maxStackOf(name) {
+  const def = rules.getStatus(name);
+  return (def && def.maxStack) || 1;
+}
+
+function statusLog(user, t, action, change = '') {
+  if (t.label) stmt.insertLog.run(t.label, actorName(user), action, change); // status musuh tidak masuk log pemain
+}
+
+/**
+ * Pasang status. Kalau status yang bisa bertumpuk sudah ada → stack +1 (sampai batas).
+ * turns kosong = tanpa batas waktu.
+ */
+function statusAdd(user, p) {
+  const t = statusTarget(user, p.target, p.id);
+  const name = cleanText(p.status, 40, 'Nama status');
+  const turns = optionalInt(p.turns, 1, 99, 'Jumlah turn');
+  const max = maxStackOf(name);
+
+  return db.transaction(() => {
+    const row = stmt.statusFind.get(p.target, t.key, name);
+    if (row) {
+      if (max <= 1) throw new ActionError(`${name} sudah aktif. Ubah turn-nya di daftar status.`);
+      if (row.stack >= max) throw new ActionError(`${name} sudah maksimal (${max} stack).`);
+      stmt.statusSet.run(row.stack + 1, turns ?? row.turns, row.id);
+      statusLog(user, t, `Status ${name}`, `stack ${row.stack} → ${row.stack + 1}`);
+    } else {
+      stmt.statusInsert.run(p.target, t.key, name, 1, turns);
+      statusLog(user, t, `Status +${name}`, turns ? `${turns} turn` : 'tanpa batas');
+    }
+    return t.broadcast;
+  })();
+}
+
+/** Ubah stack/turn. Stack jadi 0 atau turn habis → status dilepas. */
+function statusUpdate(user, p) {
+  const row = stmt.statusGet.get(p.statusId);
+  if (!row) throw new ActionError('Status tidak ditemukan.');
+  const t = statusTarget(user, row.target_type, row.target_type === 'enemy' ? Number(row.target_id) : row.target_id);
+
+  return db.transaction(() => {
+    let { stack, turns } = row;
+    if (p.stackDelta != null) stack += parseIntIn(p.stackDelta, -99, 99, 'Stack');
+    if (p.turnsDelta != null && turns != null) turns += parseIntIn(p.turnsDelta, -99, 99, 'Turn');
+    stack = Math.min(stack, maxStackOf(row.status));
+
+    if (stack <= 0 || (turns != null && turns <= 0)) {
+      stmt.statusDelete.run(row.id);
+      statusLog(user, t, `Status −${row.status}`, turns != null && turns <= 0 ? 'durasi habis' : 'stack habis');
+    } else {
+      stmt.statusSet.run(stack, turns, row.id);
+      const parts = [];
+      if (stack !== row.stack) parts.push(`stack ${row.stack} → ${stack}`);
+      if (turns !== row.turns) parts.push(`turn ${row.turns} → ${turns}`);
+      if (parts.length) statusLog(user, t, `Status ${row.status}`, parts.join(', '));
+    }
+    return t.broadcast;
+  })();
+}
+
+function statusRemove(user, p) {
+  const row = stmt.statusGet.get(p.statusId);
+  if (!row) throw new ActionError('Status tidak ditemukan.');
+  const t = statusTarget(user, row.target_type, row.target_type === 'enemy' ? Number(row.target_id) : row.target_id);
+  stmt.statusDelete.run(row.id);
+  statusLog(user, t, `Status −${row.status}`, 'dilepas');
+  return t.broadcast;
+}
+
+// ===== Kode khusus wiki (Kontributor) — DM saja =====
+
+/** Buat kode Kontributor baru: hanya bisa login ke wiki untuk mengedit. */
+function wikiUserAdd(user, p) {
+  requireDM(user);
+  const name = cleanText(p.name, 40, 'Nama');
+  if (stmt.wikiUserByName.get(name)) throw new ActionError(`Nama "${name}" sudah dipakai.`);
+  stmt.wikiUserInsert.run(newUniqueCode(), name);
+  return DM_ONLY;
+}
+
+/** Hapus kode Kontributor. Kodenya langsung tidak bisa dipakai login lagi. */
+function wikiUserRemove(user, p) {
+  requireDM(user);
+  db.transaction(() => {
+    stmt.wikiUserDelete.run(p.id);
+    stmt.deleteOrphanSessions.run();
+  })();
+  return DM_ONLY;
+}
+
+module.exports = {
+  wikiUserAdd, wikiUserRemove,
+  cast, adjust, useItem, setItemQty,
+  enemyAdd, enemyAdjust, enemyEdit, enemyRemove,
+  statusAdd, statusUpdate, statusRemove,
+  canEdit, ActionError, DM_ONLY,
+};

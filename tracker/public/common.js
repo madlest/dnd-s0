@@ -1,0 +1,458 @@
+// common.js — fungsi bersama halaman pemain & DM.
+/* global io */
+
+/** Buat elemen. Teks selalu lewat textContent (aman dari HTML berbahaya). */
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') node.className = v;
+    else if (k === 'text') node.textContent = v;
+    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) {
+    if (c == null || c === false) continue;
+    node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return node;
+}
+
+let toastTimer;
+function toast(msg, kind = 'ok') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = kind;
+  t.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.style.display = 'none'; }, 3500);
+}
+
+/** Sambung ke server realtime. onState dipanggil setiap ada data baru. */
+function connect(onState) {
+  const socket = io({ transports: ['websocket', 'polling'] });
+  const conn = document.getElementById('conn');
+  const setConn = (on) => {
+    conn.textContent = on ? '● terhubung' : '● terputus, mencoba lagi…';
+    conn.className = `conn ${on ? 'on' : 'off'}`;
+  };
+  socket.on('connect', () => setConn(true));
+  socket.on('disconnect', () => setConn(false));
+  socket.on('connect_error', (err) => {
+    if (err.message === 'Belum login.' || err.message === 'Kode ini khusus wiki.') location.replace('/');
+    else setConn(false);
+  });
+  socket.on('state', onState);
+
+  /** Kirim aksi ke server, tampilkan hasilnya. */
+  function send(event, payload) {
+    return new Promise((resolve) => {
+      socket.timeout(8000).emit(event, payload, (err, res) => {
+        if (err) { toast('Server tidak merespons. Coba lagi.', 'error'); return resolve(false); }
+        if (res && res.error) { toast(res.error, 'error'); return resolve(false); }
+        resolve(true);
+      });
+    });
+  }
+  return { socket, send };
+}
+
+async function logout() {
+  await fetch('/api/logout', { method: 'POST' });
+  location.replace('/');
+}
+
+// Biaya cast di tampilan (hanya petunjuk; server tetap yang menentukan).
+function costOf(skill, boost, times) {
+  let mp = skill.mp || 0;
+  if (boost) mp += boost.mp * (boost.repeatable ? times : 1);
+  return { mp, hp: skill.hp || 0 };
+}
+
+const SLOT_ORDER = ['Passive', 'Cantrip 1', 'Cantrip 2', 'Spell Tier 1', 'Spell Tier 2', 'Spell Tier 3'];
+
+/**
+ * Meter HP/MP: angka, bar, tombol −5..+5, isian Set, dan (opsional) slider.
+ * onAdjust(value, mode) dipanggil dengan mode 'delta' atau 'set'.
+ */
+function createMeter(label, kind, onAdjust, opts = {}) {
+  let cur = 0;
+  let max = 0;
+  let dragging = false;
+  const value = el('span', { class: 'value' });
+  const fill = el('div');
+  const input = el('input', { type: 'number', inputmode: 'numeric', placeholder: 'Set', 'aria-label': `Set ${label}` });
+  const doSet = async () => {
+    if (input.value === '') return;
+    if (await onAdjust(input.value, 'set')) input.value = '';
+  };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSet(); });
+
+  // Slider: geser untuk melihat angka, lepas untuk menyimpan.
+  let slider = null;
+  if (opts.slider) {
+    slider = el('input', { type: 'range', class: `slider ${kind}`, min: 0, step: 1, 'aria-label': `Geser ${label}` });
+    slider.addEventListener('pointerdown', () => { dragging = true; });
+    slider.addEventListener('input', () => {
+      dragging = true;
+      show(Number(slider.value), true);
+    });
+    slider.addEventListener('change', async () => {
+      const v = Number(slider.value);
+      dragging = false;
+      if (v !== cur) await onAdjust(v, 'set');
+      render();
+    });
+  }
+
+  function show(v, preview) {
+    value.replaceChildren(
+      preview && v !== cur ? el('span', { class: 'preview', text: `${cur} → ` }) : '',
+      `${v}`, el('small', { text: ` / ${max}` }),
+    );
+    fill.style.width = `${max ? Math.round((v / max) * 100) : 0}%`;
+  }
+  function render() {
+    show(cur, false);
+    if (slider && !dragging) { slider.max = String(max); slider.value = String(cur); }
+  }
+
+  const node = el('div', { class: 'stat' },
+    el('div', { class: 'label' }, el('span', { class: 'name', text: label }), value),
+    el('div', { class: `bar ${kind}` }, fill),
+    slider,
+    el('div', { class: 'adjust' },
+      el('div', { class: 'steps' },
+        [-5, -1, +1, +5].map((d) => el('button', { type: 'button', text: d > 0 ? `+${d}` : `−${-d}`, onclick: () => onAdjust(d, 'delta') }))),
+      el('div', { class: 'setter' }, input, el('button', { type: 'button', text: 'OK', onclick: doSet })),
+    ),
+  );
+  return {
+    node,
+    set(c, m) { cur = c; max = m; render(); },
+  };
+}
+
+/**
+ * Kartu karakter: kepala, HP/MP, Inventory, daftar skill + Cast.
+ * Dibuat sekali, lalu update(char, inventory) dipanggil tiap ada perubahan
+ * supaya pilihan Boost / isian angka tidak hilang.
+ *
+ * opts.compact (dashboard DM): inventory & skill dilipat di dalam kartu.
+ * opts.dm: tampilkan kontrol khusus DM (slider, atur jumlah item).
+ */
+function createCharCard(initial, ruleset, send, opts = {}) {
+  let ch = initial;
+  const statCard = el('div', { class: 'card' });
+  const root = opts.compact ? statCard : el('div', {}, statCard);
+
+  // --- Kepala ---
+  const title = el('h2');
+  const chips = el('div', { class: 'chips' });
+  statCard.append(el('div', { class: 'char-head' }, el('div', {}, title, chips)));
+
+  // --- Status aktif ---
+  const statusBox = createStatusBox('char', () => ch.id, ruleset.statuses, send, { foldForm: opts.compact });
+  statCard.append(statusBox.node);
+
+  // --- HP / MP ---
+  const meters = {};
+  for (const stat of ['hp', 'mp']) {
+    meters[stat] = createMeter(stat.toUpperCase(), stat,
+      (value, mode) => send('adjust', { charId: ch.id, stat, value, mode }), { slider: opts.dm });
+    statCard.append(meters[stat].node);
+  }
+
+  // --- Inventory ---
+  const itemDefs = new Map((ruleset.items || []).map((i) => [i.name, i]));
+  const invList = el('div', { class: 'inv' });
+  const invCount = el('span');
+  const invBox = el('div', {}, invList);
+  if (opts.dm) invBox.append(addItemForm());
+  if (opts.compact) {
+    statCard.append(el('details', { class: 'fold' }, el('summary', {}, 'Inventory ', invCount), invBox));
+  } else {
+    root.append(el('div', { class: 'section-title' }, 'Inventory ', invCount), el('div', { class: 'card' }, invBox));
+  }
+
+  function addItemForm() {
+    const listId = `items-${ch.id}`;
+    const name = el('input', { list: listId, placeholder: 'Nama item', 'aria-label': 'Nama item', class: 'grow' });
+    const qty = el('input', { type: 'number', min: 1, value: 1, inputmode: 'numeric', 'aria-label': 'Jumlah', class: 'qty' });
+    const submit = async (e) => {
+      e.preventDefault();
+      const item = name.value.trim();
+      const n = Number.parseInt(qty.value, 10);
+      if (!item || !(n > 0)) return;
+      const have = (currentInv.find((r) => r.item === item) || { qty: 0 }).qty;
+      if (await send('setItemQty', { charId: ch.id, item, qty: have + n })) { name.value = ''; qty.value = 1; }
+    };
+    return el('form', { class: 'inv-add', onsubmit: submit },
+      el('datalist', { id: listId }, [...itemDefs.keys()].map((n) => el('option', { value: n }))),
+      name, qty, el('button', { type: 'submit', text: 'Tambah' }));
+  }
+
+  let currentInv = [];
+  function renderInv(inv) {
+    currentInv = inv;
+    const total = inv.reduce((a, r) => a + r.qty, 0);
+    invCount.textContent = `(${total})`;
+    invList.replaceChildren(...inv.map((r) => {
+      const def = itemDefs.get(r.item);
+      const usable = !(def && def.notUsable);
+      return el('div', { class: 'inv-row' },
+        el('div', { class: 'inv-main' },
+          el('div', {}, el('span', { class: 'inv-name', text: r.item }), el('span', { class: 'inv-qty', text: ` ×${r.qty}` })),
+          def ? el('div', { class: 'inv-eff', text: def.effect }) : el('div', { class: 'inv-eff', text: 'Item khusus' })),
+        el('div', { class: 'inv-act' },
+          opts.dm && el('button', { type: 'button', text: '−', 'aria-label': `Kurangi ${r.item}`, onclick: () => send('setItemQty', { charId: ch.id, item: r.item, qty: r.qty - 1 }) }),
+          opts.dm && el('button', { type: 'button', text: '+', 'aria-label': `Tambah ${r.item}`, onclick: () => send('setItemQty', { charId: ch.id, item: r.item, qty: r.qty + 1 }) }),
+          usable && el('button', {
+            type: 'button', class: 'use', text: def && def.healHp ? `Pakai (+${def.healHp} HP)` : 'Pakai',
+            onclick: async () => { if (await send('useItem', { charId: ch.id, item: r.item })) toast(`${r.item} dipakai.`); },
+          }),
+        ),
+      );
+    }));
+    if (!inv.length) invList.append(el('p', { class: 'muted small', style: 'margin:0', text: 'Inventory kosong.' }));
+  }
+
+  // --- Skill ---
+  const skillRows = [];
+  const skills = ruleset.skills
+    .filter((s) => s.cls === ch.class)
+    .sort((a, b) => SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot));
+  const list = el('div', { class: 'skills' });
+  for (const skill of skills) list.append(skillRow(skill));
+  if (!skills.length) list.append(el('p', { class: 'muted small', text: 'Belum ada data skill untuk class ini.' }));
+
+  if (opts.compact) {
+    statCard.append(el('details', { class: 'fold' }, el('summary', { text: `Skill (${skills.length})` }), list));
+  } else {
+    root.append(el('div', { class: 'section-title', text: 'Skill' }), list);
+  }
+
+  // --- Extra Skill (hanya ada di data DM) ---
+  const extras = (ruleset.extraSkills || []).filter((x) => x.cls === ch.class);
+  if (extras.length) {
+    statCard.append(el('details', { class: 'fold' },
+      el('summary', { text: `Extra Skill — DM only (${extras.length})` }),
+      el('div', { class: 'skills' }, extras.map((x) => el('div', { class: 'skill extra' },
+        el('div', { class: 'head' },
+          el('span', { class: 'title' }, el('span', { class: 'name', text: x.name }), el('span', { class: 'tag', text: `Lv ${x.level}` })),
+          el('span', { class: 'cost', text: `${x.mp} MP` })),
+        el('p', { text: x.desc }),
+      ))),
+    ));
+  }
+
+  function skillRow(skill) {
+    const boosts = ruleset.boosts.filter((b) => b.skill === skill.id);
+    const feats = ruleset.feats.filter((f) => f.skill === skill.id);
+    const isPassive = skill.slot === 'Passive';
+    const pick = { boostId: '', times: 1 };
+    const costEl = el('span', { class: 'cost' });
+    const btn = el('button', {
+      class: 'primary', type: 'button', text: 'Cast',
+      onclick: async () => {
+        btn.disabled = true;
+        const ok = await send('cast', { charId: ch.id, skillId: skill.id, boostId: pick.boostId || null, times: pick.times });
+        if (ok) toast(`${skill.name} di-cast.`);
+        refresh();
+      },
+    });
+
+    const name = `boost-${ch.id}-${skill.id}`;
+    const boostBox = boosts.length ? el('div', { class: 'boosts' },
+      el('label', { class: 'boost' },
+        el('input', { type: 'radio', name, checked: true, onchange: () => { pick.boostId = ''; refresh(); } }),
+        el('span', { class: 'muted', text: 'Tanpa Boost' })),
+      boosts.map((b) => {
+        const times = b.repeatable ? el('input', {
+          type: 'number', min: 1, max: 20, value: 1, inputmode: 'numeric', 'aria-label': 'Jumlah',
+          oninput: (e) => { pick.times = Math.max(1, Number.parseInt(e.target.value, 10) || 1); refresh(); },
+        }) : null;
+        return el('label', { class: 'boost' },
+          el('input', { type: 'radio', name, onchange: () => { pick.boostId = b.id; refresh(); } }),
+          el('span', { class: 'bcost', text: `+${b.mp}${b.repeatable ? '/x' : ''}` }),
+          el('span', { text: b.effect }),
+          times);
+      }),
+    ) : null;
+
+    const featBox = feats.length ? el('details', { class: 'feat' },
+      el('summary', { text: 'Feat' }),
+      feats.map((f) => el('p', { class: 'small', text: `${f.level ? `Level ${f.level}: ` : ''}${f.effect}` })),
+    ) : el('span');
+
+    const row = el('div', { class: 'skill' },
+      el('div', { class: 'head' },
+        el('span', { class: 'title' }, el('span', { class: 'name', text: skill.name }), el('span', { class: 'slot', text: skill.slot })),
+        costEl),
+      el('p', { text: skill.desc }),
+      boostBox,
+      el('div', { class: 'actions' }, featBox, !isPassive && btn),
+    );
+
+    function refresh() {
+      if (isPassive) { costEl.textContent = 'Passive'; return; }
+      const boost = boosts.find((b) => b.id === pick.boostId);
+      const cost = costOf(skill, boost, pick.times);
+      costEl.replaceChildren(`${cost.mp} MP`, cost.hp ? el('span', { class: 'hpc', text: ` + ${cost.hp} HP` }) : '');
+      const lackMp = ch.mp < cost.mp;
+      const lackHp = ch.hp < cost.hp;
+      btn.disabled = lackMp || lackHp;
+      btn.textContent = lackMp ? 'MP kurang' : lackHp ? 'HP kurang' : 'Cast';
+    }
+    skillRows.push(refresh);
+    return row;
+  }
+
+  function update(next, inv, statuses) {
+    ch = next;
+    if (statuses) statusBox.set(statuses);
+    title.textContent = ch.char_name || ch.id;
+    chips.replaceChildren(
+      el('span', { class: 'chip', text: ch.class }),
+      el('span', { class: 'chip', text: `Level ${ch.level}` }),
+      opts.showPlayer && ch.player_name ? el('span', { class: 'chip', text: ch.player_name }) : '',
+    );
+    meters.hp.set(ch.hp, ch.hp_max);
+    meters.mp.set(ch.mp, ch.mp_max);
+    if (inv) renderInv(inv);
+    skillRows.forEach((r) => r());
+  }
+
+  update(ch, opts.inventory || [], opts.statuses || []);
+  return { root, update };
+}
+
+/** Kartu musuh (DM-only): HP + slider, AC, catatan, ubah, hapus. */
+function createEnemyCard(initial, send, statusDefs, initialStatuses) {
+  let en = initial;
+  const statusBox = createStatusBox('enemy', () => en.id, statusDefs, send, { foldForm: true });
+  const title = el('h3', { class: 'enemy-name' });
+  const chips = el('div', { class: 'chips' });
+  const meter = createMeter('HP', 'hp', (value, mode) => send('enemyAdjust', { id: en.id, stat: 'hp', value, mode }), { slider: true });
+  // MP opsional: disembunyikan kalau musuh tidak punya MP (mp_max kosong).
+  const mpMeter = createMeter('MP', 'mp', (value, mode) => send('enemyAdjust', { id: en.id, stat: 'mp', value, mode }), { slider: true });
+
+  const notes = el('textarea', { rows: 2, placeholder: 'Catatan (status, posisi, dll.)', 'aria-label': 'Catatan musuh' });
+  notes.addEventListener('change', () => send('enemyEdit', { id: en.id, notes: notes.value }));
+
+  // Ubah nama / HP max / AC
+  const fName = el('input', { 'aria-label': 'Nama', class: 'grow' });
+  const fHp = el('input', { type: 'number', min: 1, 'aria-label': 'HP max', class: 'qty' });
+  const fMp = el('input', { type: 'number', min: 0, 'aria-label': 'MP max', class: 'qty', placeholder: '—' });
+  const fAc = el('input', { type: 'number', min: 0, 'aria-label': 'AC', class: 'qty' });
+  const editForm = el('form', {
+    class: 'enemy-edit',
+    onsubmit: async (e) => {
+      e.preventDefault();
+      if (await send('enemyEdit', { id: en.id, name: fName.value, hpMax: fHp.value, mpMax: fMp.value, ac: fAc.value })) editBox.open = false;
+    },
+  },
+  el('label', {}, 'Nama', fName), el('label', {}, 'HP max', fHp), el('label', {}, 'MP max', fMp), el('label', {}, 'AC', fAc),
+  el('button', { type: 'submit', class: 'primary', text: 'Simpan' }));
+  const editBox = el('details', { class: 'fold' }, el('summary', { text: 'Ubah' }), editForm);
+  editBox.addEventListener('toggle', () => {
+    if (editBox.open) { fName.value = en.name; fHp.value = en.hp_max; fMp.value = en.mp_max ?? ''; fAc.value = en.ac ?? ''; }
+  });
+
+  // Hapus: klik dua kali (tanpa dialog browser).
+  let armed = null;
+  const del = el('button', {
+    type: 'button', class: 'ghost danger', text: 'Hapus',
+    onclick: () => {
+      if (armed) { clearTimeout(armed); send('enemyRemove', { id: en.id }); return; }
+      del.textContent = 'Yakin hapus?';
+      armed = setTimeout(() => { armed = null; del.textContent = 'Hapus'; }, 3000);
+    },
+  });
+
+  const root = el('div', { class: 'card enemy' },
+    el('div', { class: 'char-head' }, el('div', {}, title, chips), del),
+    statusBox.node,
+    meter.node, mpMeter.node, notes, editBox);
+
+  function update(next, statuses) {
+    en = next;
+    if (statuses) statusBox.set(statuses);
+    title.textContent = en.name;
+    chips.replaceChildren(
+      en.ac != null ? el('span', { class: 'chip', text: `AC ${en.ac}` }) : '',
+      en.hp === 0 ? el('span', { class: 'chip down', text: 'Tumbang' }) : '',
+    );
+    root.classList.toggle('is-down', en.hp === 0);
+    meter.set(en.hp, en.hp_max);
+    const hasMp = en.mp_max != null;
+    mpMeter.node.hidden = !hasMp;
+    if (hasMp) mpMeter.set(en.mp, en.mp_max);
+    if (document.activeElement !== notes) notes.value = en.notes;
+  }
+  update(en, initialStatuses || []);
+  return { root, update };
+}
+
+function renderLog(ul, entries, opts = {}) {
+  ul.replaceChildren(...entries.map((e) => el('li', {},
+    // Waktu di database = UTC; tampilkan dalam jam lokal browser.
+    el('span', { class: 't', text: new Date(`${e.time.replace(' ', 'T')}Z`).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) }),
+    el('div', {},
+      el('div', {}, opts.showChar && e.char_id ? el('b', { text: `${e.char_id} · ` }) : '', e.action),
+      el('div', { class: 'meta' }, e.change ? el('span', { class: 'chg', text: e.change }) : '', e.change ? ' · ' : '', `oleh ${e.actor}`),
+    ),
+  )));
+  if (!entries.length) ul.append(el('li', { class: 'empty', text: 'Belum ada aksi.' }));
+}
+
+/**
+ * Daftar status aktif + form pasang status.
+ * target: 'char' | 'enemy'. defs: daftar status dari aturan (untuk saran nama, warna, batas stack).
+ */
+function createStatusBox(target, getId, defs, send, opts = {}) {
+  const byName = new Map((defs || []).map((d) => [d.name, d]));
+  const list = el('div', { class: 'st-list' });
+  const listId = `st-${target}-${Math.random().toString(36).slice(2, 8)}`;
+  const name = el('input', { list: listId, placeholder: 'Pasang status…', 'aria-label': 'Nama status', class: 'grow' });
+  const turns = el('input', { type: 'number', min: 1, max: 99, placeholder: 'turn', inputmode: 'numeric', 'aria-label': 'Jumlah turn (kosong = tanpa batas)', class: 'qty' });
+  const form = el('form', {
+    class: 'st-add',
+    onsubmit: async (e) => {
+      e.preventDefault();
+      if (!name.value.trim()) return;
+      if (await send('statusAdd', { target, id: getId(), status: name.value.trim(), turns: turns.value })) { name.value = ''; turns.value = ''; }
+    },
+  },
+  el('datalist', { id: listId }, (defs || []).map((d) => el('option', { value: d.name }, d.category))),
+  name, turns, el('button', { type: 'submit', text: '+', 'aria-label': 'Pasang status' }));
+
+  const node = el('div', { class: 'st-box' }, list,
+    opts.foldForm ? el('details', { class: 'st-more' }, el('summary', { text: '+ Status' }), form) : form);
+
+  function catClass(def) {
+    if (!def) return 'st-other';
+    if (def.category === 'Debuff') return 'st-debuff';
+    if (def.category === 'Mekanik Class') return 'st-class';
+    return 'st-buff';
+  }
+
+  function set(rows) {
+    list.replaceChildren(...rows.map((r) => {
+      const def = byName.get(r.status);
+      const max = (def && def.maxStack) || 1;
+      const tip = [def ? def.category : 'Status khusus', def && def.desc].filter(Boolean).join(' — ');
+      return el('span', { class: `st ${catClass(def)}`, title: tip },
+        el('b', { text: r.status }),
+        max > 1 ? el('span', { class: 'st-n', text: `×${r.stack}` }) : '',
+        r.turns != null ? el('span', { class: 'st-t', text: `${r.turns}t` }) : '',
+        max > 1 ? el('button', { type: 'button', text: '−', title: 'Kurangi stack', onclick: () => send('statusUpdate', { statusId: r.id, stackDelta: -1 }) }) : '',
+        max > 1 ? el('button', { type: 'button', text: '+', title: 'Tambah stack', disabled: r.stack >= max, onclick: () => send('statusUpdate', { statusId: r.id, stackDelta: 1 }) }) : '',
+        r.turns != null ? el('button', { type: 'button', text: '−1t', title: 'Kurangi 1 turn', onclick: () => send('statusUpdate', { statusId: r.id, turnsDelta: -1 }) }) : '',
+        el('button', { type: 'button', class: 'x', text: '✕', title: 'Lepas status', 'aria-label': `Lepas ${r.status}`, onclick: () => send('statusRemove', { statusId: r.id }) }),
+      );
+    }));
+    list.hidden = !rows.length;
+  }
+  return { node, set };
+}

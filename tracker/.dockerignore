@@ -1,0 +1,8 @@
+node_modules
+data
+test
+*.db
+*.db-*
+.env
+credentials*.json
+service-account*.json

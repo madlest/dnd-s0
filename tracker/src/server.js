@@ -1,0 +1,205 @@
+// server.js — web server + realtime (Socket.IO).
+const path = require('path');
+const http = require('http');
+const express = require('express');
+const { Server } = require('socket.io');
+
+const rules = require('./rules');
+const { stmt, login, whoIs, logout, seedIfEmpty, seedInventoryIfEmpty } = require('./db');
+const actions = require('./actions');
+const oauth = require('./oauth');
+
+const PORT = Number(process.env.PORT || 8792);
+const HOST = process.env.HOST || '127.0.0.1';
+// Di VM (di belakang nginx + HTTPS) set COOKIE_SECURE=1.
+const COOKIE_SECURE = process.env.COOKIE_SECURE === '1';
+const COOKIE_NAME = 'sid';
+
+const app = express();
+// nginx di mesin yang sama. Di Docker, nginx terlihat dari IP jaringan Docker (172.x),
+// jadi di VM set TRUST_PROXY=loopback,uniquelocal agar IP asli pemain terbaca (untuk batas login).
+app.set('trust proxy', (process.env.TRUST_PROXY || 'loopback').split(',').map((s) => s.trim()));
+app.use(express.json({ limit: '10kb' }));
+
+// ===== Cookie sederhana =====
+function readCookie(header, name) {
+  for (const part of String(header || '').split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return decodeURIComponent(v.join('='));
+  }
+  return null;
+}
+function setSessionCookie(res, token) {
+  const parts = [`${COOKIE_NAME}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${60 * 60 * 24 * 30}`];
+  if (COOKIE_SECURE) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+// ===== Batas percobaan login (anti tebak kode) =====
+const attempts = new Map(); // ip -> { n, since }
+function tooManyAttempts(ip) {
+  const now = Date.now();
+  const a = attempts.get(ip);
+  if (!a || now - a.since > 10 * 60 * 1000) {
+    attempts.set(ip, { n: 1, since: now });
+    return false;
+  }
+  a.n += 1;
+  return a.n > 10;
+}
+
+// Peran yang boleh membuka tracker. Kontributor hanya untuk wiki.
+const TRACKER_ROLES = new Set(['DM', 'Pemain']);
+
+// ===== Login wiki (OAuth2 untuk HedgeDoc) =====
+oauth.mount(app, {
+  readCookie, cookieName: COOKIE_NAME, setSessionCookie, tooManyAttempts,
+  clearAttempts: (ip) => attempts.delete(ip),
+});
+
+// ===== API =====
+app.post('/api/login', (req, res) => {
+  if (tooManyAttempts(req.ip)) return res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi 10 menit lagi.' });
+  const result = login(req.body && req.body.code);
+  if (!result) return res.status(401).json({ error: 'Kode salah.' });
+  attempts.delete(req.ip);
+  setSessionCookie(res, result.token);
+  res.json({ role: result.access.role, wikiUrl: oauth.WIKI_URL });
+});
+
+app.post('/api/logout', (req, res) => {
+  logout(readCookie(req.headers.cookie, COOKIE_NAME));
+  res.setHeader('Set-Cookie', `${COOKIE_NAME}=; Path=/; Max-Age=0`);
+  res.json({ ok: true });
+});
+
+app.get('/api/me', (req, res) => {
+  const user = whoIs(readCookie(req.headers.cookie, COOKIE_NAME));
+  if (!user) return res.status(401).json({ error: 'Belum login.' });
+  res.json({ role: user.role, charId: user.char_id, wikiUrl: oauth.WIKI_URL });
+});
+
+// ===== Halaman =====
+const PUBLIC = path.join(__dirname, '..', 'public');
+app.get('/', (req, res) => res.sendFile(path.join(PUBLIC, 'index.html')));
+app.get('/pemain', (req, res) => res.sendFile(path.join(PUBLIC, 'player.html')));
+app.get('/dm', (req, res) => res.sendFile(path.join(PUBLIC, 'dm.html')));
+// no-cache: browser selalu cek versi terbaru ke server (cukup refresh biasa / F5).
+app.use(express.static(PUBLIC, { index: false, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
+
+// ===== Realtime =====
+const server = http.createServer(app);
+const io = new Server(server);
+
+/** Data untuk pemain: hanya karakternya + aturan class-nya. TANPA Extra Skill. */
+function playerState(charId) {
+  const character = stmt.getChar.get(charId);
+  if (!character) return { error: 'Karakter tidak ditemukan.' };
+  return {
+    role: 'Pemain',
+    character,
+    rules: rules.playerRulesFor(character.class),
+    inventory: stmt.invFor.all(charId),
+    statuses: stmt.statusFor.all('char', charId),
+    log: stmt.recentLogFor.all(charId, 20),
+  };
+}
+
+function groupStatus(type) {
+  const out = {};
+  for (const r of stmt.statusAllOf.all(type)) {
+    (out[r.target_id] ||= []).push({ id: r.id, status: r.status, stack: r.stack, turns: r.turns, note: r.note });
+  }
+  return out;
+}
+
+/** Data untuk DM: semua karakter + inventory + musuh + aturan lengkap. */
+function dmState() {
+  const inventory = {};
+  for (const row of stmt.invAll.all()) (inventory[row.char_id] ||= []).push({ item: row.item, qty: row.qty });
+  return {
+    role: 'DM',
+    characters: stmt.allChars.all(),
+    inventory,
+    enemies: stmt.enemyAll.all(), // DM-ONLY
+    statuses: { char: groupStatus('char'), enemy: groupStatus('enemy') }, // status musuh = DM-ONLY
+    rules: rules.dmRules(),
+    log: stmt.recentLog.all(50),
+    wikiUsers: stmt.wikiUsers.all(), // DM-ONLY: kode Kontributor wiki
+    wikiUrl: oauth.WIKI_URL,
+  };
+}
+
+function broadcastChange(charId) {
+  io.to('dm').emit('state', dmState());
+  io.to(`char:${charId}`).emit('state', playerState(charId));
+}
+
+io.use((socket, next) => {
+  const token = readCookie(socket.handshake.headers.cookie, COOKIE_NAME);
+  const user = whoIs(token);
+  if (!user) return next(new Error('Belum login.'));
+  if (!TRACKER_ROLES.has(user.role)) return next(new Error('Kode ini khusus wiki.'));
+  socket.data.token = token;
+  next();
+});
+
+io.on('connection', (socket) => {
+  const user = whoIs(socket.data.token);
+  if (user.role === 'DM') {
+    socket.join('dm');
+    socket.emit('state', dmState());
+  } else {
+    socket.join(`char:${user.char_id}`);
+    socket.emit('state', playerState(user.char_id));
+  }
+
+  // Setiap aksi: cek ulang login (kode bisa saja sudah dicabut DM).
+  function handle(fn) {
+    return (payload, ack) => {
+      const reply = typeof ack === 'function' ? ack : () => {};
+      const current = whoIs(socket.data.token);
+      if (!current || !TRACKER_ROLES.has(current.role)) {
+        reply({ error: 'Sesi tidak berlaku. Silakan login ulang.' });
+        return socket.disconnect(true);
+      }
+      try {
+        const result = fn(current, payload || {});
+        reply({ ok: true });
+        if (result === actions.DM_ONLY) io.to('dm').emit('state', dmState());
+        else if (result) broadcastChange(result);
+      } catch (err) {
+        if (err instanceof actions.ActionError) return reply({ error: err.message });
+        console.error(err);
+        reply({ error: 'Terjadi kesalahan di server.' });
+      }
+    };
+  }
+
+  socket.on('cast', handle(actions.cast));
+  socket.on('adjust', handle(actions.adjust));
+  socket.on('useItem', handle(actions.useItem));
+  socket.on('setItemQty', handle(actions.setItemQty));
+  socket.on('enemyAdd', handle(actions.enemyAdd));
+  socket.on('enemyAdjust', handle(actions.enemyAdjust));
+  socket.on('enemyEdit', handle(actions.enemyEdit));
+  socket.on('enemyRemove', handle(actions.enemyRemove));
+  socket.on('statusAdd', handle(actions.statusAdd));
+  socket.on('statusUpdate', handle(actions.statusUpdate));
+  socket.on('statusRemove', handle(actions.statusRemove));
+  socket.on('wikiUserAdd', handle(actions.wikiUserAdd));
+  socket.on('wikiUserRemove', handle(actions.wikiUserRemove));
+});
+
+// ===== Mulai =====
+const codes = seedIfEmpty(rules);
+seedInventoryIfEmpty();
+if (codes) {
+  console.log('\n=== DATA CONTOH dibuat. Kode login: ===');
+  for (const [who, code] of Object.entries(codes)) console.log(`  ${who.padEnd(3)} : ${code}`);
+  console.log('(Lihat lagi kapan saja dengan: npm run codes)\n');
+}
+
+server.listen(PORT, HOST, () => {
+  console.log(`Tracker jalan di http://${HOST}:${PORT}`);
+});

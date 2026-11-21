@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard DM — DnD S0</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>Dashboard DM</h1>
+      <span id="conn" class="conn">● menghubungkan…</span>
+    </div>
+    <div class="top-actions">
+      <a class="button ghost" id="wikiLink" href="#" target="_blank" rel="noopener" hidden>Wiki</a>
+      <button class="ghost" type="button" onclick="logout()">Keluar</button>
+    </div>
+  </header>
+  <main>
+    <div class="dm-layout">
+      <div>
+        <div class="section-title" style="margin-top:0">Pemain</div>
+        <div class="dm-grid" id="chars"></div>
+
+        <div class="section-row">
+          <div class="section-title">Musuh <span id="enemyCount"></span></div>
+          <button type="button" class="ghost danger small" id="clearEnemies">Hapus semua</button>
+        </div>
+        <form class="card enemy-add" id="enemyForm">
+          <label class="grow">Nama <input name="name" required maxlength="40" placeholder="Goblin"></label>
+          <label>HP <input name="hpMax" type="number" min="1" required class="qty" inputmode="numeric"></label>
+          <label>MP <input name="mpMax" type="number" min="0" class="qty" inputmode="numeric" placeholder="—" title="Kosongkan kalau musuh tidak punya MP"></label>
+          <label>AC <input name="ac" type="number" min="0" class="qty" inputmode="numeric"></label>
+          <label>Jumlah <input name="count" type="number" min="1" max="20" value="1" class="qty" inputmode="numeric"></label>
+          <button type="submit" class="primary">Tambah</button>
+        </form>
+        <div class="dm-grid" id="enemies"></div>
+
+        <div class="section-title">Akses wiki (Kontributor)</div>
+        <div class="card wiki-users">
+          <p class="muted small">Kode ini hanya bisa dipakai untuk login & mengedit wiki. Pemain tidak bisa mengedit wiki. DM login wiki dengan kode DM.</p>
+          <ul id="wikiUsers"></ul>
+          <form class="enemy-add" id="wikiForm">
+            <label class="grow">Nama <input name="name" required maxlength="40" placeholder="Nama kontributor"></label>
+            <button type="submit" class="primary">Buat kode</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="card side">
+        <div class="section-title" style="margin-top:0">Log semua pemain</div>
+        <ul class="log" id="log"></ul>
+      </div>
+    </div>
+  </main>
+  <div id="toast"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/common.js"></script>
+  <script>
+    const cards = new Map();   // id karakter -> kartu
+    const enemyCards = new Map(); // id musuh -> kartu
+    let rulesKey = '';
+
+    /** Sinkronkan daftar kartu dengan data terbaru: buat yang baru, update yang ada, hapus yang hilang. */
+    function syncCards(container, map, rows, make, update) {
+      const seen = new Set();
+      for (const row of rows) {
+        seen.add(row.id);
+        const card = map.get(row.id);
+        if (card) update(card, row);
+        else { const c = make(row); map.set(row.id, c); container.append(c.root); }
+      }
+      for (const [id, card] of map) if (!seen.has(id)) { card.root.remove(); map.delete(id); }
+    }
+
+    const { send } = connect((state) => {
+      if (state.role !== 'DM') { location.replace('/pemain'); return; }
+      const grid = document.getElementById('chars');
+      const key = JSON.stringify(state.rules);
+      if (key !== rulesKey) { rulesKey = key; cards.clear(); grid.replaceChildren(); }
+
+      const invOf = (id) => state.inventory[id] || [];
+      const stOf = (type, id) => state.statuses[type][String(id)] || [];
+      syncCards(grid, cards, state.characters,
+        (ch) => createCharCard(ch, state.rules, send, { compact: true, showPlayer: true, dm: true, inventory: invOf(ch.id), statuses: stOf('char', ch.id) }),
+        (card, ch) => card.update(ch, invOf(ch.id), stOf('char', ch.id)));
+
+      syncCards(document.getElementById('enemies'), enemyCards, state.enemies,
+        (en) => createEnemyCard(en, send, state.rules.statuses, stOf('enemy', en.id)),
+        (card, en) => card.update(en, stOf('enemy', en.id)));
+      const alive = state.enemies.filter((e) => e.hp > 0).length;
+      document.getElementById('enemyCount').textContent = state.enemies.length ? `(${alive}/${state.enemies.length} hidup)` : '';
+      document.getElementById('clearEnemies').hidden = !state.enemies.length;
+
+      renderLog(document.getElementById('log'), state.log, { showChar: true });
+      renderWikiUsers(state.wikiUsers);
+      const wl = document.getElementById('wikiLink');
+      wl.hidden = !state.wikiUrl;
+      if (state.wikiUrl) wl.href = state.wikiUrl;
+    });
+
+    // Daftar Kontributor wiki. Hapus = klik dua kali.
+    let wikiKey = '';
+    function renderWikiUsers(users) {
+      const key = JSON.stringify(users);
+      if (key === wikiKey) return;
+      wikiKey = key;
+      const ul = document.getElementById('wikiUsers');
+      if (!users.length) { ul.replaceChildren(el('li', { class: 'muted small' }, 'Belum ada kontributor.')); return; }
+      ul.replaceChildren(...users.map((u) => {
+        const del = el('button', { type: 'button', class: 'ghost danger small' }, 'Hapus');
+        let t = null;
+        del.addEventListener('click', () => {
+          if (t) { clearTimeout(t); send('wikiUserRemove', { id: u.id }); return; }
+          del.textContent = 'Yakin?';
+          t = setTimeout(() => { t = null; del.textContent = 'Hapus'; }, 3000);
+        });
+        return el('li', {}, el('span', { class: 'grow' }, u.name), el('code', {}, u.code), del);
+      }));
+    }
+
+    document.getElementById('wikiForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      if (await send('wikiUserAdd', { name: f.elements.name.value })) f.reset();
+    });
+
+    document.getElementById('enemyForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const v = (n) => f.elements[n].value; // f.name = nama form, jadi pakai f.elements
+      const ok = await send('enemyAdd', { name: v('name'), hpMax: v('hpMax'), mpMax: v('mpMax'), ac: v('ac'), count: v('count') });
+      if (ok) { f.reset(); f.elements.name.focus(); }
+    });
+
+    // Hapus semua musuh: klik dua kali (tanpa dialog browser).
+    const clearBtn = document.getElementById('clearEnemies');
+    let armed = null;
+    clearBtn.addEventListener('click', () => {
+      if (armed) { clearTimeout(armed); armed = null; clearBtn.textContent = 'Hapus semua'; send('enemyRemove', { all: true }); return; }
+      clearBtn.textContent = 'Yakin hapus semua?';
+      armed = setTimeout(() => { armed = null; clearBtn.textContent = 'Hapus semua'; }, 3000);
+    });
+  </script>
+</body>
+</html>

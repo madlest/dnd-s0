@@ -1,0 +1,10 @@
+# Rahasia & data (jangan pernah di-commit)
+.env
+deploy/.env
+*.db
+*.db-*
+credentials*.json
+service-account*.json
+
+node_modules/
+tracker/data/
