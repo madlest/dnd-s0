@@ -135,8 +135,10 @@ db.exec(`
 `);
 // Musuh milik encounter. NULL = musuh lama tanpa encounter.
 addColumnIfMissing('enemies', 'encounter_id', 'INTEGER');
-// Encounter tetap "Di luar combat": tiap orang tetap punya giliran (aksi & jalan) di luar combat.
+// Encounter tetap "Penjelajahan": tiap orang tetap punya giliran (aksi & jalan) di luar combat.
 addColumnIfMissing('encounters', 'is_default', 'INTEGER NOT NULL DEFAULT 0');
+// Nama lama "Di luar combat" → "Penjelajahan" (padanan exploring, 2026-11-21).
+db.prepare("UPDATE encounters SET name = 'Penjelajahan' WHERE is_default = 1 AND name = 'Di luar combat'").run();
 
 // Tabel akses lama (tanpa peran Kontributor): buat ulang, data kode lama tetap.
 if (!db.prepare("SELECT sql FROM sqlite_master WHERE name = 'access'").get().sql.includes('Kontributor')) {
@@ -241,15 +243,15 @@ const stmt = {
 };
 
 /**
- * Pastikan encounter tetap "Di luar combat" ada; musuh tanpa encounter & semua karakter ikut gilirannya.
+ * Pastikan encounter tetap "Penjelajahan" ada; musuh tanpa encounter & semua karakter ikut gilirannya.
  * Dipanggil saat start dan setelah data berubah dari luar (mis. Sheet).
- * @returns {number} id encounter "Di luar combat"
+ * @returns {number} id encounter "Penjelajahan"
  */
 function ensureDefaultEncounter() {
   return db.transaction(() => {
     let enc = stmt.encDefault.get();
     if (!enc) {
-      const id = db.prepare("INSERT INTO encounters (name, is_default) VALUES ('Di luar combat', 1)").run().lastInsertRowid;
+      const id = db.prepare("INSERT INTO encounters (name, is_default) VALUES ('Penjelajahan', 1)").run().lastInsertRowid;
       enc = stmt.encGet.get(id);
     }
     for (const { id } of stmt.enemiesLoose.all()) {

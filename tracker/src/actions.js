@@ -180,7 +180,7 @@ function setItemQty(user, p) {
 /** Tambah musuh. count > 1 → "Goblin 1", "Goblin 2", ... */
 function enemyAdd(user, p) {
   requireDM(user);
-  // Tanpa encounter = masuk "Di luar combat" (tiap orang tetap punya giliran).
+  // Tanpa encounter = masuk "Penjelajahan" (tiap orang tetap punya giliran).
   const enc = getEncounter(p.encounterId == null || p.encounterId === '' ? ensureDefaultEncounter() : p.encounterId);
   const name = cleanText(p.name, 40, 'Nama musuh');
   const hpMax = parseIntIn(p.hpMax, 1, 99999, 'HP');
@@ -414,7 +414,7 @@ function charAdd(user, p) {
     const id = nextCharId();
     stmt.insertChar.run({ id, player_name: playerName, char_name: charName, class: cls.name, level, hp: cls.hpMax, hp_max: cls.hpMax, mp: cls.mpMax, mp_max: cls.mpMax });
     stmt.insertAccess.run(newUniqueCode(), 'Pemain', id);
-    stmt.partAdd.run(ensureDefaultEncounter(), 'char', id, null); // ikut giliran "Di luar combat"
+    stmt.partAdd.run(ensureDefaultEncounter(), 'char', id, null); // ikut giliran "Penjelajahan"
     stmt.insertLog.run(id, 'DM', 'Karakter baru', `${charName} (${cls.name} Lv ${level})`);
     return ALL;
   })();
@@ -470,7 +470,7 @@ function encEdit(user, p) {
 function encDelete(user, p) {
   requireDM(user);
   const enc = getEncounter(p.id);
-  if (enc.is_default) throw new ActionError('"Di luar combat" tidak bisa dihapus.');
+  if (enc.is_default) throw new ActionError('"Penjelajahan" tidak bisa dihapus.');
   db.transaction(() => {
     for (const { id } of stmt.enemiesOf.all(enc.id)) removeEnemy(id);
     stmt.encDelete.run(enc.id);
@@ -544,11 +544,11 @@ function encStart(user, p) {
   db.transaction(() => {
     const running = stmt.encRunning.get();
     if (running && running.id !== enc.id) {
-      // "Di luar combat" hanya dijeda (posisi giliran disimpan); combat lain diselesaikan.
+      // "Penjelajahan" hanya dijeda (posisi giliran disimpan); combat lain diselesaikan.
       if (running.is_default) stmt.encSetTurn.run({ id: running.id, state: 'persiapan', round: running.round, current: running.current_participant });
       else stmt.encSetTurn.run({ id: running.id, state: 'selesai', round: running.round, current: null });
     }
-    // "Di luar combat" yang dijeda dilanjutkan dari posisi terakhir; encounter lain mulai dari ronde 1.
+    // "Penjelajahan" yang dijeda dilanjutkan dari posisi terakhir; encounter lain mulai dari ronde 1.
     if (enc.is_default && enc.round > 0 && order.some((x) => x.id === enc.current_participant)) {
       stmt.encSetTurn.run({ id: enc.id, state: 'berjalan', round: enc.round, current: enc.current_participant });
     } else {
@@ -748,7 +748,7 @@ function encEnd(user, p) {
       return;
     }
     stmt.encSetTurn.run({ id: enc.id, state: 'selesai', round: enc.round, current: null });
-    // Combat selesai → giliran "Di luar combat" otomatis lanjut.
+    // Combat selesai → giliran "Penjelajahan" otomatis lanjut.
     const def = stmt.encDefault.get();
     if (def && !stmt.encRunning.get()) {
       const order = orderOf(def.id);

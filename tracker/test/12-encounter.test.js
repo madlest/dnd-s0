@@ -95,12 +95,12 @@ module.exports = async (t) => {
   await dm.emit2('enemyRemove', { all: true, encounterId: enc0.id });
   check('hapus semua musuh hanya di encounter yang dipilih', !D().enemies.some((e) => e.encounter_id === enc0.id) && D().enemies.some((e) => e.name === 'Serigala'));
 
-  // ===== Di luar combat (encounter tetap) & pindah musuh =====
+  // ===== Penjelajahan (encounter tetap) & pindah musuh =====
   const def = () => D().encounters.find((e) => e.is_default);
-  check('encounter tetap "Di luar combat" ada + semua pemain ikut', def() && def().name === 'Di luar combat' && D().characters.every((c) => def().participants.some((x) => x.ref_id === c.id)));
-  check('"Di luar combat" tidak bisa dihapus', !!(await dm.emit2('encDelete', { id: def().id })).error);
+  check('encounter tetap "Penjelajahan" ada + semua pemain ikut', def() && def().name === 'Penjelajahan' && D().characters.every((c) => def().participants.some((x) => x.ref_id === c.id)));
+  check('"Penjelajahan" tidak bisa dihapus', !!(await dm.emit2('encDelete', { id: def().id })).error);
   await dm.emit2('enemyAdd', { name: 'Kelelawar', hpMax: 4, count: 2 });
-  check('musuh tanpa pilihan encounter → masuk "Di luar combat" + punya giliran', D().enemies.filter((e) => e.name.startsWith('Kelelawar') && e.encounter_id === def().id).length === 2 &&
+  check('musuh tanpa pilihan encounter → masuk "Penjelajahan" + punya giliran', D().enemies.filter((e) => e.name.startsWith('Kelelawar') && e.encounter_id === def().id).length === 2 &&
     def().participants.filter((x) => x.name.startsWith('Kelelawar')).length === 2);
   check('pemain tidak bisa memindahkan musuh', !!(await p1.emit2('enemyMove', { id: D().enemies.find((e) => e.name === 'Kelelawar 2').id, encounterId: enc0.id })).error);
   const bat2 = D().enemies.find((e) => e.name === 'Kelelawar 2');
@@ -112,17 +112,17 @@ module.exports = async (t) => {
   check('pindah ke encounter baru', gk && gk.participants.some((x) => x.name === 'Kelelawar 1') && D().enemies.find((e) => e.id === bat.id).encounter_id === gk.id);
   await dm.emit2('encDelete', { id: gk.id });
 
-  // Jeda & lanjut "Di luar combat"
+  // Jeda & lanjut "Penjelajahan"
   await dm.emit2('encEnd', { id: enc0.id });
-  check('combat selesai → "Di luar combat" otomatis berjalan', enc().state === 'selesai' && def().state === 'berjalan' && p1.last().encounter && p1.last().encounter.name === 'Di luar combat');
+  check('combat selesai → "Penjelajahan" otomatis berjalan', enc().state === 'selesai' && def().state === 'berjalan' && p1.last().encounter && p1.last().encounter.name === 'Penjelajahan');
   await dm.emit2('encNext', { id: def().id });
   const defCur = def().current_participant;
   await dm.emit2('encStart', { id: enc0.id });
-  check('combat dimulai → "Di luar combat" dijeda (posisi disimpan)', def().state === 'persiapan' && def().current_participant === defCur && p1.last().encounter.name === 'Gua Goblin');
+  check('combat dimulai → "Penjelajahan" dijeda (posisi disimpan)', def().state === 'persiapan' && def().current_participant === defCur && p1.last().encounter.name === 'Gua Goblin');
   await dm.emit2('encEnd', { id: enc0.id });
   check('lanjut dari posisi terakhir', def().state === 'berjalan' && def().current_participant === defCur);
   await dm.emit2('encEnd', { id: def().id });
-  check('"Di luar combat" bisa dijeda manual: pemain tidak melihat giliran', def().state === 'persiapan' && p1.last().encounter === null);
+  check('"Penjelajahan" bisa dijeda manual: pemain tidak melihat giliran', def().state === 'persiapan' && p1.last().encounter === null);
   await dm.emit2('encDelete', { id: hutan.id });
   check('hapus encounter → musuhnya ikut terhapus', !D().encounters.some((e) => e.id === hutan.id) && !D().enemies.some((e) => e.name === 'Serigala'));
 };
