@@ -61,6 +61,8 @@ Diputuskan 2026-11-21. Detail VM: lihat bagian "Server" di bawah.
   - Angka di wiki **tidak ditulis langsung**, pakai penanda seperti `{{Warrior.ShieldSlam.MP}}`. Tracker menampilkan versi wiki yang penandanya sudah diganti angka dari data.
   - Extra Skill **tidak boleh** ditulis di wiki; hanya di Sheet (tab ExtraSkill).
   - Tampilan wiki di tracker: **tiap heading bisa dilipat/dibuka** seperti Obsidian (bertingkat, ## melipat ### di bawahnya).
+  - Dibangun 2026-11-21 (`tracker/src/wiki.js`, `public/wiki.html`, markdown-it dengan HTML mentah dimatikan). Daftar catatan dari tab **Wiki** di Sheet (Judul, Link, Urutan); hanya catatan di daftar yang bisa dibuka. Isi diambil dari HedgeDoc lewat `WIKI_INTERNAL_URL` (`/<id>/download`, cache 10 detik); catatan harus bisa dibaca tamu.
+  - Penanda: `{{Class.HPMax}}`, `{{Class.Skill.MP}}`, `{{Class.Skill.Boost2.MP}}`, `{{Item.Nama.PulihHP}}`, `{{Status.Nama.MaksStack}}` (huruf besar/kecil & spasi diabaikan). Penanda tidak dikenal tampil merah. Extra Skill tidak pernah diisi.
 - **Versi**: pakai versi stabil terbaru yang cocok. Saat ini Node.js 26 LTS (lokal di `~/.local/opt/node`, bukan Node 18 bawaan sistem). npm 11 memblokir install script; library yang butuh (better-sqlite3) disetujui di `allowScripts` package.json.
 - **Data aturan**: Google Sheets (class, skill, boost, feat, item, status, ExtraSkill, akses). Dibaca server lewat service account. Sheet privat: hanya DM dan service account, **tidak pernah "Anyone with link"**.
 - **Data sesi**: SQLite di VM (HP, MP, status aktif, inventori, log) sebagai tempat kerja utama.

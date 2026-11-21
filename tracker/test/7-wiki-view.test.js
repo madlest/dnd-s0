@@ -1,0 +1,35 @@
+// Tampilan wiki di tracker: penanda {{...}}, HTML aman, Extra Skill tidak bocor, akses.
+module.exports = async (t) => {
+  const { codes, check, BASE } = t;
+  const get = (url, cookie) => fetch(`${BASE}${url}`, { headers: cookie ? { cookie } : {} });
+  const p1 = (await t.login(codes.K1)).cookie;
+  const dm = (await t.login(codes.DM)).cookie;
+
+  check('tanpa login ditolak', (await get('/api/wiki')).status === 401);
+  const lp = await (await get('/api/wiki', p1)).json();
+  check('pemain melihat daftar catatan', lp.pages.some((p) => p.id === 'contoh-aturan'));
+  check('pemain tidak dapat tombol edit', lp.editBase === null);
+  const ld = await (await get('/api/wiki', dm)).json();
+  check('DM dapat tombol edit', ld.editBase === 'https://wiki.contoh.test');
+
+  const r = await get('/api/wiki/contoh-aturan', p1);
+  const pg = await r.json();
+  const h = pg.html || '';
+  check('catatan tampil', r.status === 200 && h.includes('<h2>Warrior</h2>'), String(r.status));
+  check('metadata YAML dibuang', !h.includes('tags: uji'));
+  check('{{Warrior.HPMax}} → 50', />50<\/span>/.test(h));
+  check('spasi & huruf diabaikan: Shield Slam MP → 20', h.includes('>20</span> MP'));
+  check('Boost MP → 10', h.includes('boost <span class="ph" title="{{Warrior.ShieldSlam.Boost.MP}}">10</span>'));
+  check('Item & Status', h.includes('>15</span> HP') && h.includes('Tenet <span class="ph" title="{{Status.Tenet.MaksStack}}">3</span>'));
+  check('penanda salah ditandai', h.includes('ph bad') && pg.unresolved.includes('Warrior.Tidak.Ada'));
+  check('Extra Skill TIDAK pernah diisi', !h.includes('>25<') && pg.unresolved.some((u) => u.includes('Extra Skill')));
+  check('HTML mentah tidak dijalankan', !h.includes('<script>') && h.includes('&lt;script&gt;'));
+  check('link javascript: dibuang', !h.includes('href="javascript:'));
+  check('link ke catatan di daftar dibuka di tracker', h.includes('href="/wiki#contoh-aturan"'));
+
+  check('catatan di luar daftar ditolak', (await get('/api/wiki/features', p1)).status === 404);
+  check('id aneh ditolak', (await get('/api/wiki/..%2F..%2Fetc', p1)).status === 404);
+  const kode = await t.login('SALAHKODE');
+  check('kode salah tidak bisa baca', (await get('/api/wiki/contoh-aturan', kode.cookie)).status === 401);
+  check('halaman /wiki ada', (await get('/wiki')).status === 200);
+};

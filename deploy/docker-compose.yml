@@ -14,6 +14,8 @@ services:
       WIKI_OAUTH_SECRET: ${WIKI_OAUTH_SECRET}
       WIKI_OAUTH_REDIRECT: https://wiki.madlest.my.id/auth/oauth2/callback
       WIKI_URL: https://wiki.madlest.my.id
+      # Tracker membaca isi catatan wiki langsung lewat jaringan Docker (untuk halaman /wiki).
+      WIKI_INTERNAL_URL: http://wiki:3000
       # Sinkron Google Sheets (kosongkan SHEET_ID di .env untuk mematikan).
       SHEET_ID: ${SHEET_ID:-}
       GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google.json

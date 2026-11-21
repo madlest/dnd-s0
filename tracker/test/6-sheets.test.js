@@ -45,6 +45,9 @@ function fakeSheet(tabs) {
     async append(tab, rows) {
       data[tab].values.push(...rows.map((r) => [...r]));
     },
+    async addTabs(names) {
+      for (const n of names) data[n] = { sheetId: id++, values: [] };
+    },
     /** Baris tab sebagai objek {judul: nilai}. */
     rows(tab) {
       const [head, ...rest] = trim(data[tab].values);

@@ -8,6 +8,7 @@ const rules = require('./rules');
 const { stmt, login, whoIs, logout, seedIfEmpty, seedInventoryIfEmpty } = require('./db');
 const actions = require('./actions');
 const oauth = require('./oauth');
+const wiki = require('./wiki');
 
 // Sinkron Google Sheets: aktif kalau SHEET_ID & file kunci service account diisi.
 const SHEET_ID = process.env.SHEET_ID || '';
@@ -84,11 +85,38 @@ app.get('/api/me', (req, res) => {
   res.json({ role: user.role, charId: user.char_id, wikiUrl: oauth.WIKI_URL });
 });
 
+// ===== Wiki (baca catatan HedgeDoc di tracker) =====
+/** Pemain & DM saja (Kontributor memakai wiki langsung). */
+function trackerUser(req, res) {
+  const user = whoIs(readCookie(req.headers.cookie, COOKIE_NAME));
+  if (!user || !TRACKER_ROLES.has(user.role)) { res.status(401).json({ error: 'Belum login.' }); return null; }
+  return user;
+}
+
+app.get('/api/wiki', (req, res) => {
+  const user = trackerUser(req, res);
+  if (!user) return;
+  res.json({
+    role: user.role,
+    pages: rules.wikiPages().map((p) => ({ id: p.id, title: p.title })),
+    editBase: user.role === 'DM' ? wiki.WIKI_URL || null : null, // tombol "Edit di wiki" hanya untuk DM
+  });
+});
+
+app.get('/api/wiki/:id', async (req, res) => {
+  const user = trackerUser(req, res);
+  if (!user) return;
+  const p = await wiki.page(req.params.id);
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(p.status).json(p);
+});
+
 // ===== Halaman =====
 const PUBLIC = path.join(__dirname, '..', 'public');
 app.get('/', (req, res) => res.sendFile(path.join(PUBLIC, 'index.html')));
 app.get('/pemain', (req, res) => res.sendFile(path.join(PUBLIC, 'player.html')));
 app.get('/dm', (req, res) => res.sendFile(path.join(PUBLIC, 'dm.html')));
+app.get('/wiki', (req, res) => res.sendFile(path.join(PUBLIC, 'wiki.html')));
 // no-cache: browser selalu cek versi terbaru ke server (cukup refresh biasa / F5).
 app.use(express.static(PUBLIC, { index: false, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
 

@@ -19,6 +19,8 @@ var TABS_ = [
   { name: 'Item', headers: ['Nama', 'Efek', 'Pulih HP', 'Bisa Dipakai'] },
   // Maks Stack kosong = tidak bertumpuk.
   { name: 'Status', headers: ['Nama', 'Kategori', 'Deskripsi', 'Maks Stack'] },
+  // Catatan wiki yang tampil di tracker (menu Wiki). Link = alamat catatan HedgeDoc.
+  { name: 'Wiki', headers: ['Judul', 'Link', 'Urutan'] },
   // --- Data sesi (sinkron dua arah dengan tracker; ID kosong = dibuatkan tracker) ---
   // Peran: DM, Pemain, atau Kontributor (khusus edit wiki, wajib isi Nama). Kode kosong = dibuatkan tracker.
   { name: 'Akses', lock: true, headers: ['ID', 'Kode', 'Peran', 'ID Karakter', 'Nama'] },

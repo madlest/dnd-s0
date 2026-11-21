@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wiki — DnD S0</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>Wiki DnD S0</h1>
+    </div>
+    <div class="top-actions">
+      <a class="button ghost" id="back" href="/">Kembali</a>
+      <button class="ghost" type="button" onclick="logout()">Keluar</button>
+    </div>
+  </header>
+  <main>
+    <div class="wiki-layout">
+      <nav class="card wiki-nav" aria-label="Daftar catatan">
+        <div class="section-title" style="margin-top:0">Catatan</div>
+        <ul id="pages"></ul>
+      </nav>
+      <article class="card wiki-page">
+        <div class="wiki-tools">
+          <h2 id="title">Wiki</h2>
+          <div class="wiki-tools-buttons">
+            <button type="button" class="ghost small" id="openAll">Buka semua</button>
+            <button type="button" class="ghost small" id="closeAll">Tutup semua</button>
+            <button type="button" class="ghost small" id="reload">Muat ulang</button>
+            <a class="button ghost small" id="edit" target="_blank" rel="noopener" hidden>Edit di wiki</a>
+          </div>
+        </div>
+        <p class="muted small" id="info"></p>
+        <div class="wiki-content" id="content"></div>
+      </article>
+    </div>
+  </main>
+  <div id="toast"></div>
+
+  <script src="/common.js"></script>
+  <script>
+    let list = { pages: [], editBase: null };
+    const $ = (id) => document.getElementById(id);
+
+    /**
+     * Lipat bertingkat per heading (seperti Obsidian): setiap heading jadi <details>,
+     * isinya semua elemen sampai heading berikutnya yang levelnya sama atau lebih tinggi.
+     */
+    function foldHeadings(root) {
+      const nodes = [...root.childNodes];
+      root.replaceChildren();
+      const stack = [{ level: 0, body: root }];
+      for (const n of nodes) {
+        const m = n.nodeType === 1 && /^H([1-6])$/.exec(n.tagName);
+        if (!m) { stack[stack.length - 1].body.append(n); continue; }
+        const level = Number(m[1]);
+        while (stack[stack.length - 1].level >= level) stack.pop();
+        const details = el('details', { class: `fold fold-h${level}`, open: true });
+        const summary = el('summary');
+        summary.append(n);
+        const body = el('div', { class: 'fold-body' });
+        details.append(summary, body);
+        stack[stack.length - 1].body.append(details);
+        stack.push({ level, body });
+      }
+    }
+
+    function renderNav(activeId) {
+      const ul = $('pages');
+      if (!list.pages.length) {
+        ul.replaceChildren(el('li', { class: 'muted small' }, 'Belum ada catatan. DM menambahkannya di tab "Wiki" di Sheet.'));
+        return;
+      }
+      ul.replaceChildren(...list.pages.map((p) =>
+        el('li', {}, el('a', { href: `#${p.id}`, class: p.id === activeId ? 'active' : null }, p.title))));
+    }
+
+    async function show(id) {
+      renderNav(id);
+      const edit = $('edit');
+      edit.hidden = !(list.editBase && id);
+      if (list.editBase && id) edit.href = `${list.editBase}/${id}`;
+      if (!id) { $('title').textContent = 'Wiki'; $('content').replaceChildren(); $('info').textContent = ''; return; }
+
+      $('info').textContent = 'Memuat…';
+      const r = await fetch(`/api/wiki/${encodeURIComponent(id)}`);
+      if (r.status === 401) { location.replace('/'); return; }
+      const data = await r.json().catch(() => ({ error: 'Jawaban server tidak terbaca.' }));
+      const meta = list.pages.find((p) => p.id === id);
+      $('title').textContent = data.title || (meta && meta.title) || 'Wiki';
+      document.title = `${$('title').textContent} — Wiki DnD S0`;
+      if (!r.ok) { $('info').textContent = data.error || 'Gagal memuat catatan.'; $('content').replaceChildren(); return; }
+
+      const box = $('content');
+      box.innerHTML = data.html; // HTML sudah dibersihkan di server (markdown-it tanpa HTML mentah)
+      foldHeadings(box);
+      $('info').textContent = data.unresolved.length && list.editBase
+        ? `⚠ ${data.unresolved.length} penanda tidak dikenal (ditandai merah).`
+        : '';
+    }
+
+    const current = () => decodeURIComponent(location.hash.slice(1));
+
+    async function init() {
+      const r = await fetch('/api/wiki');
+      if (r.status === 401) { location.replace('/'); return; }
+      list = await r.json();
+      $('back').href = list.role === 'DM' ? '/dm' : '/pemain';
+      if (!current() && list.pages.length) { location.replace(`#${list.pages[0].id}`); }
+      show(current());
+    }
+
+    window.addEventListener('hashchange', () => show(current()));
+    $('reload').addEventListener('click', () => show(current()));
+    $('openAll').addEventListener('click', () => document.querySelectorAll('#content details').forEach((d) => { d.open = true; }));
+    $('closeAll').addEventListener('click', () => document.querySelectorAll('#content details').forEach((d) => { d.open = false; }));
+    init();
+  </script>
+</body>
+</html>

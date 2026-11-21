@@ -277,6 +277,12 @@ function createSync({ client, onChange = () => {}, onCycle = () => {}, timeZone 
     let changed = false;
     try {
       let data = await client.read(ranges);
+      // Tab yang belum ada (mis. tab baru "Wiki") dibuat otomatis.
+      const missingTabs = Object.keys(expectedHeaders).filter((t) => !data[t]);
+      if (missingTabs.length) {
+        await client.addTabs(missingTabs);
+        data = await client.read(ranges);
+      }
       const fixes = headerFixes(data, expectedHeaders);
       if (fixes.length) {
         await client.write(fixes);

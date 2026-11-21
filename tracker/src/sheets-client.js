@@ -81,6 +81,15 @@ function createSheetsClient(spreadsheetId, keyFile) {
       });
     },
 
+    /** Buat tab baru (kosong). Judul kolom ditulis kemudian oleh sync.js. */
+    async addTabs(names) {
+      if (!names.length) return;
+      await api.spreadsheets.batchUpdate({
+        spreadsheetId,
+        requestBody: { requests: names.map((title) => ({ addSheet: { properties: { title } } })) },
+      });
+    },
+
     /** Tambah baris di bawah data terakhir (dipakai untuk Log). */
     async append(tab, rows) {
       if (!rows.length) return;

@@ -16,7 +16,7 @@
       <span id="conn" class="conn">● menghubungkan…</span>
     </div>
     <div class="top-actions">
-      <a class="button ghost" id="wikiLink" href="#" target="_blank" rel="noopener" hidden>Wiki</a>
+      <a class="button ghost" href="/wiki">Wiki</a>
       <button class="ghost" type="button" onclick="logout()">Keluar</button>
     </div>
   </header>
@@ -124,9 +124,6 @@
       renderLog(document.getElementById('log'), state.log, { showChar: true });
       renderWikiUsers(state.wikiUsers);
       renderSync(state.sync);
-      const wl = document.getElementById('wikiLink');
-      wl.hidden = !state.wikiUrl;
-      if (state.wikiUrl) wl.href = state.wikiUrl;
     });
 
     socket.on('sync', renderSync);

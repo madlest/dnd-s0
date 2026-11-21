@@ -75,6 +75,10 @@ const SAMPLE = {
     { name: 'Crest', category: 'Mekanik Class', desc: 'Penanda Magician.', maxStack: 999 },
     { name: 'Katalis', category: 'Mekanik Class', desc: 'Bahan Alchemist (dibuat dengan Brew).', maxStack: 999 },
   ],
+  // Daftar catatan wiki (HedgeDoc) yang tampil di tracker. Dari tab "Wiki" di Sheet.
+  wiki: [
+    { id: 'contoh-aturan', title: '[CONTOH] Aturan', order: 1 },
+  ],
   // DM-ONLY. Tidak boleh pernah dikirim ke pemain.
   extraSkills: [
     { cls: 'Warrior', level: 3, name: '[CONTOH] Extra Skill Rahasia', mp: 25, desc: 'Kalau pemain bisa melihat ini, ada bug kebocoran spoiler.' },
@@ -97,6 +101,7 @@ function setRules(raw) {
     items: raw.items,
     statuses: raw.statuses,
     extraSkills: raw.extraSkills,
+    wiki: raw.wiki || [],
   };
 }
 
@@ -136,6 +141,11 @@ function playerRulesFor(clsName) {
   };
 }
 
+/** Daftar catatan wiki (id HedgeDoc + judul), urut. Bukan rahasia. */
+function wikiPages() {
+  return current.wiki;
+}
+
 /** Data mentah terakhir (bentuk yang diterima setRules). Dipakai sinkron Sheets. */
 function getRaw() {
   return currentRaw;
@@ -146,4 +156,4 @@ function dmRules() {
   return current;
 }
 
-module.exports = { setRules, getRaw, getClass, getSkill, getBoost, getItem, getStatus, playerRulesFor, dmRules };
+module.exports = { setRules, getRaw, wikiPages, getClass, getSkill, getBoost, getItem, getStatus, playerRulesFor, dmRules };

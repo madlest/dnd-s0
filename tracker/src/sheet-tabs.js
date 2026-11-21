@@ -337,6 +337,8 @@ const RULE_HEADERS = {
   ExtraSkill: ['Class', 'Level Buka', 'Nama', 'Biaya MP', 'Deskripsi'],
   Item: ['Nama', 'Efek', 'Pulih HP', 'Bisa Dipakai'],
   Status: ['Nama', 'Kategori', 'Deskripsi', 'Maks Stack'],
+  // Catatan wiki yang tampil di tracker. Link = alamat catatan HedgeDoc.
+  Wiki: ['Judul', 'Link', 'Urutan'],
 };
 
 const LOG_HEADERS = ['Waktu', 'ID Karakter', 'Pelaku', 'Aksi', 'Perubahan'];
@@ -482,7 +484,34 @@ function parseRules(data, warn) {
     }
   }
 
-  return { classes, skills, boosts, feats, items, statuses, extraSkills };
+  let wiki = old.wiki || [];
+  const wikiRows = rowsOf('Wiki');
+  if (wikiRows) {
+    wiki = [];
+    for (const { row, o } of wikiRows) {
+      const id = noteIdFrom(o.Link);
+      const order = num(o.Urutan);
+      if (!id) { warn('Wiki', row, `Link "${o.Link}" bukan alamat catatan wiki, baris dilewati`); continue; }
+      if (wiki.some((w) => w.id === id)) { warn('Wiki', row, 'catatan dobel, baris dilewati'); continue; }
+      wiki.push({ id, title: o.Judul || id, order: order ?? 9999 });
+    }
+    wiki.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
+  }
+
+  return { classes, skills, boosts, feats, items, statuses, extraSkills, wiki };
 }
 
-module.exports = { SESSION_TABS, RULE_HEADERS, LOG_HEADERS, NEW_COLUMN_DEFAULTS, norm, readRows, parseRules };
+/**
+ * Ambil ID catatan dari link HedgeDoc. Contoh:
+ *   https://wiki.madlest.my.id/AbC123xyz?both#judul → AbC123xyz
+ *   AbC123xyz → AbC123xyz
+ * Link publikasi (/s/...) tidak didukung: pakai link biasa catatannya.
+ */
+function noteIdFrom(link) {
+  let path = String(link || '').trim();
+  try { if (/^https?:\/\//i.test(path)) path = new URL(path).pathname; } catch { return null; }
+  path = path.split(/[?#]/)[0].replace(/^\/+|\/+$/g, '');
+  return /^[A-Za-z0-9_-]{1,100}$/.test(path) ? path : null;
+}
+
+module.exports = { SESSION_TABS, RULE_HEADERS, LOG_HEADERS, NEW_COLUMN_DEFAULTS, norm, readRows, parseRules, noteIdFrom };

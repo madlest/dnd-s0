@@ -7,6 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const net = require('net');
 const path = require('path');
+const http = require('http');
 const { spawn } = require('child_process');
 const { io } = require('socket.io-client');
 
@@ -17,7 +18,29 @@ const WIKI = {
   secret: 'uji-rahasia-wiki-0123456789',
   redirect: 'https://wiki.contoh.test/auth/oauth2/callback',
   url: 'https://wiki.contoh.test',
+  fakePort: PORT + 2, // HedgeDoc palsu untuk uji tampilan wiki
 };
+
+// Isi catatan di HedgeDoc palsu: /<id>/download → markdown. 'privat' → 403 seperti catatan privat.
+const FAKE_NOTES = {
+  'contoh-aturan': [
+    '---', 'tags: uji', '---',
+    '# Aturan', 'Pembuka.',
+    '## Warrior', 'HP awal {{Warrior.HPMax}}, Shield Slam {{ warrior . shield slam . mp }} MP, boost {{Warrior.ShieldSlam.Boost.MP}}.',
+    '### Detail', 'Herb {{Item.Healing Herb.PulihHP}} HP, Tenet {{Status.Tenet.MaksStack}}.',
+    '## Lain', 'Salah {{Warrior.Tidak.Ada}}, rahasia {{Warrior.[CONTOH] Extra Skill Rahasia.MP}}.',
+    '<script>alert(1)</script>', '[link](https://wiki.contoh.test/contoh-aturan#x) [jahat](javascript:alert(1))',
+  ].join('\n'),
+};
+function startFakeWiki() {
+  const srv = http.createServer((req, res) => {
+    const m = /^\/([^/]+)\/download$/.exec(req.url);
+    if (m && m[1] === 'privat') { res.writeHead(403); return res.end(); }
+    if (m && FAKE_NOTES[m[1]]) { res.writeHead(200, { 'Content-Type': 'text/markdown' }); return res.end(FAKE_NOTES[m[1]]); }
+    res.writeHead(404); res.end();
+  });
+  return new Promise((resolve) => srv.listen(WIKI.fakePort, '127.0.0.1', () => resolve(srv)));
+}
 
 function portInUse(port) {
   return new Promise((resolve) => {
@@ -34,6 +57,7 @@ function startServer(dataDir) {
       env: {
         ...process.env, DATA_DIR: dataDir, PORT: String(PORT), HOST: '127.0.0.1',
         WIKI_OAUTH_SECRET: WIKI.secret, WIKI_OAUTH_REDIRECT: WIKI.redirect, WIKI_URL: WIKI.url,
+        WIKI_INTERNAL_URL: `http://127.0.0.1:${WIKI.fakePort}`, SHEET_ID: '',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -87,10 +111,13 @@ async function as(code) {
 }
 
 (async () => {
-  if (await portInUse(PORT)) {
-    console.error(`Port ${PORT} sedang dipakai (mungkin server demo). Hentikan dulu, lalu jalankan uji lagi.`);
-    process.exit(2);
+  for (const p of [PORT, WIKI.fakePort]) {
+    if (await portInUse(p)) {
+      console.error(`Port ${p} sedang dipakai (mungkin server demo). Hentikan dulu, lalu jalankan uji lagi.`);
+      process.exit(2);
+    }
   }
+  const fakeWiki = await startFakeWiki();
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dnd-tracker-test-'));
   const { child, codes } = await startServer(dataDir);
 
@@ -119,6 +146,7 @@ async function as(code) {
     }
   } finally {
     child.kill();
+    fakeWiki.close();
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
   console.log(`\n${pass} lulus, ${fail} gagal`);
