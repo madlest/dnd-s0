@@ -21,16 +21,16 @@ module.exports = async (t) => {
   await p1.emit2('statusUpdate', { statusId: slowId, turnsDelta: -1 });
   check('turn habis → status lepas otomatis', !find('Slowed'));
 
-  // Tenet: maks. 3 stack
-  await dm.emit2('statusAdd', { target: 'char', id: 'K1', status: 'Tenet' });
-  await dm.emit2('statusAdd', { target: 'char', id: 'K1', status: 'Tenet' });
-  await dm.emit2('statusAdd', { target: 'char', id: 'K1', status: 'Tenet' });
+  // Tenet: maks. 3 stack (khusus Paladin → pakai karakter Paladin baru)
+  await dm.emit2('charAdd', { charName: 'Uji Paladin', cls: 'Paladin' });
+  const pal = dm.last().characters.find((c) => c.char_name === 'Uji Paladin');
+  const tenet = () => (dm.last().statuses.char[pal.id] || []).find((s) => s.status === 'Tenet');
+  for (let i = 0; i < 3; i++) await dm.emit2('statusAdd', { target: 'char', id: pal.id, status: 'Tenet' });
+  check('Tenet bertumpuk sampai 3', tenet() && tenet().stack === 3);
+  check('Tenet ke-4 ditolak', !!(await dm.emit2('statusAdd', { target: 'char', id: pal.id, status: 'Tenet' })).error);
+  await dm.emit2('statusUpdate', { statusId: tenet().id, stackDelta: 5 });
   await new Promise((r) => setTimeout(r, 100));
-  check('Tenet bertumpuk sampai 3', find('Tenet') && find('Tenet').stack === 3);
-  check('Tenet ke-4 ditolak', !!(await dm.emit2('statusAdd', { target: 'char', id: 'K1', status: 'Tenet' })).error);
-  await dm.emit2('statusUpdate', { statusId: find('Tenet').id, stackDelta: 5 });
-  await new Promise((r) => setTimeout(r, 100));
-  check('stack tidak bisa melewati batas', find('Tenet').stack === 3);
+  check('stack tidak bisa melewati batas', tenet().stack === 3);
 
   await p1.emit2('statusAdd', { target: 'char', id: 'K1', status: 'Diberkati Dewi Bulan' });
   check('status khusus (di luar daftar) bisa dipasang', !!find('Diberkati Dewi Bulan'));

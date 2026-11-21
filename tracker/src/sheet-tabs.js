@@ -300,6 +300,12 @@ const statusAktif = {
     }
     const name = field(ctx, 'Status', text(40, true), cur?.status);
     if (!name) return rejected('Nama status kosong');
+    const classProblem = require('./actions').statusClassProblem(name, type, targetId);
+    if (classProblem) {
+      if (!cur) return rejected(classProblem);
+      ctx.warn(`${classProblem} Data lama dipakai.`);
+      return { key: String(cur.id) };
+    }
     const max = rules.getStatus(name)?.maxStack || 1;
     let stack = field(ctx, 'Stack', intIn(0, 999, 1), cur?.stack ?? 1);
     const turns = field(ctx, 'Sisa Turn', intIn(-999, 999, null), cur ? cur.turns : null);
@@ -340,7 +346,8 @@ const RULE_HEADERS = {
   // DM-ONLY: Extra Skill = spoiler. Hanya masuk dmRules(), tidak pernah ke pemain.
   ExtraSkill: ['Class', 'Level Buka', 'Nama', 'Biaya MP', 'Deskripsi'],
   Item: ['Nama', 'Efek', 'Pulih HP', 'Bisa Dipakai'],
-  Status: ['Nama', 'Kategori', 'Deskripsi', 'Maks Stack'],
+  // Class = status khusus class itu saja (mis. Tenet → Paladin); kosong = semua. Boleh beberapa, pisah koma.
+  Status: ['Nama', 'Kategori', 'Deskripsi', 'Maks Stack', 'Class'],
   // Catatan wiki yang tampil di tracker. Link = alamat note (HackMD/HedgeDoc); boleh beberapa alamat
   // (dipisah spasi/baris baru) untuk note yang sama. Folder = menu bertingkat, mis. "DnD S0/Aturan".
   Wiki: ['Judul', 'Link', 'Urutan', 'Folder'],
@@ -353,7 +360,17 @@ const LOG_HEADERS = ['Waktu', 'ID Karakter', 'Pelaku', 'Aksi', 'Perubahan'];
  * diambil dari aturan yang sedang dipakai tracker.
  */
 const NEW_COLUMN_DEFAULTS = {
-  Status: { 'Maks Stack': (o) => rules.getStatus(o.Nama)?.maxStack ?? '' },
+  Status: {
+    'Maks Stack': (o) => rules.getStatus(o.Nama)?.maxStack ?? '',
+    // Isi awal: dari aturan yang dipakai, atau nama class yang tertulis di Deskripsi status "Mekanik Class".
+    Class: (o) => {
+      const known = rules.getStatus(o.Nama)?.classes;
+      if (known && known.length) return known.join(', ');
+      if (!/mekanik/i.test(o.Kategori || '')) return '';
+      const names = Object.keys(rules.dmRules().classes);
+      return names.filter((n) => new RegExp(`\\b${n}\\b`, 'i').test(o.Deskripsi || '')).join(', ');
+    },
+  },
   Item: { 'Bisa Dipakai': (o) => (rules.getItem(o.Nama)?.notUsable ? 'FALSE' : 'TRUE') },
 };
 
@@ -485,7 +502,8 @@ function parseRules(data, warn) {
       const maxStack = intIn(1, 999, null)(o['Maks Stack']);
       if (!o.Nama || maxStack === undefined) { warn('Status', row, 'Nama/Maks Stack tidak valid, baris dilewati'); continue; }
       if (statuses.some((s) => s.name === o.Nama)) { warn('Status', row, `${o.Nama} dobel, baris dilewati`); continue; }
-      statuses.push({ name: o.Nama, category: o.Kategori, desc: o.Deskripsi, maxStack: maxStack > 1 ? maxStack : null });
+      const classes = String(o.Class || '').split(/[,;/]/).map((x) => x.trim()).filter(Boolean);
+      statuses.push({ name: o.Nama, category: o.Kategori, desc: o.Deskripsi, maxStack: maxStack > 1 ? maxStack : null, classes });
     }
   }
 

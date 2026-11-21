@@ -85,6 +85,7 @@ module.exports = async (t) => {
         ['Nama', 'Grup', 'HP Max', 'MP Max', 'AC', 'INIT', 'ATK Melee', 'ATK Ranged', 'DEF', 'Gerakan (feet)', 'Jangkauan'],
         ['Warrior', 'Melee', 50, 45, 12, 3, 10, '', 2, 20, '3x3'],
         ['Magician', 'Ranged', 30, 80, 12, 3, -5, 6, 0, 20, '6 kotak'],
+        ['Paladin', 'Melee', 50, 55, 13, 2, 8, 2, 2, 20, '3x3'],
       ],
       Skill: [['Class', 'Slot', 'Nama', 'Biaya MP', 'Biaya HP', 'Deskripsi'], ['Warrior', 'Spell Tier 1', 'Shield Slam', 20, '', 'Dorong']],
       Boost: [['Class', 'Skill', 'Biaya MP', 'Bisa Diulang', 'Efek'], ['Warrior', 'Shield Slam', 10, false, 'Stun']],
@@ -93,7 +94,7 @@ module.exports = async (t) => {
       Item: [['Nama', 'Efek', 'Pulih HP'], ['Healing Herb', '+15 HP', 15], ['Gold', 'Uang', '']],
       Status: [['Nama', 'Kategori', 'Deskripsi'], ['Stun', 'Debuff', ''], ['Tenet', 'Mekanik Class', '']],
       Akses: [['Kode', 'Peran', 'ID Karakter'], ['DMKODE01', 'DM', ''], ['', 'Pemain', 'K1']],
-      Karakter: [['ID', 'Nama Pemain', 'Nama Karakter', 'Class', 'Level', 'HP', 'HP Max', 'MP', 'MP Max'], ['K1', 'Budi', 'Aldo', 'Warrior', '', '', '', '', '']],
+      Karakter: [['ID', 'Nama Pemain', 'Nama Karakter', 'Class', 'Level', 'HP', 'HP Max', 'MP', 'MP Max'], ['K1', 'Budi', 'Aldo', 'Warrior', '', '', '', '', ''], ['P1', 'Putri', 'Pala', 'Paladin', '', '', '', '', '']],
       Inventori: [['ID Karakter', 'Item', 'Jumlah']],
       StatusAktif: [['ID Karakter', 'Status', 'Stack', 'Sisa Turn', 'Catatan']],
       Log: [['Waktu', 'ID Karakter', 'Aksi', 'Perubahan']],
@@ -112,6 +113,7 @@ module.exports = async (t) => {
     check('kolom baru ditambahkan', head('Akses').includes('ID') && head('Akses').includes('Nama') &&
       head('Status').includes('Maks Stack') && head('Item').includes('Bisa Dipakai') && head('Log').includes('Pelaku'));
     check('tab kosong StatusAktif dapat judul baru', head('StatusAktif').join() === 'ID,Target,ID Target,Status,Stack,Sisa Turn,Catatan');
+    check('kolom Class status terisi (Tenet → Paladin)', sheet.rows('Status').find((r) => r.Nama === 'Tenet').Class === 'Paladin' && rules.getStatus('Tenet').classes.join() === 'Paladin');
     check('Maks Stack Tenet = 3, Gold tidak bisa dipakai', sheet.rows('Status').find((r) => r.Nama === 'Tenet')['Maks Stack'] === 3 &&
       sheet.rows('Item').find((r) => r.Nama === 'Gold')['Bisa Dipakai'] === 'FALSE');
 
@@ -197,12 +199,16 @@ module.exports = async (t) => {
     check('musuh dari tracker → Sheet (ID angka, MP kosong)', gob && gob.Nama === 'Goblin' && Number.isInteger(gob.ID) && gob.MP === '');
     sheet.set('Musuh', { Nama: 'Goblin' }, 'HP', 5);
     sheet.data.StatusAktif.values.push(['', 'Musuh', String(gob.ID), 'Stun', '', 2, '']);
-    sheet.data.StatusAktif.values.push(['', 'Karakter', 'K1', 'Tenet', 5, '', '']);
+    sheet.data.StatusAktif.values.push(['', 'Karakter', 'P1', 'Tenet', 5, '', '']);
+    sheet.data.StatusAktif.values.push(['', 'Karakter', 'K1', 'Tenet', 1, '', '']); // K1 = Warrior → ditolak
     st = await run();
     check('HP musuh dari Sheet', stmt.enemyGet.get(gob.ID).hp === 5);
     check('status musuh dari Sheet', stmt.statusFor.all('enemy', String(gob.ID)).some((s) => s.status === 'Stun' && s.turns === 2));
-    check('stack dibatasi Maks Stack (Tenet 3)', stmt.statusFor.all('char', 'K1').find((s) => s.status === 'Tenet')?.stack === 3 &&
-      sheet.rows('StatusAktif').find((r) => r.Status === 'Tenet').Stack === 3);
+    check('stack dibatasi Maks Stack (Tenet 3)', stmt.statusFor.all('char', 'P1').find((s) => s.status === 'Tenet')?.stack === 3 &&
+      sheet.rows('StatusAktif').find((r) => r.Status === 'Tenet' && r['ID Target'] === 'P1').Stack === 3);
+    check('Tenet untuk Warrior dari Sheet ditolak + peringatan', !stmt.statusFor.all('char', 'K1').some((s) => s.status === 'Tenet') &&
+      st.warnings.some((w) => w.includes('hanya untuk class Paladin')));
+    sheet.data.StatusAktif.values = sheet.data.StatusAktif.values.filter((r) => !(r[2] === 'K1' && r[3] === 'Tenet'));
     const tenetId = sheet.rows('StatusAktif').find((r) => r.Status === 'Tenet').ID;
     sheet.set('StatusAktif', { ID: tenetId }, 'Stack', 0);
     await run();

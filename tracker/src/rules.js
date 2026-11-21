@@ -71,9 +71,10 @@ const SAMPLE = {
     ...['Stealth', 'Temporary HP ⚠', 'Lifesteal', 'Guaranteed Hit', 'Advantage', 'Disadvantage', 'Critical ⚠']
       .map((n) => ({ name: n.replace(' ⚠', ''), category: 'Buff & Kondisi', desc: n.includes('⚠') ? 'Perlu dikonfirmasi.' : '', maxStack: null })),
     // TODO(rules): Crest & Katalis belum punya batas stack di catatan; sementara bebas (999).
-    { name: 'Tenet', category: 'Mekanik Class', desc: 'Stack Paladin, maks. 3.', maxStack: 3 },
-    { name: 'Crest', category: 'Mekanik Class', desc: 'Penanda Magician.', maxStack: 999 },
-    { name: 'Katalis', category: 'Mekanik Class', desc: 'Bahan Alchemist (dibuat dengan Brew).', maxStack: 999 },
+    // classes: status hanya boleh dipasang ke karakter class ini (dicek di server).
+    { name: 'Tenet', category: 'Mekanik Class', desc: 'Stack Paladin, maks. 3.', maxStack: 3, classes: ['Paladin'] },
+    { name: 'Crest', category: 'Mekanik Class', desc: 'Penanda Magician.', maxStack: 999, classes: ['Magician'] },
+    { name: 'Katalis', category: 'Mekanik Class', desc: 'Bahan Alchemist (dibuat dengan Brew).', maxStack: 999, classes: ['Alchemist'] },
   ],
   // Daftar catatan wiki (HedgeDoc) yang tampil di tracker. Dari tab "Wiki" di Sheet.
   wiki: [

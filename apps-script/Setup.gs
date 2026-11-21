@@ -17,8 +17,8 @@ var TABS_ = [
   { name: 'ExtraSkill', lock: true, headers: ['Class', 'Level Buka', 'Nama', 'Biaya MP', 'Deskripsi'] },
   // Bisa Dipakai = FALSE untuk item yang tidak bisa "dipakai" (mis. Gold).
   { name: 'Item', headers: ['Nama', 'Efek', 'Pulih HP', 'Bisa Dipakai'] },
-  // Maks Stack kosong = tidak bertumpuk.
-  { name: 'Status', headers: ['Nama', 'Kategori', 'Deskripsi', 'Maks Stack'] },
+  // Maks Stack kosong = tidak bertumpuk. Class = status khusus class itu saja (kosong = semua).
+  { name: 'Status', headers: ['Nama', 'Kategori', 'Deskripsi', 'Maks Stack', 'Class'] },
   // Note wiki yang tampil di tracker (menu Wiki). Link = alamat note HackMD (boleh beberapa, dipisah spasi).
   // Folder = menu bertingkat, mis. "DnD S0/Aturan".
   { name: 'Wiki', headers: ['Judul', 'Link', 'Urutan', 'Folder'] },
@@ -76,27 +76,27 @@ var ITEM_DATA_ = [
 // Deskripsi dikosongkan: salin dari note Status Effects. ⚠ = di HackMD masih perlu dikonfirmasi.
 // TODO(rules): Crest & Katalis belum punya batas stack di catatan; sementara 999.
 var STATUS_DATA_ = [
-  ['Stun', 'Debuff', '⚠ perlu dikonfirmasi', ''],
-  ['Silenced', 'Debuff', '⚠ perlu dikonfirmasi', ''],
-  ['Weakened', 'Debuff', '', ''],
-  ['Vulnerable', 'Debuff', '', ''],
-  ['Slowed', 'Debuff', '', ''],
-  ['Dazed', 'Debuff', '', ''],
-  ['Shaken', 'Debuff', '', ''],
-  ['Frightened', 'Debuff', '⚠ perlu dikonfirmasi', ''],
-  ['Charmed', 'Debuff', '⚠ perlu dikonfirmasi', ''],
-  ['Knockback', 'Debuff', '', ''],
-  ['Mark', 'Debuff', '', ''],
-  ['Stealth', 'Buff & Kondisi', '', ''],
-  ['Temporary HP', 'Buff & Kondisi', '⚠ perlu dikonfirmasi', ''],
-  ['Lifesteal', 'Buff & Kondisi', '', ''],
-  ['Guaranteed Hit', 'Buff & Kondisi', '', ''],
-  ['Advantage', 'Buff & Kondisi', '', ''],
-  ['Disadvantage', 'Buff & Kondisi', '', ''],
-  ['Critical', 'Buff & Kondisi', '⚠ perlu dikonfirmasi', ''],
+  ['Stun', 'Debuff', '⚠ perlu dikonfirmasi', '', ''],
+  ['Silenced', 'Debuff', '⚠ perlu dikonfirmasi', '', ''],
+  ['Weakened', 'Debuff', '', '', ''],
+  ['Vulnerable', 'Debuff', '', '', ''],
+  ['Slowed', 'Debuff', '', '', ''],
+  ['Dazed', 'Debuff', '', '', ''],
+  ['Shaken', 'Debuff', '', '', ''],
+  ['Frightened', 'Debuff', '⚠ perlu dikonfirmasi', '', ''],
+  ['Charmed', 'Debuff', '⚠ perlu dikonfirmasi', '', ''],
+  ['Knockback', 'Debuff', '', '', ''],
+  ['Mark', 'Debuff', '', '', ''],
+  ['Stealth', 'Buff & Kondisi', '', '', ''],
+  ['Temporary HP', 'Buff & Kondisi', '⚠ perlu dikonfirmasi', '', ''],
+  ['Lifesteal', 'Buff & Kondisi', '', '', ''],
+  ['Guaranteed Hit', 'Buff & Kondisi', '', '', ''],
+  ['Advantage', 'Buff & Kondisi', '', '', ''],
+  ['Disadvantage', 'Buff & Kondisi', '', '', ''],
+  ['Critical', 'Buff & Kondisi', '⚠ perlu dikonfirmasi', '', ''],
   ['Tenet', 'Mekanik Class', 'Paladin, maks. 3 stack', 3],
-  ['Crest', 'Mekanik Class', 'Magician', 999],
-  ['Katalis', 'Mekanik Class', 'Alchemist', 999]
+  ['Crest', 'Mekanik Class', 'Magician', 999, 'Magician'],
+  ['Katalis', 'Mekanik Class', 'Alchemist', 999, 'Alchemist']
 ];
 
 var INITIAL_DATA_ = {

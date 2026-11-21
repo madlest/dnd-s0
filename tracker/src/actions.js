@@ -273,6 +273,23 @@ function statusTarget(user, type, id) {
   throw new ActionError('Target status tidak valid.');
 }
 
+/**
+ * Status khusus class (mis. Tenet = Paladin) hanya boleh dipasang ke karakter class itu.
+ * Data dari kolom "Class" di tab Status. Musuh tidak bisa mendapatkannya.
+ */
+function statusClassProblem(name, targetType, targetKey) {
+  const classes = rules.getStatus(name)?.classes || [];
+  if (!classes.length) return null;
+  const ch = targetType === 'char' ? stmt.getChar.get(String(targetKey)) : null;
+  if (ch && classes.includes(ch.class)) return null;
+  return `${name} hanya untuk class ${classes.join(', ')}.`;
+}
+
+function checkStatusClass(name, targetType, targetKey) {
+  const problem = statusClassProblem(name, targetType, targetKey);
+  if (problem) throw new ActionError(problem);
+}
+
 /** Batas stack: dari data status; status yang tidak dikenal/tidak bertumpuk = 1. */
 function maxStackOf(name) {
   const def = rules.getStatus(name);
@@ -290,6 +307,7 @@ function statusLog(user, t, action, change = '') {
 function statusAdd(user, p) {
   const t = statusTarget(user, p.target, p.id);
   const name = cleanText(p.status, 40, 'Nama status');
+  checkStatusClass(name, p.target, t.key);
   const turns = optionalInt(p.turns, 1, 99, 'Jumlah turn');
   const max = maxStackOf(name);
 
@@ -598,5 +616,5 @@ module.exports = {
   cast, adjust, useItem, setItemQty,
   enemyAdd, enemyAdjust, enemyEdit, enemyRemove,
   statusAdd, statusUpdate, statusRemove,
-  canEdit, ActionError, DM_ONLY, ALL,
+  canEdit, statusClassProblem, ActionError, DM_ONLY, ALL,
 };

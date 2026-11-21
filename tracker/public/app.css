@@ -394,3 +394,14 @@ details.skill .skill-body { padding: 4px 12px 12px; }
 details.skill .skill-body > p:first-child { margin-top: 8px; }
 details.skill.passive > summary .cost { color: var(--muted); }
 .has-boost { font-size: 10px; font-weight: 700; color: var(--mp); flex: none; }
+
+/* ===== Mekanik class (Tenet, Crest, Katalis) ===== */
+.mech-box { display: grid; gap: 6px; margin: 10px 0 4px; }
+.mech { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #6b3a7c; border-radius: 10px; background: color-mix(in srgb, #6b3a7c 14%, transparent); }
+.mech-name { font-weight: 700; flex: 1; min-width: 0; }
+.mech-n { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 2.5em; text-align: right; }
+.pips { display: inline-flex; gap: 4px; }
+.pip { width: 10px; height: 10px; border-radius: 50%; border: 1px solid #b07cc4; }
+.pip.on { background: #b07cc4; }
+.mech button.small { min-width: 32px; }
+.mech-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }

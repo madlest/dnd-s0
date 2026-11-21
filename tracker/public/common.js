@@ -151,8 +151,40 @@ function createCharCard(initial, ruleset, send, opts = {}) {
   const chips = el('div', { class: 'chips' });
   statCard.append(el('div', { class: 'char-head' }, el('div', {}, title, chips)));
 
+  // --- Mekanik class (mis. Tenet Paladin, Crest Magician): penghitung khusus ---
+  // Status dengan kolom "Class" hanya untuk class itu (server juga menolak class lain).
+  const allowedFor = (d) => !(d.classes || []).length || d.classes.includes(ch.class);
+  const mechDefs = (ruleset.statuses || []).filter((d) => (d.classes || []).includes(ch.class));
+  const mechNames = new Set(mechDefs.map((d) => d.name));
+  let currentStatuses = [];
+  const statusRowOf = (name) => currentStatuses.find((r) => r.status === name);
+  const mechBox = el('div', { class: 'mech-box' });
+  if (mechDefs.length) statCard.append(mechBox);
+
+  function renderMech() {
+    mechBox.replaceChildren(...mechDefs.map((d) => {
+      const row = statusRowOf(d.name);
+      const n = row ? row.stack : 0;
+      const max = d.maxStack || 1;
+      const pips = max <= 10
+        ? el('span', { class: 'pips', 'aria-label': `${n} dari ${max}` }, ...Array.from({ length: max }, (_, i) => el('span', { class: i < n ? 'pip on' : 'pip' })))
+        : null;
+      return el('div', { class: 'mech', title: d.desc || '' },
+        el('span', { class: 'mech-name', text: d.name }),
+        pips,
+        el('span', { class: 'mech-n', text: max <= 10 ? `${n}/${max}` : String(n) }),
+        el('button', { type: 'button', class: 'small', text: '−', 'aria-label': `Kurangi ${d.name}`, disabled: !row,
+          onclick: () => row && send('statusUpdate', { statusId: row.id, stackDelta: -1 }) }),
+        el('button', { type: 'button', class: 'small', text: '+', 'aria-label': `Tambah ${d.name}`, disabled: n >= max,
+          onclick: () => send('statusAdd', { target: 'char', id: ch.id, status: d.name }) }),
+        el('button', { type: 'button', class: 'ghost small', text: 'Habiskan', 'aria-label': `Habiskan semua ${d.name}`, disabled: !row,
+          onclick: () => row && send('statusRemove', { statusId: row.id }) }),
+      );
+    }));
+  }
+
   // --- Status aktif ---
-  const statusBox = createStatusBox('char', () => ch.id, ruleset.statuses, send, { foldForm: opts.compact });
+  const statusBox = createStatusBox('char', () => ch.id, (ruleset.statuses || []).filter(allowedFor), send, { foldForm: opts.compact });
   statCard.append(statusBox.node);
 
   // --- HP / MP ---
@@ -258,6 +290,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
         btn.disabled = true;
         const ok = await send('cast', { charId: ch.id, skillId: skill.id, boostId: pick.boostId || null, times: pick.times });
         if (ok) toast(`${skill.name} di-cast.`);
+        if (ok && mechQuick) row.open = true; // tampilkan tombol mekanik (mis. +1 Crest kalau kena)
         refresh();
       },
     });
@@ -285,6 +318,15 @@ function createCharCard(initial, ruleset, send, opts = {}) {
       feats.map((f) => el('p', { class: 'small', text: `${f.level ? `Level ${f.level}: ` : ''}${f.effect}` })),
     ) : el('span');
 
+    // Tombol cepat mekanik class yang disebut di skill ini (pemain menekan sesuai hasil di meja).
+    const text = [skill.desc, ...boosts.map((b) => b.effect)].join(' ');
+    const mentioned = mechDefs.filter((d) => new RegExp(`\\b${d.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text));
+    const mechQuick = mentioned.length ? el('div', { class: 'mech-quick' }, ...mentioned.flatMap((d) => [
+      el('button', { type: 'button', class: 'small', text: `+1 ${d.name}`, onclick: () => send('statusAdd', { target: 'char', id: ch.id, status: d.name }) }),
+      el('button', { type: 'button', class: 'ghost small', text: `Pakai semua ${d.name}`,
+        onclick: () => { const r = statusRowOf(d.name); if (r) send('statusRemove', { statusId: r.id }); else toast(`Tidak punya ${d.name}.`, 'error'); } }),
+    ])) : null;
+
     // Baris ringkas: nama, slot, biaya, tombol Cast. Klik baris = buka deskripsi, Boost, Feat.
     btn.classList.add('small');
     btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); }, true); // jangan ikut membuka/menutup
@@ -299,6 +341,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
       el('div', { class: 'skill-body' },
         skill.desc ? el('p', { text: skill.desc }) : null,
         boostBox,
+        mechQuick,
         feats.length ? featBox : null),
     );
 
@@ -326,7 +369,11 @@ function createCharCard(initial, ruleset, send, opts = {}) {
 
   function update(next, inv, statuses) {
     ch = next;
-    if (statuses) statusBox.set(statuses);
+    if (statuses) {
+      currentStatuses = statuses;
+      statusBox.set(statuses.filter((r) => !mechNames.has(r.status))); // mekanik class tampil di penghitungnya sendiri
+      renderMech();
+    }
     title.textContent = ch.char_name || ch.id;
     chips.replaceChildren(
       el('span', { class: 'chip', text: ch.class }),
@@ -346,7 +393,8 @@ function createCharCard(initial, ruleset, send, opts = {}) {
 /** Kartu musuh (DM-only): HP + slider, AC, catatan, ubah, hapus. */
 function createEnemyCard(initial, send, statusDefs, initialStatuses) {
   let en = initial;
-  const statusBox = createStatusBox('enemy', () => en.id, statusDefs, send, { foldForm: true });
+  // Status khusus class (Tenet, Crest, ...) tidak untuk musuh.
+  const statusBox = createStatusBox('enemy', () => en.id, (statusDefs || []).filter((d) => !(d.classes || []).length), send, { foldForm: true });
   const title = el('h3', { class: 'enemy-name' });
   const chips = el('div', { class: 'chips' });
   const meter = createMeter('HP', 'hp', (value, mode) => send('enemyAdjust', { id: en.id, stat: 'hp', value, mode }), { slider: true });
