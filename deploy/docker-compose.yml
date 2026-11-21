@@ -41,9 +41,11 @@ services:
       CMD_PORT: "3000"
       CMD_SESSION_SECRET: ${WIKI_SESSION_SECRET}
       # Tamu (tanpa login) hanya bisa membaca; mengedit wajib login.
+      # "editable" = tamu baca, yang login baca+edit. ("limited" di HedgeDoc 1.x = tamu TIDAK bisa baca.)
+      # Tracker membaca catatan sebagai tamu, jadi catatan harus editable/locked (bukan limited/private).
       CMD_ALLOW_ANONYMOUS: "false"
       CMD_ALLOW_ANONYMOUS_EDITS: "false"
-      CMD_DEFAULT_PERMISSION: "limited"
+      CMD_DEFAULT_PERMISSION: "editable"
       CMD_ALLOW_GRAVATAR: "false"
       # Login HANYA lewat kode tracker (DM & Kontributor). Login email dimatikan.
       CMD_EMAIL: "false"
