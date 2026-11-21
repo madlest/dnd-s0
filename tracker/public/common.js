@@ -285,13 +285,21 @@ function createCharCard(initial, ruleset, send, opts = {}) {
       feats.map((f) => el('p', { class: 'small', text: `${f.level ? `Level ${f.level}: ` : ''}${f.effect}` })),
     ) : el('span');
 
-    const row = el('div', { class: 'skill' },
-      el('div', { class: 'head' },
-        el('span', { class: 'title' }, el('span', { class: 'name', text: skill.name }), el('span', { class: 'slot', text: skill.slot })),
-        costEl),
-      el('p', { text: skill.desc }),
-      boostBox,
-      el('div', { class: 'actions' }, featBox, !isPassive && btn),
+    // Baris ringkas: nama, slot, biaya, tombol Cast. Klik baris = buka deskripsi, Boost, Feat.
+    btn.classList.add('small');
+    btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); }, true); // jangan ikut membuka/menutup
+    const row = el('details', { class: `skill${isPassive ? ' passive' : ''}` },
+      el('summary', { class: 'head' },
+        el('span', { class: 'title' },
+          el('span', { class: 'slot', text: shortSlot(skill.slot), title: skill.slot }),
+          el('span', { class: 'name', text: skill.name }),
+          boosts.length ? el('span', { class: 'has-boost', title: 'Punya Boost', text: '+B' }) : null),
+        costEl,
+        !isPassive && btn),
+      el('div', { class: 'skill-body' },
+        skill.desc ? el('p', { text: skill.desc }) : null,
+        boostBox,
+        feats.length ? featBox : null),
     );
 
     function refresh() {
@@ -306,6 +314,14 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     }
     skillRows.push(refresh);
     return row;
+  }
+
+  /** "Cantrip 1" → "C1", "Spell Tier 2" → "T2", "Passive" → "Pasif". */
+  function shortSlot(slot) {
+    const s = String(slot || '');
+    if (/^passive$/i.test(s)) return 'Pasif';
+    const m = /^(cantrip|spell\s*tier)\s*(\d+)$/i.exec(s);
+    return m ? `${/^c/i.test(m[1]) ? 'C' : 'T'}${m[2]}` : s;
   }
 
   function update(next, inv, statuses) {
