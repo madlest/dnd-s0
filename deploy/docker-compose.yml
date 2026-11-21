@@ -1,4 +1,6 @@
-# DnD S0 di VM Oracle: tracker + wiki (HedgeDoc) + database wiki.
+# DnD S0 di VM Oracle: tracker saja.
+# Wiki = HackMD (dibaca tracker lewat link, tanpa server wiki sendiri).
+# HedgeDoc & Outline dihentikan 2026-11-21 (konfigurasinya ada di riwayat git; volume datanya masih di VM).
 # Semua port hanya dibuka ke 127.0.0.1; dari internet lewat nginx (HTTPS).
 # Jalankan dari folder ini:  docker compose up -d --build
 name: dnd-s0
@@ -10,18 +12,6 @@ services:
     environment:
       COOKIE_SECURE: "1"
       TRUST_PROXY: "loopback,uniquelocal"
-      # Login wiki pakai kode tracker (hanya DM & Kontributor).
-      WIKI_OAUTH_SECRET: ${WIKI_OAUTH_SECRET}
-      WIKI_OAUTH_REDIRECT: https://wiki.madlest.my.id/auth/oauth2/callback
-      WIKI_URL: https://wiki.madlest.my.id
-      # Tracker membaca isi catatan wiki langsung lewat jaringan Docker (untuk halaman /wiki).
-      WIKI_INTERNAL_URL: http://wiki:3000
-      # Outline: login pakai kode tracker (OIDC) + tracker membaca dokumen lewat API.
-      # OUTLINE_API_KEY kosong = tracker masih membaca dari HedgeDoc.
-      OUTLINE_OAUTH_SECRET: ${OUTLINE_OAUTH_SECRET:-}
-      OUTLINE_OAUTH_REDIRECT: https://wiki.madlest.my.id/auth/oidc.callback
-      OUTLINE_URL: http://outline:3000
-      OUTLINE_API_KEY: ${OUTLINE_API_KEY:-}
       # Note Class Lists di HackMD = sumber class/skill/boost/feat (dibaca lewat link, tanpa kuota API).
       CLASSLIST_URL: ${CLASSLIST_URL:-}
       # Sinkron Google Sheets (kosongkan SHEET_ID di .env untuk mematikan).
@@ -35,114 +25,5 @@ services:
     ports:
       - "127.0.0.1:8792:8792"
 
-  wiki:
-    image: quay.io/hedgedoc/hedgedoc:1.12.0
-    restart: unless-stopped
-    depends_on:
-      - wiki-db
-      - tracker
-    environment:
-      CMD_DB_URL: postgres://hedgedoc:${WIKI_DB_PASSWORD}@wiki-db:5432/hedgedoc
-      CMD_DOMAIN: wiki.madlest.my.id
-      CMD_PROTOCOL_USESSL: "true"
-      CMD_URL_ADDPORT: "false"
-      CMD_PORT: "3000"
-      CMD_SESSION_SECRET: ${WIKI_SESSION_SECRET}
-      # Catatan baru RAHASIA secara bawaan: "limited" = hanya yang login (DM & Kontributor) yang bisa
-      # baca/edit; tamu tidak bisa baca. Cocok untuk plot (Kontributor boleh baca plot).
-      # Catatan aturan untuk pemain → DM ubah manual ke "editable" (tamu baca), karena tracker
-      # membaca catatan sebagai tamu. Rahasia khusus DM → "private".
-      CMD_ALLOW_ANONYMOUS: "false"
-      CMD_ALLOW_ANONYMOUS_EDITS: "false"
-      CMD_DEFAULT_PERMISSION: "limited"
-      CMD_ALLOW_GRAVATAR: "false"
-      # Login HANYA lewat kode tracker (DM & Kontributor). Login email dimatikan.
-      CMD_EMAIL: "false"
-      CMD_ALLOW_EMAIL_REGISTER: "false"
-      CMD_OAUTH2_PROVIDERNAME: "Kode DnD S0"
-      CMD_OAUTH2_CLIENT_ID: dnd-s0-wiki
-      CMD_OAUTH2_CLIENT_SECRET: ${WIKI_OAUTH_SECRET}
-      # Dibuka browser (lewat internet):
-      CMD_OAUTH2_AUTHORIZATION_URL: https://dnd.madlest.my.id/oauth/authorize
-      # Dipanggil server wiki langsung ke container tracker (jaringan Docker internal):
-      CMD_OAUTH2_TOKEN_URL: http://tracker:8792/oauth/token
-      CMD_OAUTH2_USER_PROFILE_URL: http://tracker:8792/oauth/userinfo
-      CMD_OAUTH2_USER_PROFILE_ID_ATTR: id
-      CMD_OAUTH2_USER_PROFILE_USERNAME_ATTR: username
-      CMD_OAUTH2_USER_PROFILE_DISPLAY_NAME_ATTR: name
-      CMD_OAUTH2_USER_PROFILE_EMAIL_ATTR: email
-    volumes:
-      - wiki-uploads:/hedgedoc/public/uploads
-    ports:
-      - "127.0.0.1:8793:3000"
-
-  wiki-db:
-    image: postgres:18-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: hedgedoc
-      POSTGRES_PASSWORD: ${WIKI_DB_PASSWORD}
-      POSTGRES_DB: hedgedoc
-    volumes:
-      # PostgreSQL 18: volume dipasang di /var/lib/postgresql (bukan .../data).
-      - wiki-db:/var/lib/postgresql
-    # Tidak ada "ports": database hanya bisa diakses container wiki.
-
-  # Outline: wiki dengan folder (collection), edit bareng realtime, editor visual.
-  outline:
-    image: outlinewiki/outline:1.13.0
-    restart: unless-stopped
-    depends_on:
-      - outline-db
-      - outline-redis
-      - tracker
-    environment:
-      NODE_ENV: production
-      URL: https://wiki.madlest.my.id
-      PORT: "3000"
-      SECRET_KEY: ${OUTLINE_SECRET_KEY}
-      UTILS_SECRET: ${OUTLINE_UTILS_SECRET}
-      DATABASE_URL: postgres://outline:${OUTLINE_DB_PASSWORD}@outline-db:5432/outline
-      PGSSLMODE: disable
-      REDIS_URL: redis://outline-redis:6379
-      FILE_STORAGE: local
-      FILE_STORAGE_LOCAL_ROOT_DIR: /var/lib/outline/data
-      FILE_STORAGE_UPLOAD_MAX_SIZE: "26214400"
-      FORCE_HTTPS: "true"
-      DEFAULT_LANGUAGE: id_ID
-      ENABLE_UPDATES: "false"
-      # Login HANYA lewat kode tracker (DM & Kontributor). Pemain ditolak oleh tracker.
-      OIDC_CLIENT_ID: dnd-s0-outline
-      OIDC_CLIENT_SECRET: ${OUTLINE_OAUTH_SECRET}
-      OIDC_AUTH_URI: https://dnd.madlest.my.id/oauth/authorize
-      OIDC_TOKEN_URI: http://tracker:8792/oauth/token
-      OIDC_USERINFO_URI: http://tracker:8792/oauth/userinfo
-      OIDC_USERNAME_CLAIM: preferred_username
-      OIDC_DISPLAY_NAME: Kode DnD S0
-      OIDC_SCOPES: openid profile email
-    volumes:
-      - outline-data:/var/lib/outline/data
-    ports:
-      - "127.0.0.1:8794:3000"
-
-  outline-db:
-    image: postgres:18-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: outline
-      POSTGRES_PASSWORD: ${OUTLINE_DB_PASSWORD}
-      POSTGRES_DB: outline
-    volumes:
-      - outline-db:/var/lib/postgresql
-
-  outline-redis:
-    image: redis:8.10.3-alpine
-    restart: unless-stopped
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
-
 volumes:
-  outline-data:
-  outline-db:
   tracker-data:
-  wiki-uploads:
-  wiki-db:

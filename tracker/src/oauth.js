@@ -180,4 +180,4 @@ function mount(app, h) {
   });
 }
 
-module.exports = { mount, WIKI_URL };
+module.exports = { mount, WIKI_URL, ENABLED: CLIENTS.length > 0 };

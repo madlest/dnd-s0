@@ -180,6 +180,7 @@ function dmState() {
     rules: rules.dmRules(),
     log: stmt.recentLog.all(50),
     wikiUsers: stmt.wikiUsers.all(), // DM-ONLY: kode Kontributor wiki
+    wikiLogin: oauth.ENABLED, // login wiki pakai kode aktif? (tidak, kalau wiki = HackMD)
     wikiUrl: oauth.WIKI_URL,
     sync: sheetSync ? sheetSync.status() : null, // DM-ONLY: status sinkron Sheet
     classlist: classList ? classList.status() : null, // DM-ONLY: status baca Class Lists

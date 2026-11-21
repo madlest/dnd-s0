@@ -63,7 +63,7 @@ Diputuskan 2026-11-21. Detail VM: lihat bagian "Server" di bawah.
   - Note yang tampil di tracker harus bisa dibaca lewat link. Plot/rahasia = note privat di HackMD, **jangan** dimasukkan ke tab Wiki.
   - Extra Skill **tidak boleh** ditulis di wiki; hanya di Sheet (tab ExtraSkill, 43 entri dari HackMD, Biaya MP belum diisi). Pengaman: bagian berjudul "Extra Skill" di note mana pun **selalu dibuang** oleh tracker (wiki & Class Lists). Class Lists di HackMD saat ini masih memuat Extra Skill dan bisa dibaca publik → pemilik repo perlu menghapusnya.
   - Tampilan: markdown-it tanpa HTML mentah; heading bisa dilipat seperti Obsidian; `:::spoiler`/toggle `+++` = blok lipat; `==sorotan==`; `<style>` & `{%hackmd%}` dibuang.
-  - **Outline** (container `outline`, `outline-db`, `outline-redis`, domain `wiki.madlest.my.id`, port 8794) dan **HedgeDoc** lama (port 8793) masih berjalan tapi **tidak dipakai**; menunggu persetujuan untuk dihapus. Kunci API Outline dinonaktifkan di `.env` VM (baris komentar). Kode mode Outline di `wiki.js`/`oauth.js` masih ada.
+  - **Outline & HedgeDoc dihentikan** 2026-11-21: container dihapus dari compose (konfigurasinya di riwayat git), domain `wiki.madlest.my.id` dihapus dari nginx dan sertifikat. **Volume datanya masih ada** di VM (`dnd-s0_outline-data`, `dnd-s0_outline-db`, `dnd-s0_wiki-db`, `dnd-s0_wiki-uploads`) sampai pemilik repo setuju dihapus. Kode mode Outline/HedgeDoc & login wiki (OAuth) di tracker masih ada tapi tidak aktif; bagian "Akses wiki (Kontributor)" di dashboard tersembunyi kalau login wiki tidak aktif.
 - **Versi**: pakai versi stabil terbaru yang cocok. Saat ini Node.js 26 LTS (lokal di `~/.local/opt/node`, bukan Node 18 bawaan sistem). npm 11 memblokir install script; library yang butuh (better-sqlite3) disetujui di `allowScripts` package.json.
 - **Data aturan**: Google Sheets (class, skill, boost, feat, item, status, ExtraSkill, akses). Dibaca server lewat service account. Sheet privat: hanya DM dan service account, **tidak pernah "Anyone with link"**.
 - **Data sesi**: SQLite di VM (HP, MP, status aktif, inventori, log) sebagai tempat kerja utama.
@@ -88,14 +88,14 @@ Diputuskan 2026-11-21. Detail VM: lihat bagian "Server" di bawah.
 
 - Ubuntu 24.04 **ARM (aarch64)**, 2 core, 11 GB RAM. Docker + Compose, nginx, certbot sudah terpasang.
 - nginx sudah memegang port 80/443 untuk situs lain → tambahkan **site nginx baru + certbot**, jangan pasang Caddy/web server lain.
-- Port internal: tracker `127.0.0.1:8792`, HedgeDoc (lama) `127.0.0.1:8793`, Outline `127.0.0.1:8794`. Selalu bind ke 127.0.0.1 (port Docker yang di-publish ke 0.0.0.0 bisa melewati ufw).
+- Port internal: tracker `127.0.0.1:8792` (8793/8794 dulu HedgeDoc/Outline, sekarang kosong). Selalu bind ke 127.0.0.1 (port Docker yang di-publish ke 0.0.0.0 bisa melewati ufw).
 - Image Docker harus mendukung ARM64.
 - **Tanya dulu** sebelum mengubah nginx, firewall, service, atau apa pun di VM. Jangan sentuh aplikasi lain.
 
 ### Deploy (aktif sejak 2026-11-21)
 
-- Kode di VM: `~/dnd-s0/{tracker,deploy}`. Docker Compose project `dnd-s0` (tracker, outline + outline-db + outline-redis, wiki = HedgeDoc 1.12.0 lama, wiki-db = PostgreSQL 18). Rahasia di `~/dnd-s0/deploy/.env` (chmod 600, dibuat di VM, tidak ada di repo). Kunci service account Google di `~/dnd-s0/secrets/google.json` (di luar folder yang di-rsync, pemilik uid 1000 = user `node` di container, chmod 400). Di laptop: `~/.config/dnd-s0/service-account.json`.
-- nginx: `/etc/nginx/sites-available/dnd-s0` (HTTPS oleh certbot). Lihat `deploy/nginx/dnd-s0.conf` untuk versi sebelum certbot. Sejak 2026-11-21 blok `wiki` → `127.0.0.1:8794` (Outline); cadangan versi HedgeDoc: `~/dnd-s0/nginx-dnd-s0.bak-202611211029`.
+- Kode di VM: `~/dnd-s0/{tracker,deploy}`. Docker Compose project `dnd-s0` (hanya tracker; dulu juga HedgeDoc/Outline + database-nya = PostgreSQL 18). Rahasia di `~/dnd-s0/deploy/.env` (chmod 600, dibuat di VM, tidak ada di repo). Kunci service account Google di `~/dnd-s0/secrets/google.json` (di luar folder yang di-rsync, pemilik uid 1000 = user `node` di container, chmod 400). Di laptop: `~/.config/dnd-s0/service-account.json`.
+- nginx: `/etc/nginx/sites-available/dnd-s0` (HTTPS oleh certbot). Lihat `deploy/nginx/dnd-s0.conf` untuk versi sebelum certbot. Hanya `dnd.madlest.my.id` (blok `wiki` dihapus 2026-11-21; cadangan `~/dnd-s0/nginx-dnd-s0.bak-*`). Sertifikat `dnd.madlest.my.id` sekarang hanya untuk domain itu. Uji perpanjangan: `sudo certbot renew --dry-run --no-random-sleep-on-renew --cert-name dnd.madlest.my.id` (tanpa opsi itu certbot menunggu acak ±8 menit).
 - Update tracker (setelah `npm test` lulus di laptop):
   ```bash
   rsync -az --delete -e "ssh -i ~/.ssh/oracle_vm_key -o IdentitiesOnly=yes" --exclude node_modules --exclude data --exclude '*.db*' --exclude .env tracker deploy ubuntu@129.225.0.217:dnd-s0/
