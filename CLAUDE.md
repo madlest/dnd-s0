@@ -1,7 +1,7 @@
 # CLAUDE.md — DnD S0 Tracker
 
 Panduan untuk Claude saat bekerja di repo ini. Baca sampai habis sebelum mengubah kode. Gambaran umum untuk manusia ada di `README.md`.
-Keadaan terakhir: **2026-11-29** — TODO 1b selesai (commit & push; **cek apakah sudah di-deploy**, deploy sebelumnya sampai `ad3e67a`), **428 uji lulus**. Urutan kerja berikutnya: `TODO.md` (berikutnya **nomor 2: skill milik karakter / tahap 3** `docs/rencana-database.md`). Cadangan DB di VM: `~/dnd-s0/backups/` (backup **hanya saat perlu**, mis. sebelum deploy yang membawa migrasi — bukan harian; keputusan pemilik repo). Kode Admin produksi: `~/dnd-s0/admin-code.txt` di VM (jangan tampilkan di chat).
+Keadaan terakhir: **2026-11-29** — TODO 1b selesai, **sudah di-deploy** (sampai commit `659ef61`) & di-push, **428 uji lulus**. Urutan kerja berikutnya: `TODO.md` (berikutnya **nomor 2: skill milik karakter / tahap 3** `docs/rencana-database.md`). Cadangan DB di VM: `~/dnd-s0/backups/` (backup **hanya saat perlu**, mis. sebelum deploy yang membawa migrasi — bukan harian; keputusan pemilik repo). Kode Admin produksi: `~/dnd-s0/admin-code.txt` di VM (jangan tampilkan di chat).
 
 ## Tentang proyek
 
