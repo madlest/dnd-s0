@@ -47,6 +47,11 @@
         <strong id="repTitle">Lapor aksi</strong>
         <button type="button" class="ghost small" id="repClose">Batal</button>
       </div>
+      <div class="rep-type" role="radiogroup" aria-label="Jenis aksi">
+        <label><input type="radio" name="jenis" value="damage" checked> ⚔ Serang</label>
+        <label><input type="radio" name="jenis" value="heal"> ✚ Bantu</label>
+        <label id="repTypeInter"><input type="radio" name="jenis" value="interaksi"> 💬 Interaksi</label>
+      </div>
       <p class="muted small" id="repHint">Isi hasil dari meja (dadu). Laporan dikirim ke DM untuk disetujui.</p>
       <div class="report-grid">
         <label class="grow">Target <select name="target" required></select></label>
@@ -54,14 +59,11 @@
           <label><input type="radio" name="hit" value="1" checked> Kena</label>
           <label><input type="radio" name="hit" value="0"> Meleset</label>
         </div>
-        <label>Jenis
-          <select name="kind"><option value="damage">Damage</option><option value="heal">Heal</option></select>
-        </label>
-        <label>Jumlah <input name="amount" type="number" min="0" max="9999" class="qty" inputmode="numeric" placeholder="0"></label>
+        <label><span id="repAmountLabel">Damage</span> <input name="amount" type="number" min="0" max="9999" class="qty" inputmode="numeric" placeholder="0"></label>
         <label class="grow">Status (opsional) <input name="status" maxlength="40" placeholder="—"></label>
         <label>Turn <input name="turns" type="number" min="1" max="99" class="qty" inputmode="numeric" placeholder="∞"></label>
         <label>Angka dadu <input name="roll" type="number" min="-99" max="999" class="qty" inputmode="numeric" placeholder="—" title="Hasil dadu dari meja (opsional)"></label>
-        <label class="grow wide" id="repNoteLabel">Catatan (opsional) <input name="note" maxlength="300" placeholder="mis. kritikal"></label>
+        <label class="grow wide" id="repNoteLabel">Catatan (opsional) <input name="note" maxlength="300"></label>
       </div>
       <button type="submit" class="primary" id="repSubmit">Kirim ke DM</button>
     </form>
@@ -104,35 +106,59 @@
       document.getElementById('dmBanner').hidden = false;
       document.getElementById('repHint').textContent = 'Isi hasil dari meja (dadu). Kamu DM: hasilnya langsung diterapkan.';
       document.getElementById('repSubmit').textContent = 'Terapkan';
+      document.getElementById('repTypeInter').hidden = true; // DM menceritakan interaksi langsung di meja
     }
     const inEncounter = () => last && last.encounter && last.encounter.order.some((x) => x.me);
 
-    /** Buka formulir laporan aksi (setelah Cast atau tombol Serang). Hanya saat ikut encounter berjalan. */
+    // Jenis aksi: Serang (damage) · Bantu (heal) · Interaksi (catatan + dadu, tanpa angka).
+    const REP_TYPE = {
+      damage: { title: 'Serang', amount: 'Damage', note: 'Catatan (opsional) ', ph: 'mis. mengincar kaki, dari balik tiang' },
+      heal: { title: 'Bantu', amount: 'Heal', note: 'Catatan (opsional) ', ph: 'mis. membalut luka di lengan' },
+      interaksi: { title: 'Interaksi', amount: '', note: 'Apa yang kamu lakukan? ', ph: 'mis. membujuk penjaga agar membuka gerbang' },
+    };
+    /** Tampilkan kolom sesuai jenis aksi. keepTarget = target dipilih pemain (jangan diganti otomatis). */
+    function applyRepType(kind, keepTarget) {
+      const t = REP_TYPE[kind];
+      const inter = kind === 'interaksi';
+      repForm.elements.jenis.value = kind;
+      repForm.querySelector('.rep-hit').hidden = inter;
+      for (const n of ['amount', 'status', 'turns']) repForm.elements[n].closest('label').hidden = inter;
+      document.getElementById('repAmountLabel').textContent = t.amount;
+      repForm.elements.note.required = inter;
+      document.getElementById('repNoteLabel').firstChild.textContent = t.note;
+      repForm.elements.note.placeholder = t.ph;
+      const skill = repForm.dataset.fromSkill;
+      document.getElementById('repTitle').textContent = skill ? `Aksi: ${skill}` : `Aksi: ${t.title}`;
+      if (!keepTarget && last) {
+        const order = last.encounter.order;
+        const me = order.find((x) => x.me);
+        const foe = order.find((x) => x.kind === 'enemy');
+        repForm.elements.target.value = String((kind === 'heal' ? me : foe || order[0]).id);
+      }
+    }
+    repForm.querySelectorAll('input[name=jenis]').forEach((r) => r.addEventListener('change', () => applyRepType(r.value, repForm.dataset.pinned === '1')));
+
+    /**
+     * Buka formulir aksi (tombol Aksi, atau setelah Cast skill). Hanya saat ikut encounter berjalan.
+     * skillName kosong = aksi biasa; targetId = musuh yang dipilih dari daftar.
+     */
     function openReport(skillName, kind = 'damage', targetId) {
       if (!inEncounter()) return;
       const order = last.encounter.order;
-      const inter = kind === 'interaksi';
-      repForm.classList.toggle('mode-inter', inter);
-      // Interaksi: kolom serangan (kena/meleset, jenis, jumlah, status, turn) disembunyikan.
-      repForm.querySelector('.rep-hit').hidden = inter;
-      for (const n of ['kind', 'amount', 'status', 'turns']) repForm.elements[n].closest('label').hidden = inter;
-      repForm.elements.note.required = inter;
-      document.getElementById('repNoteLabel').firstChild.textContent = inter ? 'Apa yang kamu lakukan? ' : 'Catatan (opsional) ';
-      repForm.elements.note.placeholder = inter ? 'mis. membujuk penjaga agar membuka gerbang' : 'mis. kritikal';
-      document.getElementById('repTitle').textContent = inter ? `Interaksi` : `Lapor aksi: ${skillName}`;
-      repForm.dataset.skill = skillName;
+      repForm.dataset.fromSkill = skillName || '';
+      repForm.dataset.pinned = targetId != null ? '1' : '';
       const sel = repForm.elements.target;
       sel.replaceChildren(...order.map((x) => el('option', { value: String(x.id) }, `${x.name}${x.me ? ' (kamu)' : x.kind === 'enemy' ? ' (musuh)' : ''}`)));
-      const firstEnemy = order.find((x) => x.kind === 'enemy');
-      sel.value = String(targetId ?? (kind === 'heal' ? order.find((x) => x.me).id : (firstEnemy || order[0]).id));
-      repForm.elements.kind.value = inter ? 'damage' : kind;
-      repForm.dataset.kind = kind;
+      if (targetId != null) sel.value = String(targetId);
       repForm.elements.hit.value = '1';
       for (const n of ['amount', 'status', 'turns', 'note', 'roll']) repForm.elements[n].value = '';
+      applyRepType(dmMode && kind === 'interaksi' ? 'damage' : kind, targetId != null);
       repForm.hidden = false;
       repForm.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      (inter ? repForm.elements.note : repForm.elements.amount).focus({ preventScroll: true });
+      (kind === 'interaksi' ? repForm.elements.note : repForm.elements.amount).focus({ preventScroll: true });
     }
+    // Pemain mengganti target sendiri → jangan diganti otomatis saat jenis aksi diubah.
+    repForm.elements.target.addEventListener('change', () => { repForm.dataset.pinned = '1'; });
 
     repForm.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -143,14 +169,15 @@
         const me = last.encounter.order.find((x) => x.me);
         const done = await send('encAction', {
           id: last.encounter.id, actorPartId: me ? me.id : null, targetPartId: f.target.value,
-          kind: f.kind.value, amount: f.amount.value, status: f.status.value, turns: f.turns.value,
+          kind: f.jenis.value === 'heal' ? 'heal' : 'damage', amount: f.amount.value, status: f.status.value, turns: f.turns.value,
         });
         if (done) { repForm.hidden = true; toast('Aksi diterapkan.'); }
         return;
       }
-      const inter = repForm.dataset.kind === 'interaksi';
+      const kind = f.jenis.value;
+      const skill = repForm.dataset.fromSkill || { damage: 'Serangan', heal: 'Bantuan', interaksi: 'Interaksi' }[kind];
       const ok = await send('actionReport', {
-        skill: repForm.dataset.skill, targetPartId: f.target.value, hit: f.hit.value === '1', kind: inter ? 'interaksi' : f.kind.value,
+        skill, targetPartId: f.target.value, hit: f.hit.value === '1', kind,
         amount: f.amount.value, status: f.status.value, turns: f.turns.value, note: f.note.value, roll: f.roll.value,
       });
       if (ok) { repForm.hidden = true; toast('Laporan dikirim ke DM.'); }
@@ -185,7 +212,7 @@
         el('ol', { class: 'turn-order' }, ...enc.order.map((x) =>
           el('li', { class: [x.current ? 'current' : '', x.me ? 'me' : '', x.kind === 'enemy' ? 'enemy' : ''].filter(Boolean).join(' ') || null }, x.name))),
         enc.order.some((x) => x.me)
-          ? el('div', { class: 'turn-actions' }, el('button', { type: 'button', class: mine ? 'primary small' : 'small', onclick: () => openReport('Serangan') }, dmMode ? '⚔ Serang' : '⚔ Serang (lapor ke DM)'))
+          ? el('div', { class: 'turn-actions' }, el('button', { type: 'button', class: mine ? 'primary small' : 'small', onclick: () => openReport('') }, dmMode ? '⚔ Aksi' : '⚔ Aksi (lapor ke DM)'))
           : '',
       );
       if (!enc.order.some((x) => x.me)) repForm.hidden = true;
@@ -222,10 +249,8 @@
         el('li', { class: 'turn-row' },
           el('span', { class: 'grow' }, pt.name),
           pt.current ? el('span', { class: 'chip' }, 'Sedang giliran') : '',
-          inEncounter() ? el('button', { type: 'button', class: 'small', 'aria-label': `Serang ${pt.name}`,
-            onclick: () => openReport('Serangan', 'damage', pt.id) }, 'Serang') : '',
-          inEncounter() && !dmMode ? el('button', { type: 'button', class: 'small ghost', 'aria-label': `Interaksi dengan ${pt.name}`, title: 'Bicara, bujuk, periksa, mencuri, … (bukan menyerang)',
-            onclick: () => openReport('Interaksi', 'interaksi', pt.id) }, 'Interaksi') : '')));
+          inEncounter() ? el('button', { type: 'button', class: 'small', 'aria-label': `Aksi ke ${pt.name}`, title: 'Serang, bantu, atau interaksi (bicara, bujuk, periksa, …)',
+            onclick: () => openReport('', 'damage', pt.id) }, 'Aksi') : '')));
       renderReports(dmMode ? [] : state.reports || []);
       if (!logView) logView = createLogView(document.getElementById('log'), send);
       logView.set(state.log);

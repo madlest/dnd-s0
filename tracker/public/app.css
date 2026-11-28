@@ -764,3 +764,8 @@ body.view-as main button:not(.ghost), body.view-as main .use { opacity: .75; }
 /* Laporan interaksi */
 .chip.rep-inter { color: var(--mp); }
 .rep-note { font-style: italic; font-size: 13px; color: var(--text); margin-top: 2px; }
+/* Form aksi pemain: pilihan jenis (Serang / Bantu / Interaksi) */
+.rep-type { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.rep-type label { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; cursor: pointer; font-size: 14px; background: var(--panel-2); }
+.rep-type input { accent-color: var(--accent); margin: 0; }
+.rep-type label[hidden] { display: none; }
