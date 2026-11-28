@@ -250,7 +250,7 @@ function createDataTab(host, send) {
     const cats = [...new Set(all.map((x) => x.category || ''))].sort((a, b) => a.localeCompare(b));
     const fsig = JSON.stringify([kind, cats]);
     if (filter.dataset.sig !== fsig) {
-      const keep = filter.value;
+      const keep = filter.dataset.sig ? filter.value : '*'; // pertama kali: selalu "Semua kategori"
       filter.replaceChildren(el('option', { value: '*' }, 'Semua kategori'), ...cats.map((c) => el('option', { value: c }, c || '(tanpa kategori)')));
       filter.value = cats.includes(keep) ? keep : '*';
       filter.dataset.sig = fsig;

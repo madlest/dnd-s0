@@ -141,7 +141,9 @@ function createMeter(label, kind, onAdjust, opts = {}) {
       preview && v !== cur ? el('span', { class: 'preview', text: `${cur} → ` }) : '',
       `${v}`, el('small', { text: ` / ${max}` }),
     );
-    fill.style.width = `${max ? Math.round((v / max) * 100) : 0}%`;
+    const pct = `${max ? Math.round((v / max) * 100) : 0}%`;
+    fill.style.width = pct;
+    if (slider) slider.style.setProperty('--pct', pct); // bagian terisi slider (warna HP/MP), sisanya gelap
   }
   function render() {
     show(cur, false);
@@ -150,8 +152,8 @@ function createMeter(label, kind, onAdjust, opts = {}) {
 
   const node = el('div', { class: 'stat' },
     el('div', { class: 'label' }, el('span', { class: 'name', text: label }), value),
-    el('div', { class: `bar ${kind}` }, fill),
-    slider,
+    // Dengan slider (DM), slider sekaligus jadi bar — tidak perlu bar kedua.
+    slider || el('div', { class: `bar ${kind}` }, fill),
     el('div', { class: 'adjust amt-row' },
       el('button', { type: 'button', class: 'amt-btn', text: '−', title: `Kurangi ${label} sebanyak angka di kotak (kosong = 1)`, 'aria-label': `Kurangi ${label}`, onclick: () => step(-1) }),
       input,
@@ -336,7 +338,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
           e.preventDefault(); // di dalam <summary>: jangan ikut membuka/menutup item
           if (await send('useItem', { charId: ch.id, item: r.item })) toast(`${r.item} dipakai.`);
         },
-      }, def && def.useEffect ? `Pakai · ${def.useEffect.replace(/; /g, ', ')}` : 'Pakai') : '';
+      }, def && def.useEffect && !opts.compact ? `Pakai · ${def.useEffect.replace(/; /g, ', ')}` : 'Pakai') : '';
       const qtyBtns = opts.dm ? [
         el('button', { type: 'button', class: 'small', text: '−', 'aria-label': `Kurangi ${r.item}`, onclick: (e) => { e.preventDefault(); send('setItemQty', { charId: ch.id, item: r.item, qty: r.qty - 1 }); } }),
         el('button', { type: 'button', class: 'small', text: '+', 'aria-label': `Tambah ${r.item}`, onclick: (e) => { e.preventDefault(); send('setItemQty', { charId: ch.id, item: r.item, qty: r.qty + 1 }); } }),
@@ -352,6 +354,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
           el('span', { class: 'inv-act' }, qtyBtns, useBtn)),
         el('div', { class: 'inv-body' },
           def && def.effect ? el('p', { class: 'inv-desc' }, def.effect) : el('p', { class: 'muted small' }, def ? 'Tanpa deskripsi.' : 'Item khusus (tidak ada di daftar item dunia).'),
+          def && def.useEffect ? el('p', { class: 'small' }, 'Efek pakai: ', el('code', { class: 'use-eff' }, def.useEffect)) : '',
           def && !usable ? el('p', { class: 'muted small' }, 'Tidak bisa dipakai langsung.') : '',
           def && usable && !def.consumable ? el('p', { class: 'muted small' }, 'Tidak habis dipakai.') : '',
           loreBlock(r, def),

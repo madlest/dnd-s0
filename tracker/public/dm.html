@@ -46,9 +46,6 @@
 
         <section id="encWorkspace" hidden>
           <!-- ===== Encounter ===== -->
-          <div class="section-row">
-            <div class="section-title">Encounter</div>
-          </div>
           <div class="card enc-bar">
             <label class="grow">Pilih <select id="encSelect"></select></label>
             <form id="encForm" class="enc-new">
@@ -163,17 +160,14 @@
             <label>Jumlah <input name="count" type="number" min="1" max="20" value="1" class="qty" inputmode="numeric"></label>
             <button type="submit" class="primary">Tambah</button>
           </form>
+          <p class="muted small" id="enemyEmpty" hidden>Belum ada musuh di encounter ini. Tambahkan di atas, atau pilih encounter lain.</p>
           <div class="dm-grid" id="enemies"></div>
         </section>
         <section id="dataWorkspace" hidden>
-          <div class="section-row"><div class="section-title" style="margin-top:0">Data dunia</div></div>
           <div id="dataHost"></div>
         </section>
         <section id="partyWorkspace">
           <!-- ===== Pemain ===== -->
-          <div class="section-row">
-            <div class="section-title" style="margin-top:0">Pemain</div>
-          </div>
           <details class="card add-panel" id="charAddPanel">
             <summary>+ Tambah pemain</summary>
             <form class="enemy-add" id="charForm">
@@ -538,6 +532,7 @@
         (card, en) => card.update(en, stOf('enemy', en.id)));
       const alive = enemies.filter((e) => e.hp > 0).length;
       $('enemyCount').textContent = enemies.length ? `(${alive}/${enemies.length} hidup)` : '';
+      $('enemyEmpty').hidden = enemies.length > 0 || selected === '';
       $('clearEnemies').hidden = !enemies.length;
       $('enemyForm').hidden = selected === '' || selected === NO_ENC; // musuh baru selalu masuk encounter
       const loose = selected === NO_ENC && enemies.length > 0;

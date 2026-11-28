@@ -47,6 +47,9 @@ button, input {
   background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
   padding: 6px 10px; min-height: 36px;
 }
+/* Semua kotak pilihan bergaya sama (dulu sebagian masih gaya bawaan browser). */
+select { font: inherit; color: inherit; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; min-height: 36px; max-width: 100%; }
+select:focus { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 1px; }
 button { cursor: pointer; font-weight: 500; transition: border-color .15s, background .15s; }
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { cursor: not-allowed; }
@@ -164,12 +167,22 @@ details[open] > summary { margin-bottom: 8px; }
 
 /* ===== Slider ===== */
 .slider { width: 100%; margin: 10px 0 2px; height: 22px; background: transparent; padding: 0; min-height: 0; border: 0; }
+/* Slider HP/MP sekaligus bar: bagian terisi berwarna (--pct dari JS), sisanya gelap. */
+.slider { -webkit-appearance: none; appearance: none; --c: var(--hp); }
+.slider.mp { --c: var(--mp); }
+.slider::-webkit-slider-runnable-track { height: 10px; border-radius: 999px; background: linear-gradient(to right, var(--c) var(--pct, 0%), var(--panel-3) var(--pct, 0%)); }
+.slider::-moz-range-track { height: 10px; border-radius: 999px; background: linear-gradient(to right, var(--c) var(--pct, 0%), var(--panel-3) var(--pct, 0%)); }
+.slider::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -4px; border-radius: 50%; background: var(--text); border: 2px solid var(--c); cursor: grab; }
+.slider::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--text); border: 2px solid var(--c); cursor: grab; }
 .slider.hp { accent-color: var(--hp); }
 .slider.mp { accent-color: var(--mp); }
 .stat .value .preview { color: var(--accent); font-size: 14px; font-weight: 600; }
 
 /* ===== Lipatan di kartu DM ===== */
-details.fold { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 8px; }
+details.fold { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 4px; }
+/* Lipatan di kartu (Inventory, Skill, Extra Skill): rapat; gaya judul besar hanya untuk wiki. */
+.card details.fold > summary { margin: 0; padding: 6px 0; }
+.card details.fold[open] > summary { margin-bottom: 6px; }
 
 /* ===== Inventory ===== */
 .inv { display: grid; gap: 0; }
@@ -736,3 +749,6 @@ label.check { display: inline-flex; flex-direction: row; align-items: center; ga
 .amt-row input.amt::-webkit-outer-spin-button, .amt-row input.amt::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .amt-row .amt-btn:nth-child(3) { border-radius: 0 8px 8px 0; }
 .amt-row .amt-set { margin-left: 8px; min-width: 36px; }
+/* Kotak centang di form Data: kecil, teks boleh turun baris */
+.data-field.check { white-space: normal; align-self: center; min-height: 0; gap: 8px; }
+.data-field.check input[type=checkbox] { width: 18px; height: 18px; min-height: 0; flex: none; padding: 0; }
