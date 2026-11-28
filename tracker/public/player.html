@@ -52,20 +52,24 @@
         <label><input type="radio" name="jenis" value="heal"> ✚ Bantu</label>
         <label id="repTypeInter"><input type="radio" name="jenis" value="interaksi"> 💬 Interaksi</label>
       </div>
-      <p class="muted small" id="repHint">Isi hasil dari meja (dadu). Laporan dikirim ke DM untuk disetujui.</p>
-      <div class="report-grid">
+      <div class="rep-row">
         <label class="grow">Target <select name="target" required></select></label>
-        <div class="rep-hit" role="radiogroup" aria-label="Hasil">
+        <label>🎲 Angka dadu <input name="roll" type="number" min="-99" max="999" class="qty" inputmode="numeric" placeholder="—" title="Hasil dadu dari meja (opsional)"></label>
+      </div>
+      <div class="rep-row" id="repEffect">
+        <div class="rep-hit seg" role="radiogroup" aria-label="Hasil">
           <label><input type="radio" name="hit" value="1" checked> Kena</label>
           <label><input type="radio" name="hit" value="0"> Meleset</label>
         </div>
-        <label><span id="repAmountLabel">Damage</span> <input name="amount" type="number" min="0" max="9999" class="qty" inputmode="numeric" placeholder="0"></label>
-        <label class="grow">Status (opsional) <input name="status" maxlength="40" placeholder="—"></label>
-        <label>Turn <input name="turns" type="number" min="1" max="99" class="qty" inputmode="numeric" placeholder="∞"></label>
-        <label>Angka dadu <input name="roll" type="number" min="-99" max="999" class="qty" inputmode="numeric" placeholder="—" title="Hasil dadu dari meja (opsional)"></label>
-        <label class="grow wide" id="repNoteLabel">Catatan (opsional) <input name="note" maxlength="300"></label>
+        <label class="rep-num"><span id="repAmountLabel">Damage</span> <input name="amount" type="number" min="0" max="9999" class="qty" inputmode="numeric" placeholder="0"></label>
+        <label class="grow rep-num">Status (opsional) <input name="status" maxlength="40" placeholder="—"></label>
+        <label class="rep-num">Turn <input name="turns" type="number" min="1" max="99" class="qty" inputmode="numeric" placeholder="∞"></label>
       </div>
-      <button type="submit" class="primary" id="repSubmit">Kirim ke DM</button>
+      <label class="rep-catatan" id="repNoteLabel">Catatan (opsional) <input name="note" maxlength="300"></label>
+      <div class="rep-foot">
+        <span class="muted small" id="repHint">Isi dari hasil di meja. Dikirim ke DM untuk disetujui.</span>
+        <button type="submit" class="primary" id="repSubmit">Kirim ke DM</button>
+      </div>
     </form>
     <div id="char"></div>
     </div>
@@ -104,7 +108,7 @@
     function enterDmMode() {
       dmMode = true;
       document.getElementById('dmBanner').hidden = false;
-      document.getElementById('repHint').textContent = 'Isi hasil dari meja (dadu). Kamu DM: hasilnya langsung diterapkan.';
+      document.getElementById('repHint').textContent = 'Isi dari hasil di meja. Kamu DM: langsung diterapkan.';
       document.getElementById('repSubmit').textContent = 'Terapkan';
       document.getElementById('repTypeInter').hidden = true; // DM menceritakan interaksi langsung di meja
     }
@@ -121,8 +125,8 @@
       const t = REP_TYPE[kind];
       const inter = kind === 'interaksi';
       repForm.elements.jenis.value = kind;
-      repForm.querySelector('.rep-hit').hidden = inter;
-      for (const n of ['amount', 'status', 'turns']) repForm.elements[n].closest('label').hidden = inter;
+      document.getElementById('repEffect').hidden = inter;
+      syncHit();
       document.getElementById('repAmountLabel').textContent = t.amount;
       repForm.elements.note.required = inter;
       document.getElementById('repNoteLabel').firstChild.textContent = t.note;
@@ -136,6 +140,12 @@
         repForm.elements.target.value = String((kind === 'heal' ? me : foe || order[0]).id);
       }
     }
+    /** Meleset → kolom angka/status tidak perlu diisi. */
+    function syncHit() {
+      const miss = repForm.elements.hit.value === '0';
+      repForm.querySelectorAll('#repEffect .rep-num').forEach((l) => { l.hidden = miss; });
+    }
+    repForm.querySelectorAll('input[name=hit]').forEach((r) => r.addEventListener('change', syncHit));
     repForm.querySelectorAll('input[name=jenis]').forEach((r) => r.addEventListener('change', () => applyRepType(r.value, repForm.dataset.pinned === '1')));
 
     /**
