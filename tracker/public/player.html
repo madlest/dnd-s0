@@ -57,9 +57,12 @@
         <label>🎲 Angka dadu <input name="roll" type="number" min="-99" max="999" class="qty" inputmode="numeric" placeholder="—" title="Hasil dadu dari meja (opsional)"></label>
       </div>
       <div class="rep-row" id="repEffect">
-        <div class="rep-hit seg" role="radiogroup" aria-label="Hasil">
-          <label><input type="radio" name="hit" value="1" checked> Kena</label>
-          <label><input type="radio" name="hit" value="0"> Meleset</label>
+        <div class="rep-field">
+          <span class="rep-cap">Hasil</span>
+          <div class="rep-hit seg" role="radiogroup" aria-label="Hasil">
+            <label><input type="radio" name="hit" value="1" checked> Kena</label>
+            <label><input type="radio" name="hit" value="0"> Meleset</label>
+          </div>
         </div>
         <label class="rep-num"><span id="repAmountLabel">Damage</span> <input name="amount" type="number" min="0" max="9999" class="qty" inputmode="numeric" placeholder="0"></label>
         <label class="grow rep-num">Status (opsional) <input name="status" maxlength="40" placeholder="—"></label>
