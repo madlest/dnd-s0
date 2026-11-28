@@ -6,7 +6,7 @@
 //   {{Warrior.HPMax}}                 statistik class: HPMax, MPMax, AC, INIT, ATKMelee, ATKRanged, DEF, Gerakan, Jangkauan, Grup
 //   {{Warrior.ShieldSlam.MP}}         skill: MP, HP, Slot, Deskripsi
 //   {{Warrior.ShieldSlam.Boost2.MP}}  boost ke-2 skill itu: MP, Efek  (Boost = Boost1)
-//   {{Item.HealingHerb.PulihHP}}      item: PulihHP, Efek
+//   {{Item.HealingHerb.PulihHP}}      item: PulihHP, Deskripsi (nama lama: Efek)
 //   {{Status.Tenet.MaksStack}}        status: MaksStack, Kategori, Deskripsi
 // Penanda yang tidak dikenal tampil sebagai ⚠{{...}} supaya DM tahu ada yang salah.
 //
@@ -151,7 +151,7 @@ const CLASS_FIELDS = {
 };
 const SKILL_FIELDS = { mp: 'mp', biayamp: 'mp', hp: 'hp', biayahp: 'hp', slot: 'slot', deskripsi: 'desc', desc: 'desc' };
 const BOOST_FIELDS = { mp: 'mp', biayamp: 'mp', efek: 'effect', effect: 'effect' };
-const ITEM_FIELDS = { pulihhp: 'healHp', healhp: 'healHp', efek: 'effect', effect: 'effect' };
+const ITEM_FIELDS = { pulihhp: 'healHp', healhp: 'healHp', deskripsi: 'effect', desc: 'effect', efek: 'effect', effect: 'effect' };
 const STATUS_FIELDS = { maksstack: 'maxStack', maxstack: 'maxStack', kategori: 'category', deskripsi: 'desc', desc: 'desc' };
 
 /** Nilai satu penanda, atau undefined kalau tidak dikenal. */

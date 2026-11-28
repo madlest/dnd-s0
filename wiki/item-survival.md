@@ -4,7 +4,7 @@ tags: dnd-s0, rules, draft
 {%hackmd @rajelasdnd/dnd-s0-style %}
 # Item List
 
-| Item | Efek |
+| Item | Deskripsi |
 | - | - |
 | Healing Herb | Heal HP (+15 HP; beberapa class +25 HP — perlu diseragamkan) |
 | Herb | To be cooked |

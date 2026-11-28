@@ -59,13 +59,14 @@ module.exports = async (t) => {
 
   // ===== Impor CSV (baris diurai di browser) =====
   const imp = await dm.emit2('defImport', { kind: 'item', rows: [
-    { Nama: 'Air Mineral Botol', 'Pulih HP': '1', Efek: 'Bisa langsung diminum.' },
+    { Nama: 'Air Mineral Botol', 'Pulih HP': '1', Deskripsi: 'Bisa langsung diminum.' },
+    { Nama: 'Kolom Lama', Efek: 'kolom Efek lama tetap terbaca' },
     { Nama: 'Jimat Nenek', Harga: '200' },
     { Nama: 'Salah', 'Pulih HP': 'x' },
     { Nama: '' },
     { Nama: 'air mineral botol' },
   ] });
-  check('impor: baru + diperbarui + yang salah dilewati', imp.ok && imp.data.added === 1 && imp.data.updated === 1 && imp.data.errors.length === 3);
+  check('impor: baru + diperbarui + yang salah dilewati', imp.ok && imp.data.added === 2 && imp.data.updated === 1 && item('Kolom Lama')?.effect === 'kolom Efek lama tetap terbaca' && imp.data.errors.length === 3);
   check('impor hanya mengubah kolom yang ada di file', item('Jimat Nenek').price === 200 && item('Jimat Nenek').lore === 'Bau kemenyan.');
   await dm.emit2('defImport', { kind: 'item', rows: [{ Nama: 'Jimat Nenek', Harga: '', Lore: '' }] });
   check('impor: sel kosong tidak menghapus isi lama', item('Jimat Nenek').price === 200 && item('Jimat Nenek').lore === 'Bau kemenyan.');

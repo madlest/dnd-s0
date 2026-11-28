@@ -192,8 +192,9 @@ const cleanTags = (v) => splitList(txt(v, 200, 'Tag')).map((t) => t.replace(/^#/
  * Nilai item dari form/CSV. Kunci boleh nama kolom (CSV: "Nama", "Pulih HP", …) atau nama field (name, healHp, …).
  * Kolom yang tidak ada → nilai lama (cur) atau bawaan.
  */
+// "Efek" = nama lama kolom Deskripsi (CSV/Sheet lama tetap terbaca).
 const ITEM_COLS = {
-  name: ['name', 'Nama'], category: ['category', 'Kategori'], effect: ['effect', 'Efek'], healHp: ['healHp', 'Pulih HP'],
+  name: ['name', 'Nama'], category: ['category', 'Kategori'], effect: ['effect', 'Deskripsi', 'Efek'], healHp: ['healHp', 'Pulih HP'],
   usable: ['usable', 'Bisa Dipakai'], consumable: ['consumable', 'Habis Dipakai'], price: ['price', 'Harga'],
   lore: ['lore', 'Lore'], loreVisibility: ['loreVisibility', 'Visibilitas Lore'], contributor: ['contributor', 'Dititipkan Oleh'],
   evolvesTo: ['evolvesTo', 'Berevolusi Jadi'], evolveNote: ['evolveNote', 'Syarat Evolusi'], tags: ['tags', 'Tag'],
@@ -217,7 +218,7 @@ function itemRow(worldId, values, cur) {
     world_id: worldId,
     name: has('name') || !cur ? txt(v.name, 60, 'Nama item', true) : cur.name,
     category: has('category') ? txt(v.category, 40, 'Kategori') : cur?.category ?? '',
-    effect: has('effect') ? txt(v.effect, 300, 'Efek') : cur?.effect ?? '',
+    effect: has('effect') ? txt(v.effect, 300, 'Deskripsi') : cur?.effect ?? '',
     heal_hp: has('healHp') ? int(v.healHp, 0, 9999, 'Pulih HP', 0) : cur?.heal_hp ?? 0,
     usable: (has('usable') ? bool(v.usable, 'Bisa Dipakai', true) : cur ? !!cur.usable : true) ? 1 : 0,
     consumable: (has('consumable') ? bool(v.consumable, 'Habis Dipakai', true) : cur ? !!cur.consumable : true) ? 1 : 0,
@@ -339,7 +340,7 @@ function importRows(kind, worldId, rows) {
 
 // ===== Salinan ke Google Sheet / CSV: judul kolom & baris =====
 
-const ITEM_HEADERS = ['Nama', 'Kategori', 'Efek', 'Pulih HP', 'Bisa Dipakai', 'Habis Dipakai', 'Harga', 'Lore', 'Visibilitas Lore', 'Dititipkan Oleh', 'Berevolusi Jadi', 'Syarat Evolusi', 'Tag'];
+const ITEM_HEADERS = ['Nama', 'Kategori', 'Deskripsi', 'Pulih HP', 'Bisa Dipakai', 'Habis Dipakai', 'Harga', 'Lore', 'Visibilitas Lore', 'Dititipkan Oleh', 'Berevolusi Jadi', 'Syarat Evolusi', 'Tag'];
 const STATUS_HEADERS = ['Nama', 'Kategori', 'Deskripsi', 'Maks Stack', 'Class'];
 const yaTidak = (b) => (b ? 'Ya' : 'Tidak');
 const VIS_OUT = { semua: 'Semua', dm: 'DM', terkunci: 'Terkunci' };

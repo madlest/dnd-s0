@@ -6,11 +6,11 @@
 const DATA_KINDS = {
   item: {
     label: 'Item',
-    headers: ['Nama', 'Kategori', 'Efek', 'Pulih HP', 'Bisa Dipakai', 'Habis Dipakai', 'Harga', 'Lore', 'Visibilitas Lore', 'Dititipkan Oleh', 'Berevolusi Jadi', 'Syarat Evolusi', 'Tag'],
+    headers: ['Nama', 'Kategori', 'Deskripsi', 'Pulih HP', 'Bisa Dipakai', 'Habis Dipakai', 'Harga', 'Lore', 'Visibilitas Lore', 'Dititipkan Oleh', 'Berevolusi Jadi', 'Syarat Evolusi', 'Tag'],
     toCsv: (i) => [i.name, i.category, i.effect, i.healHp || '', i.usable ? 'Ya' : 'Tidak', i.consumable ? 'Ya' : 'Tidak', i.price ?? '',
       i.lore, { semua: 'Semua', dm: 'DM', terkunci: 'Terkunci' }[i.loreVisibility], i.contributor, i.evolvesTo, i.evolveNote, (i.tags || []).join(', ')],
     search: (i) => [i.name, i.category, i.effect, i.lore, i.contributor, i.evolvesTo, ...(i.tags || [])].join(' '),
-    columns: ['Nama', 'Kategori', 'Efek', 'HP', 'Pakai', 'Harga', 'Lore'],
+    columns: ['Nama', 'Kategori', 'Deskripsi', 'HP', 'Pakai', 'Harga', 'Lore'],
     cells: (i) => [
       el('strong', {}, i.name, i.contributor ? el('span', { class: 'muted small' }, ` · titipan ${i.contributor}`) : ''),
       i.category || '—',
@@ -24,7 +24,7 @@ const DATA_KINDS = {
     fields: [
       ['name', 'Nama', 'text', { required: true, maxlength: 60 }],
       ['category', 'Kategori', 'text', { maxlength: 40, placeholder: 'mis. Makanan, Alat, Titipan' }],
-      ['effect', 'Efek', 'textarea', { maxlength: 300, rows: 2 }],
+      ['effect', 'Deskripsi', 'textarea', { maxlength: 300, rows: 2 }],
       ['healHp', 'Pulih HP', 'number', { min: 0, max: 9999, placeholder: '0' }],
       ['price', 'Harga', 'number', { min: 0, max: 9999999, placeholder: 'tidak dijual' }],
       ['usable', 'Bisa dipakai (tombol Pakai)', 'check'],
@@ -112,7 +112,7 @@ function createDataTab(host, send) {
   const kindBtns = Object.entries(DATA_KINDS).map(([k, d]) => el('button', {
     type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; editing = null; shown = PAGE; filter.value = ''; draw(true); },
   }, d.label));
-  const q = el('input', { type: 'search', placeholder: 'Cari nama, efek, lore, tag…', 'aria-label': 'Cari data', class: 'grow' });
+  const q = el('input', { type: 'search', placeholder: 'Cari nama, deskripsi, lore, tag…', 'aria-label': 'Cari data', class: 'grow' });
   const filter = el('select', { 'aria-label': 'Saring kategori' });
   const count = el('span', { class: 'muted small' });
   const fileIn = el('input', { type: 'file', accept: '.csv,text/csv', hidden: true });

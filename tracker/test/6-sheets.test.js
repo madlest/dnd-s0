@@ -122,7 +122,7 @@ module.exports = async (t) => {
     check('salinan Status: Tenet → Paladin, maks 3', sheet.rows('Status').find((r) => r.Nama === 'Tenet').Class === 'Paladin' &&
       String(sheet.rows('Status').find((r) => r.Nama === 'Tenet')['Maks Stack']) === '3');
     check('salinan Item: Gold tidak bisa dipakai', sheet.rows('Item').find((r) => r.Nama === 'Gold')['Bisa Dipakai'] === 'Tidak');
-    check('isi tab Item lama di Sheet tidak dibaca lagi', !sheet.rows('Item').some((r) => r.Efek === 'Uang'));
+    check('isi tab Item lama di Sheet tidak dibaca lagi', !sheet.rows('Item').some((r) => r.Deskripsi === 'Uang'));
 
     const k1 = stmt.getChar.get('K1');
     check('karakter dari Sheet masuk, kolom kosong diisi dari Class', k1 && k1.hp === 50 && k1.hp_max === 50 && k1.mp === 45 && k1.level === 1);
@@ -131,9 +131,9 @@ module.exports = async (t) => {
     check('Extra Skill hanya di aturan DM', rules.dmRules().extraSkills.some((e) => e.name === 'Jurus Spoiler') &&
       !JSON.stringify(rules.playerRulesFor('Warrior')).includes('Jurus Spoiler'));
     check('Gold tidak bisa dipakai', defs.getItem(W1, 'Gold').notUsable === true);
-    sheet.set('Item', { Nama: 'Gold' }, 'Efek', 'diubah di Sheet');
+    sheet.set('Item', { Nama: 'Gold' }, 'Deskripsi', 'diubah di Sheet');
     st = await run();
-    check('editan tab Item di Sheet ditimpa + peringatan', sheet.rows('Item').find((r) => r.Nama === 'Gold').Efek !== 'diubah di Sheet' &&
+    check('editan tab Item di Sheet ditimpa + peringatan', sheet.rows('Item').find((r) => r.Nama === 'Gold').Deskripsi !== 'diubah di Sheet' &&
       st.warnings.some((w) => w.includes('salinan dari tracker')));
     defs.save('item', W1, { name: 'Ramuan Uji', healHp: 5 });
     await run();
