@@ -495,50 +495,129 @@ function renderLog(ul, entries, opts = {}) {
 }
 
 /**
+ * Kelompok status dari kolom Kategori (tab Status Sheet). Urutan tampil: Buff, Debuff, DoT, Mekanik Class, lainnya.
+ * "DoT" (damage over time) dikenali dari kata "DoT"; "Debuff" dicek sebelum "Buff".
+ */
+const STATUS_GROUPS = [
+  { key: 'buff', label: 'Buff', cls: 'st-buff' },
+  { key: 'debuff', label: 'Debuff', cls: 'st-debuff' },
+  { key: 'dot', label: 'DoT', cls: 'st-dot' },
+  { key: 'class', label: 'Mekanik Class', cls: 'st-class' },
+  { key: 'other', label: 'Lainnya', cls: 'st-other' },
+];
+function statusGroupOf(def) {
+  const c = String((def && def.category) || '').toLowerCase();
+  if (!def) return STATUS_GROUPS[4];
+  if (/\bdot\b|damage over time/.test(c)) return STATUS_GROUPS[2];
+  if (/debuff/.test(c)) return STATUS_GROUPS[1];
+  if (/mekanik/.test(c)) return STATUS_GROUPS[3];
+  if (/buff|kondisi/.test(c) || !c) return STATUS_GROUPS[0];
+  return STATUS_GROUPS[4];
+}
+
+/**
  * Daftar status aktif + form pasang status.
- * target: 'char' | 'enemy'. defs: daftar status dari aturan (untuk saran nama, warna, batas stack).
+ * target: 'char' | 'enemy'. defs: daftar status dari aturan (untuk pilihan, warna, batas stack).
+ * Pilihan status = daftar buatan sendiri (bukan <datalist>, yang tidak muncul di sebagian browser, mis. Edge).
  */
 function createStatusBox(target, getId, defs, send, opts = {}) {
-  const byName = new Map((defs || []).map((d) => [d.name, d]));
+  defs = defs || [];
+  const byName = new Map(defs.map((d) => [d.name, d]));
   const list = el('div', { class: 'st-list' });
-  const listId = `st-${target}-${Math.random().toString(36).slice(2, 8)}`;
-  const name = el('input', { list: listId, placeholder: 'Pasang status…', 'aria-label': 'Nama status', class: 'grow' });
+  const pickId = `st-${target}-${Math.random().toString(36).slice(2, 8)}`;
+  const name = el('input', {
+    placeholder: 'Pasang status…', 'aria-label': 'Nama status', class: 'grow', autocomplete: 'off',
+    role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': pickId,
+  });
   const turns = el('input', { type: 'number', min: 1, max: 99, placeholder: 'turn', inputmode: 'numeric', 'aria-label': 'Jumlah turn (kosong = tanpa batas)', class: 'qty' });
+  const pick = el('div', { class: 'st-pick', id: pickId, role: 'listbox', hidden: true });
+  let options = []; // tombol pilihan yang sedang tampil
+  let active = -1;
+
+  function setActive(i) {
+    options.forEach((o, j) => o.classList.toggle('on', j === i));
+    active = i;
+    if (options[i]) options[i].scrollIntoView({ block: 'nearest' });
+  }
+  function closePick() { pick.hidden = true; name.setAttribute('aria-expanded', 'false'); active = -1; }
+  function choose(d) { name.value = d.name; closePick(); turns.focus(); }
+  function openPick() {
+    const words = name.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const match = (d) => words.every((w) => `${d.name} ${d.category || ''} ${d.desc || ''}`.toLowerCase().includes(w));
+    const shown = defs.filter(match);
+    options = [];
+    const groups = STATUS_GROUPS.map((g) => ({ g, items: shown.filter((d) => statusGroupOf(d) === g) })).filter((x) => x.items.length);
+    pick.replaceChildren(...groups.map(({ g, items }) => el('div', { class: 'st-pick-group' },
+      el('div', { class: `st-pick-head ${g.cls}`, text: g.label }),
+      items.map((d) => {
+        const b = el('button', {
+          type: 'button', role: 'option', class: 'st-pick-item', title: d.desc || '',
+          onmousedown: (e) => e.preventDefault(), // fokus tetap di kotak nama
+          onclick: () => choose(d),
+        }, el('b', { text: d.name }), d.desc ? el('span', { class: 'small', text: d.desc }) : '');
+        options.push(b);
+        return b;
+      }))));
+    if (!groups.length) pick.append(el('div', { class: 'small st-pick-empty', text: defs.length ? 'Tidak ada yang cocok — status khusus tetap bisa dipasang.' : 'Belum ada daftar status.' }));
+    pick.hidden = false;
+    name.setAttribute('aria-expanded', 'true');
+    setActive(words.length && options.length ? 0 : -1);
+  }
+  name.addEventListener('focus', openPick);
+  name.addEventListener('click', () => { if (pick.hidden) openPick(); });
+  name.addEventListener('input', openPick);
+  name.addEventListener('blur', () => setTimeout(closePick, 120));
+  name.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { closePick(); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (pick.hidden) openPick();
+      if (!options.length) return;
+      const n = options.length;
+      setActive(e.key === 'ArrowDown' ? (active + 1) % n : (active - 1 + n) % n);
+      return;
+    }
+    if (e.key === 'Enter' && !pick.hidden && options[active]) { e.preventDefault(); options[active].click(); }
+  });
+
   const form = el('form', {
     class: 'st-add',
     onsubmit: async (e) => {
       e.preventDefault();
       if (!name.value.trim()) return;
+      closePick();
       if (await send('statusAdd', { target, id: getId(), status: name.value.trim(), turns: turns.value })) { name.value = ''; turns.value = ''; }
     },
   },
-  el('datalist', { id: listId }, (defs || []).map((d) => el('option', { value: d.name }, d.category))),
-  name, turns, el('button', { type: 'submit', text: '+', 'aria-label': 'Pasang status' }));
+  el('div', { class: 'st-name grow' }, name, pick),
+  turns, el('button', { type: 'submit', text: '+', 'aria-label': 'Pasang status' }));
 
   const node = el('div', { class: 'st-box' }, list,
     opts.foldForm ? el('details', { class: 'st-more' }, el('summary', { text: '+ Status' }), form) : form);
 
-  function catClass(def) {
-    if (!def) return 'st-other';
-    if (def.category === 'Debuff') return 'st-debuff';
-    if (def.category === 'Mekanik Class') return 'st-class';
-    return 'st-buff';
-  }
+  const turnBtn = (r, delta) => el('button', {
+    type: 'button', class: 'turn', text: `${delta > 0 ? '+' : '−'}1t`,
+    title: delta > 0 ? 'Tambah 1 turn' : 'Kurangi 1 turn (0 = lepas)',
+    disabled: delta > 0 && r.turns >= 99,
+    onclick: () => send('statusUpdate', { statusId: r.id, turnsDelta: delta }),
+  });
 
   function set(rows) {
     list.replaceChildren(...rows.map((r) => {
       const def = byName.get(r.status);
       const max = (def && def.maxStack) || 1;
-      const tip = [def ? def.category : 'Status khusus', def && def.desc].filter(Boolean).join(' — ');
-      return el('span', { class: `st ${catClass(def)}`, title: tip },
+      const group = statusGroupOf(def);
+      const tip = [def ? def.category || group.label : 'Status khusus', def && def.desc].filter(Boolean).join(' — ');
+      return el('span', { class: `st ${group.cls}`, title: tip },
         el('b', { text: r.status }),
         max > 1 ? el('span', { class: 'st-n', text: `×${r.stack}` }) : '',
-        r.turns != null ? el('span', { class: 'st-t', text: `${r.turns}t` }) : '',
+        r.turns != null ? el('span', { class: 'st-t', title: 'Sisa turn', text: `${r.turns} turn` }) : '',
         // Tombol kontrol dipisah dari nama status (garis pemisah + bentuk tombol) supaya jelas.
         el('span', { class: 'st-ctl' },
           max > 1 ? el('button', { type: 'button', text: '−', title: 'Kurangi stack', onclick: () => send('statusUpdate', { statusId: r.id, stackDelta: -1 }) }) : '',
           max > 1 ? el('button', { type: 'button', text: '+', title: 'Tambah stack', disabled: r.stack >= max, onclick: () => send('statusUpdate', { statusId: r.id, stackDelta: 1 }) }) : '',
-          r.turns != null ? el('button', { type: 'button', class: 'turn', text: '−1t', title: 'Kurangi 1 turn', onclick: () => send('statusUpdate', { statusId: r.id, turnsDelta: -1 }) }) : '',
+          r.turns != null ? turnBtn(r, -1) : '',
+          r.turns != null ? turnBtn(r, 1) : '',
           el('button', { type: 'button', class: 'x', text: '✕', title: 'Lepas status', 'aria-label': `Lepas ${r.status}`, onclick: () => send('statusRemove', { statusId: r.id }) })),
       );
     }));

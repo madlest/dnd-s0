@@ -6,15 +6,15 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 ## A. Perbaikan bug
 
 - [x] **Spoiler di wiki tracker tidak jalan** — penyebab: komentar HTML `<!-- :::spoiler … -->` di Class Lists tampil sebagai teks mentah. Sekarang komentar dibuang (`preprocess` di `src/wiki.js`).
-- [ ] **Status tidak kelihatan di browser lain** → cek broadcast/render status (sekalian "status revamp", lihat C).
+- [x] **Status tidak kelihatan di browser lain** (Edge) — pilihan status pakai `<datalist>` (tidak muncul di sebagian browser) → diganti daftar buatan sendiri; warna chip punya cadangan untuk browser tanpa `color-mix()`.
 
 ## B. Turn, status & interaksi
 
-- [ ] Tombol **+1t** di chip status (sekarang hanya −1t, `public/common.js`).
-- [ ] **Kategori status**: Buff, Debuff, DoT terpisah (kolom baru di tab Status Sheet).
+- [x] Tombol **+1t** di chip status (maks. 99 turn).
+- [~] **Kategori status**: Buff, Debuff, DoT, Mekanik Class dikelompokkan di pilihan & warna chip (dari kolom Kategori tab Status). Tinggal isi "DoT" di Sheet untuk status yang memberi damage tiap turn.
 - [ ] **Cap** status (to be cooked → `TODO(rules)`; sudah ada Maks Stack, cap lain menunggu aturan).
 - [ ] **Interaksi dengan musuh** (bukan hanya Serang): pemain memilih musuh → aksi "Interaksi" berisi catatan/komentar + **angka hasil roll dadu**, dikirim ke DM.
-- [ ] **Sisa turn di chip status** lebih jelas & bisa diubah (bersama tombol +1t di bawah).
+- [x] **Sisa turn di chip status** lebih jelas ("3 turn", warna emas) & bisa diubah (−1t / +1t).
 - [ ] **Tambahkan lagi peserta yang sudah dikeluarkan dari encounter**.
 - [ ] **Dice roll** (nanti saja).
 

@@ -16,8 +16,12 @@ module.exports = async (t) => {
 
   const slowId = find('Slowed').id;
   check('pemain lain tidak bisa ubah status K1', !!(await p2.emit2('statusUpdate', { statusId: slowId, turnsDelta: -1 })).error);
-  await p1.emit2('statusUpdate', { statusId: slowId, turnsDelta: -1 });
-  check('−1 turn: 2 → 1', find('Slowed').turns === 1);
+  await p1.emit2('statusUpdate', { statusId: slowId, turnsDelta: 1 });
+  check('+1 turn: 2 → 3', find('Slowed').turns === 3);
+  await p1.emit2('statusUpdate', { statusId: slowId, turnsDelta: 99 });
+  check('turn dibatasi 99', find('Slowed').turns === 99);
+  await p1.emit2('statusUpdate', { statusId: slowId, turnsDelta: -98 });
+  check('−1 turn: … → 1', find('Slowed').turns === 1);
   await p1.emit2('statusUpdate', { statusId: slowId, turnsDelta: -1 });
   check('turn habis → status lepas otomatis', !find('Slowed'));
 

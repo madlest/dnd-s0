@@ -340,7 +340,7 @@ function statusUpdate(user, p) {
   return db.transaction(() => {
     let { stack, turns } = row;
     if (p.stackDelta != null) stack += parseIntIn(p.stackDelta, -99, 99, 'Stack');
-    if (p.turnsDelta != null && turns != null) turns += parseIntIn(p.turnsDelta, -99, 99, 'Turn');
+    if (p.turnsDelta != null && turns != null) turns = Math.min(99, turns + parseIntIn(p.turnsDelta, -99, 99, 'Turn'));
     stack = Math.min(stack, maxStackOf(row.status));
 
     if (stack <= 0 || (turns != null && turns <= 0)) {
