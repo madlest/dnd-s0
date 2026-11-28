@@ -1,7 +1,7 @@
 # CLAUDE.md — DnD S0 Tracker
 
 Panduan untuk Claude saat bekerja di repo ini. Baca sampai habis sebelum mengubah kode. Gambaran umum untuk manusia ada di `README.md`.
-Keadaan terakhir: **2026-11-21 malam** (semua fitur di bawah sudah di-deploy ke VM, 281 uji lulus).
+Keadaan terakhir: **2026-11-29** (semua fitur di bawah sudah di-deploy ke VM, 347 uji lulus). Daftar revisi berikutnya: `TODO.md`.
 
 ## Tentang proyek
 
@@ -112,6 +112,10 @@ Referensi mengikuti HackMD: id heading dibuat persis seperti HackMD (`Warrior //
 - **Giliran di luar combat** (keputusan pemilik repo: tiap orang tetap punya giliran aksi & jalan di luar combat): encounter tetap **"Penjelajahan"** (padanan *exploring*; dulu bernama "Di luar combat", diganti 2026-11-21 dengan migrasi otomatis) (`encounters.is_default = 1`, dibuat otomatis oleh `ensureDefaultEncounter` di `db.js`). Semua pemain (termasuk yang baru, dari dashboard atau Sheet) otomatis ikut; musuh tanpa encounter (atau kolom Encounter kosong di Sheet) masuk ke sini. Tidak bisa dihapus/diganti nama. Combat dimulai → "Penjelajahan" **dijeda** (posisi disimpan); combat selesai → **otomatis lanjut**. Tombol "Jeda" untuk menghentikan manual. **Pindahkan musuh** antar-encounter (`enemyMove`, termasuk ke encounter baru) → otomatis keluar/masuk urutan giliran. Tracker hanya mencatat giliran siapa; jatah aksi/jalan tetap di meja (`TODO(rules)`).
 - **Arsip & hapus karakter** (DM): tombol "Arsipkan" (klik dua kali) di kartu → karakter keluar dari semua giliran, laporan menunggu ditolak, kode loginnya tidak bisa dipakai (`usable()` di `db.js`), data tetap. Panel "Arsip karakter" di bawah kartu: **Pulihkan** (masuk Penjelajahan lagi) atau **Hapus permanen** (klik dua kali; hanya dari arsip; kode+sesi, inventori, status, laporan ikut terhapus; log tetap). Aksi `charArchive`/`applyArchive`, `charDelete`.
 - **Karakter dimainkan DM** (anggota party tanpa pemain): kolom `dm_played`; "+ Tambah pemain" → centang "Dimainkan DM" (tanpa kode login) atau tombol "Jadikan karakter DM / Jadikan pemain" di kartu (`charSetDmPlayed`; selama DM, kode pemain lamanya ditolak; kembali ke pemain → berlaku lagi / dibuatkan). Tombol **▶ Mainkan** (kartu & panel Giliran) membuka `/pemain?as=K5`: socket DM dengan `query.as` hanya bergabung ke room `char:K5` dan menerima `playerState` + `asDM: true` (tanpa data DM). Di mode ini "Lapor aksi" jadi **Terapkan** (langsung `encAction`, pelaku = karakter itu).
+- **Dashboard DM bertab**: Pemain · Musuh · Encounter (tab terakhir di localStorage `dm.tab`). Tab Musuh punya pilihan encounter sendiri (`enemyEncSelect`, sama dengan `encSelect`). Pemain melihat daftar musuh di encounter + Serang per musuh. Tombol "Spreadsheet" di header DM (`sheetUrl`).
+- **Pilihan status/item buatan sendiri** (`attachPicker` / `attachStatusPicker` di `common.js`): **jangan pakai `<datalist>`** (tidak muncul di Edge). Status dikelompokkan dari kolom Kategori: Buff, Debuff, **DoT** (kata "DoT"), Mekanik Class (`statusGroupOf`). Chip status: −1t / **+1t** (maks. 99), warna punya cadangan tanpa `color-mix()`.
+- **Status massal (AoE / event)** di tab Encounter (DM): aksi `statusBulk` — pasang / lepas / ±turn / ±stack ke banyak peserta; target yang tidak cocok dilewati & dilaporkan. Aksi boleh mengembalikan `{ broadcast, message }` → pesan toast untuk DM.
+- **Wiki**: komentar HTML `<!-- -->` dibuang (dulu `:::spoiler` yang dikomentari tampil mentah).
 - **Keputusan aturan sementara** (pemilik repo, ditandai `TODO(rules)`): Sisa Turn status −1 saat **giliran pemilik status selesai** (0 = lepas; "Sebelumnya" tidak mengembalikan); HP dibatasi 0..max (tanpa overheal/Temp HP); status khusus class hanya untuk class-nya (kolom Class; ditolak untuk class lain/musuh, juga lewat Sheet); mekanik class **tidak otomatis** (pemain menekan sesuai hasil meja).
 
 ## Server (VM Oracle, dipakai bersama aplikasi lain)
