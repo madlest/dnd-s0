@@ -45,16 +45,24 @@ function setSessionCookie(res, token) {
 }
 
 // ===== Batas percobaan login (anti tebak kode) =====
-const attempts = new Map(); // ip -> { n, since }
-function tooManyAttempts(ip) {
-  const now = Date.now();
-  const a = attempts.get(ip);
-  if (!a || now - a.since > 10 * 60 * 1000) {
-    attempts.set(ip, { n: 1, since: now });
-    return false;
-  }
-  a.n += 1;
-  return a.n > 10;
+// Hanya percobaan GAGAL yang dihitung (satu meja sering berbagi satu IP Wi-Fi, jadi salah ketik beberapa orang
+// tidak langsung mengunci semua). Login berhasil TIDAK me-reset hitungan — kalau me-reset, pemisah kode sah
+// bisa dipakai untuk terus menebak kode lain (mis. kode DM).
+const LOGIN_MAX_FAIL = Number(process.env.LOGIN_MAX_FAIL || 30);
+const LOGIN_WINDOW_MS = Number(process.env.LOGIN_FAIL_WINDOW_MS || 10 * 60 * 1000);
+const failures = new Map(); // ip -> { n, since }
+/** Sisa waktu blokir (ms) untuk IP ini, atau 0 kalau boleh mencoba. */
+function loginBlockedFor(ip) {
+  const f = failures.get(ip);
+  if (!f) return 0;
+  const left = f.since + LOGIN_WINDOW_MS - Date.now();
+  if (left <= 0) { failures.delete(ip); return 0; }
+  return f.n >= LOGIN_MAX_FAIL ? left : 0;
+}
+function loginFailed(ip) {
+  const f = failures.get(ip);
+  if (!f || Date.now() - f.since > LOGIN_WINDOW_MS) failures.set(ip, { n: 1, since: Date.now() });
+  else f.n += 1;
 }
 
 // Peran yang boleh membuka tracker (Admin punya halaman sendiri: /admin).
@@ -68,10 +76,10 @@ const wikiWorld = () => defs.worldOfCampaign(firstCampaignId());
 
 // ===== API =====
 app.post('/api/login', (req, res) => {
-  if (tooManyAttempts(req.ip)) return res.status(429).json({ error: 'Terlalu banyak percobaan. Coba lagi 10 menit lagi.' });
+  const wait = loginBlockedFor(req.ip);
+  if (wait) return res.status(429).json({ error: `Terlalu banyak kode salah dari jaringan ini. Coba lagi ${Math.max(1, Math.ceil(wait / 60000))} menit lagi.` });
   const result = login(req.body && req.body.code);
-  if (!result) return res.status(401).json({ error: 'Kode salah.' });
-  attempts.delete(req.ip);
+  if (!result) { loginFailed(req.ip); return res.status(401).json({ error: 'Kode salah.' }); }
   setSessionCookie(res, result.token);
   res.json({ role: result.access.role });
 });

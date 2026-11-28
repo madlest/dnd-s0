@@ -70,6 +70,7 @@ function startServer(dataDir) {
       env: {
         ...process.env, DATA_DIR: dataDir, PORT: String(PORT), HOST: '127.0.0.1',
         HACKMD_ORIGIN: WIKI.url, SHEET_ID: '',
+        LOGIN_MAX_FAIL: '5', LOGIN_FAIL_WINDOW_MS: '1500', // batas login dikecilkan untuk uji 98
         CLASSLIST_URL: `http://127.0.0.1:${WIKI.fakePort}/@tim/ClassLists`,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
