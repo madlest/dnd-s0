@@ -5,6 +5,7 @@ const defs = require('./defs');
 const { db, stmt, newUniqueCode, nextCharId, ensureDefaultEncounter, worldOf } = require('./db');
 const skills = require('./skills');
 const skillEdit = require('./skill-edit');
+const charSkills = require('./char-skills');
 
 class ActionError extends Error {}
 
@@ -80,15 +81,16 @@ function cast(user, p) {
   const ch = charIn(user, p.charId);
   if (!canEdit(user, ch.id)) throw new ActionError('Tidak boleh mengubah karakter ini.');
 
-  // Hanya skill class karakter itu sendiri. Extra Skill tidak bisa di-cast lewat sini.
-  const skill = rules.getSkill(p.skillId);
-  if (!skill || skill.cls !== ch.class || !skills.skillInWorld({ source: skill.source, world_id: skill.worldId }, worldOf(ch.campaign_id))) throw new ActionError('Skill tidak valid untuk class ini.');
+  // Hanya skill MILIK karakter ini (class-nya + yang diberikan DM / dipelajari) yang tidak terkunci.
+  const skill = charSkills.ownedSkill(ch, p.skillId);
+  if (!skill) throw new ActionError('Skill tidak valid untuk karakter ini.');
+  if (skill.locked) throw new ActionError(skill.lockBy === 'level' ? `Skill ini terbuka di Level ${skill.levelReq}.` : 'Skill ini dikunci DM.');
   if (skill.slot === 'Passive') throw new ActionError('Skill Passive tidak perlu di-cast.');
 
   let boost = null;
   let times = 1;
   if (p.boostId) {
-    boost = rules.getBoost(p.boostId);
+    boost = skills.getBoost(p.boostId);
     if (!boost || boost.skill !== skill.id) throw new ActionError('Boost tidak valid untuk skill ini.');
     if (boost.repeatable) {
       times = Number.parseInt(p.times, 10);
@@ -1013,6 +1015,67 @@ function defImport(user, p) {
   return { broadcast: ALL, world: w, message: `Impor selesai: ${r.added} baru, ${r.updated} diperbarui.${more}`, data: r };
 }
 
+// ===== Skill milik karakter & level (DM, tahap 3c) =====
+
+const skillLabel = (s) => `${s.name}${s.source === 'extra' ? ' (Extra Skill)' : ''}`;
+
+/** DM memberi skill ke karakter. Extra Skill hanya kalau level karakter sudah cukup. p = { charId, skillId } */
+function skillGrant(user, p) {
+  requireDM(user);
+  const ch = charIn(user, p.charId);
+  const s = charSkills.worldSkill(ch, p.skillId);
+  if (!s) throw new ActionError('Skill tidak ditemukan.');
+  if (charSkills.ownedSkill(ch, s.id)) throw new ActionError(`${ch.char_name || ch.id} sudah punya ${s.name}.`);
+  if (s.source === 'extra' && s.levelReq != null && ch.level < s.levelReq) {
+    throw new ActionError(`Extra Skill ${s.name} butuh Level ${s.levelReq} (sekarang Level ${ch.level}).`);
+  }
+  charSkills.q.grant.run(ch.id, s.id, 'dm', 0);
+  stmt.insertLog.run(cid(user), ch.id, actorName(user), 'Skill baru', skillLabel(s));
+  return ch.id;
+}
+
+/** DM mencabut skill yang DIBERIKAN DM (skill yang dipelajari: lewat respec). p = { charId, skillId } */
+function skillRevoke(user, p) {
+  requireDM(user);
+  const ch = charIn(user, p.charId);
+  const row = charSkills.q.ownedOne.get(ch.id, Number(p.skillId));
+  if (!row) throw new ActionError('Skill ini bukan pemberian DM (skill class tidak bisa dicabut; kunci saja).');
+  if (row.origin !== 'dm') throw new ActionError('Skill yang dipelajari dicabut lewat respec (skill point kembali).');
+  const s = charSkills.worldSkill(ch, row.skill_id);
+  charSkills.q.revoke.run(ch.id, row.skill_id);
+  charSkills.q.lockDel.run(ch.id, row.skill_id);
+  stmt.insertLog.run(cid(user), ch.id, actorName(user), 'Skill dicabut', s ? skillLabel(s) : `#${row.skill_id}`);
+  return ch.id;
+}
+
+/** DM mengunci / membuka satu skill untuk satu karakter. state: 'locked' | 'open' | null (ikut syarat level). */
+function skillLock(user, p) {
+  requireDM(user);
+  const ch = charIn(user, p.charId);
+  const s = charSkills.ownedSkill(ch, p.skillId);
+  if (!s) throw new ActionError('Karakter ini tidak punya skill itu.');
+  const state = p.state === 'locked' || p.state === 'open' ? p.state : null;
+  if (state) charSkills.q.lockSet.run(ch.id, s.id, state); else charSkills.q.lockDel.run(ch.id, s.id);
+  const text = { locked: 'Skill dikunci', open: 'Skill dibuka', null: 'Skill ikut syarat level' }[String(state)];
+  stmt.insertLog.run(cid(user), ch.id, actorName(user), text, s.name);
+  return ch.id;
+}
+
+/**
+ * DM mengubah level karakter. TODO(rules): HP/MP max tidak berubah otomatis (aturan naik level belum ada).
+ * p = { charId, level } atau { charId, delta }
+ */
+function charLevel(user, p) {
+  requireDM(user);
+  const ch = charIn(user, p.charId);
+  const level = p.delta != null ? ch.level + parseIntIn(p.delta, -98, 98, 'Perubahan level') : parseIntIn(p.level, 1, 99, 'Level');
+  if (level < 1 || level > 99) throw new ActionError('Level harus 1–99.');
+  if (level === ch.level) return ch.id;
+  charSkills.q.setLevel.run(level, ch.id);
+  stmt.insertLog.run(cid(user), ch.id, actorName(user), level > ch.level ? 'Naik level' : 'Turun level', `Level ${ch.level} → ${level}`);
+  return ch.id;
+}
+
 /** Skill yang hilang dari Class Lists/Sheet → sambungkan ke skill lain (ganti nama). p = { fromId, toId } */
 function skillLink(user, p) {
   requireDM(user);
@@ -1170,6 +1233,6 @@ module.exports = {
   enemyAdd, enemyAdjust, enemyEdit, enemyRemove,
   statusAdd, statusUpdate, statusRemove, statusBulk,
   campaignCreate, campaignEdit, dmCodeAdd, dmCodeRemove,
-  defSave, defDelete, defImport, skillLink, skillCopy, loreUnlock, itemEvolve,
+  defSave, defDelete, defImport, skillLink, skillCopy, skillGrant, skillRevoke, skillLock, charLevel, loreUnlock, itemEvolve,
   canEdit, statusClassProblem, ActionError, DM_ONLY, ALL, ADMIN,
 };

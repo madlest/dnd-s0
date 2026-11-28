@@ -6,6 +6,7 @@ const { Server } = require('socket.io');
 
 const rules = require('./rules');
 const skillEdit = require('./skill-edit');
+const charSkills = require('./char-skills');
 const { db, stmt, login, whoIs, logout, seedIfEmpty, seedInventoryIfEmpty, ensureDefaultEncounter, firstCampaignId, worldOf, adminCodeJustCreated } = require('./db');
 const actions = require('./actions');
 const defs = require('./defs');
@@ -190,7 +191,7 @@ function playerState(charId) {
     campaign: campaignInfo(camp),
     character,
     // Item & status dari dunia campaign. Item: lore DM-only/terkunci & syarat evolusi tidak dikirim.
-    rules: { ...rules.playerRulesFor(character.class, camp.world_id), items: defs.playerItems(camp.world_id, camp.id, charId), statuses: defs.statuses(camp.world_id) },
+    rules: { ...charSkills.viewFor(character), items: defs.playerItems(camp.world_id, camp.id, charId), statuses: defs.statuses(camp.world_id) },
     inventory: stmt.invFor.all(charId),
     statuses: stmt.statusFor.all('char', charId),
     log: stmt.recentLogFor.all(charId, 20),
@@ -233,6 +234,8 @@ function dmState(cid) {
     statuses: { char: groupStatus(stmt.statusCharsOf.all(cid)), enemy: groupStatus(stmt.statusEnemiesOf.all(cid)) }, // status musuh = DM-ONLY
     // Item & status dunia campaign ini (lengkap untuk DM, termasuk lore DM-only & syarat evolusi).
     rules: { ...rules.dmRules(worldOf(cid)), items: defs.items(worldOf(cid)), statuses: defs.statuses(worldOf(cid)) },
+    // Skill milik tiap karakter (dihitung server: class + diberikan/dipelajari, kunci & syarat level).
+    charSkills: Object.fromEntries(stmt.allChars.all(cid).filter((c) => !c.archived).map((c) => [c.id, charSkills.viewFor(c)])),
     skillDefs: skillEdit.list(worldOf(cid)), // DM-ONLY: tab Data bagian Skill (termasuk Extra Skill & yang hilang)
     unlocks: defs.unlocksOf(cid), // DM-ONLY: lore yang sudah dibuka (per karakter / seluruh campaign)
     log: stmt.recentLog.all(cid, 50),
@@ -392,7 +395,7 @@ io.on('connection', (socket) => {
   socket.on('reportResolve', handle(actions.reportResolve));
   socket.on('enemyMove', handle(actions.enemyMove));
   socket.on('logRemove', handle(actions.logRemove));
-  for (const ev of ['campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'loreUnlock', 'itemEvolve']) socket.on(ev, handle(actions[ev]));
+  for (const ev of ['campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'loreUnlock', 'itemEvolve']) socket.on(ev, handle(actions[ev]));
   for (const ev of ['encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encAddEnemy', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction']) {
     socket.on(ev, handle(actions[ev]));
   }

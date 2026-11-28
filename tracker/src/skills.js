@@ -120,7 +120,7 @@ const featOut = (f) => ({ skill: f.skill_id, level: f.level, effect: f.effect })
 // ===== Baca (dengan cache per dunia; dikosongkan setiap kali isi berubah) =====
 
 const cache = new Map();
-function clearCache() { cache.clear(); }
+function clearCache() { cache.clear(); metaCache.clear(); }
 
 /** Dunia pertama (data lama, Class Lists). */
 function firstWorldId() {
@@ -173,6 +173,22 @@ function rowsFor(worldId) {
   const rows = [...q.skills.all(w).filter((s) => s.source !== 'manual'), ...q.skillsOf.all(own, 'manual')];
   const co = (s) => (s.cls ? clsOrd.get(lc(s.cls)) ?? 999 : 1000);
   return rows.sort((a, b) => co(a) - co(b) || srcOrd[a.source] - srcOrd[b.source] || a.ord - b.ord || a.id - b.id);
+}
+
+/**
+ * Kolom milik tracker per skill (id → { levelReq, learnable, learnClasses, learnCost }) untuk dunia ini.
+ * levelReq = syarat level dari tracker, atau "Level Buka" sumbernya (Extra Skill).
+ */
+const metaCache = new Map();
+function metaOf(worldId) {
+  const own = worldId ?? ruleWorld(worldId);
+  if (metaCache.has(own)) return metaCache.get(own);
+  const m = new Map(rowsFor(own).filter((r) => !r.missing).map((r) => [r.id, {
+    levelReq: r.level_req ?? r.level ?? null, learnable: !!r.learnable,
+    learnClasses: String(r.learn_classes || '').split(',').map((x) => x.trim()).filter(Boolean), learnCost: r.learn_cost,
+  }]));
+  metaCache.set(own, m);
+  return m;
 }
 
 /** Skill ini boleh dipakai/diedit dari dunia ini? */
@@ -333,7 +349,7 @@ function hasClassData(worldId) {
 }
 
 module.exports = {
-  q, rowsFor, skillInWorld, lc,
+  q, rowsFor, skillInWorld, lc, metaOf,
   bundle, getSkill, getBoost, findSkill, ruleWorld, firstWorldId, hasClassData,
   importClassList, importExtra, clearCache,
 };

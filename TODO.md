@@ -19,7 +19,7 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 ### 2. Skill milik karakter (tahap 3 database)
 
 - [~] (3a ✅ 3b ✅) Class/skill/boost/feat dari Class Lists disimpan di database (dibaca otomatis tiap 30 menit) + skill buatan DM di tab Data.
-- [ ] **Skill yang menempel ke karakter**: **ditugaskan DM** langsung, atau **permintaan pemain → disetujui DM** (dasar skill tree / unlock skill).
+- [~] (3c ✅ ditugaskan DM, kunci & syarat level, level di kartu) **Skill yang menempel ke karakter**: **ditugaskan DM** langsung, atau **permintaan pemain → disetujui DM** (dasar skill tree / unlock skill).
 - [ ] **Visibilitas skill** (semua / DM / terkunci) + opsi campaign **pemain hanya melihat class-nya sendiri**.
 - [ ] **Atur ulang skill** ? — rincian "beberapa hal" dari pemilik repo.
 

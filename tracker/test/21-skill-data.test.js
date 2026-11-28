@@ -37,7 +37,7 @@ module.exports = async (t) => {
   const cp = await dm.emit2('skillCopy', { id: slam.id });
   const copy = D().skillDefs.find((s) => s.id === cp.data?.id);
   check('salinan = skill buatan DM umum, class asal jadi Class pelajar', copy && copy.source === 'manual' && copy.cls === '' && copy.learnClasses.join() === 'Warrior' && copy.mp === 20 && copy.boosts === s2.boosts);
-  check('salinan tidak muncul di kartu Warrior', p1.last().rules.skills.filter((s) => s.name === 'Shield Slam').length === 1);
+  check('salinan tidak muncul di kartu Warrior', !p1.last().rules.skills.some((s) => s.id === copy.id));
   const ex = D().skillDefs.find((s) => s.source === 'extra');
   const cpx = await dm.emit2('skillCopy', { id: ex.id });
   check('salinan Extra Skill juga umum (tidak bocor ke kartu class)', cpx.ok && !JSON.stringify(p1.last()).includes(ex.name));

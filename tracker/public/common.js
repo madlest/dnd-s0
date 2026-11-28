@@ -359,33 +359,66 @@ function createCharCard(initial, ruleset, send, opts = {}) {
   }
 
   // --- Skill ---
-  const skillRows = [];
-  const skills = ruleset.skills
-    .filter((s) => s.cls === ch.class)
-    .sort((a, b) => SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot));
+  // Skill MILIK karakter (dihitung server): pemain = ruleset (state.rules), DM = opts.skillView (state.charSkills[id]).
+  // Daftar digambar ulang hanya kalau isinya berubah (pilihan Boost tetap kalau tidak ada yang berubah).
+  let skillRows = [];
+  let view = opts.skillView || ruleset;
+  let skillSig = '';
   const list = el('div', { class: 'skills' });
-  for (const skill of skills) list.append(skillRow(skill));
-  if (!skills.length) list.append(el('p', { class: 'muted small', text: 'Belum ada data skill untuk class ini.' }));
-
+  const skillSummary = el('summary');
+  const grantBox = opts.dm ? el('div', { class: 'skill-grant' }) : null;
+  const skillWrap = el('div', {}, list, grantBox || '');
   if (opts.compact) {
-    statCard.append(el('details', { class: 'fold' }, el('summary', { text: `Skill (${skills.length})` }), list));
+    statCard.append(el('details', { class: 'fold' }, skillSummary, skillWrap));
   } else {
-    root.append(el('div', { class: 'section-title', text: 'Skill' }), list);
+    root.append(el('div', { class: 'section-title', text: 'Skill' }), skillWrap);
     if (invSection) (opts.inventoryHost || root).append(...invSection);
   }
 
-  // --- Extra Skill (hanya ada di data DM) ---
-  const extras = (ruleset.extraSkills || []).filter((x) => x.cls === ch.class);
-  if (extras.length) {
-    statCard.append(el('details', { class: 'fold' },
+  // --- Extra Skill class ini (hanya ada di data DM): DM memberikannya kalau level cukup ---
+  const extraFold = el('details', { class: 'fold', hidden: true });
+  if (opts.dm) statCard.append(extraFold);
+
+  function renderSkills() {
+    const sig = JSON.stringify([view.skills, view.boosts, view.feats, ch.level, ch.class]);
+    if (sig === skillSig) return;
+    skillSig = sig;
+    skillRows = [];
+    const mine = opts.skillView || ruleset.skills.every((s) => 'origin' in s) ? view.skills : view.skills.filter((s) => s.cls === ch.class);
+    list.replaceChildren(...mine.map(skillRow));
+    if (!mine.length) list.append(el('p', { class: 'muted small', text: 'Belum ada skill.' }));
+    const nLocked = mine.filter((s) => s.locked).length;
+    skillSummary.textContent = `Skill (${mine.length}${nLocked ? ` · ${nLocked} terkunci` : ''})`;
+    if (opts.dm) renderGrant(mine);
+  }
+
+  function renderGrant(mine) {
+    const owned = new Set(mine.map((s) => s.id));
+    // Skill lain di dunia ini (class lain, umum, yang "bisa dipelajari") — dikelompokkan per class.
+    const cands = (ruleset.skills || []).filter((s) => !owned.has(s.id));
+    const groups = new Map();
+    for (const s of cands) { const g = s.cls || 'Umum'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(s); }
+    const sel = el('select', { 'aria-label': 'Skill yang diberikan', class: 'grow' }, el('option', { value: '' }, 'Pilih skill…'),
+      ...[...groups].map(([g, arr]) => el('optgroup', { label: g }, arr.map((s) => el('option', { value: s.id }, `${s.name} · ${s.slot || '—'}`)))));
+    grantBox.replaceChildren(el('div', { class: 'row' }, sel,
+      el('button', { type: 'button', class: 'small', onclick: () => sel.value && send('skillGrant', { charId: ch.id, skillId: Number(sel.value) }) }, '+ Beri skill')));
+    grantBox.hidden = !cands.length;
+    const extras = (ruleset.extraSkills || []).filter((x) => x.cls === ch.class);
+    extraFold.hidden = !extras.length;
+    extraFold.replaceChildren(
       el('summary', { text: `Extra Skill — DM only (${extras.length})` }),
-      el('div', { class: 'skills' }, extras.map((x) => el('div', { class: 'skill extra' },
-        el('div', { class: 'head' },
-          el('span', { class: 'title' }, el('span', { class: 'name', text: x.name }), el('span', { class: 'tag', text: `Lv ${x.level}` })),
-          el('span', { class: 'cost', text: `${x.mp} MP` })),
-        el('p', { text: x.desc }),
-      ))),
-    ));
+      el('div', { class: 'skills' }, extras.map((x) => {
+        const has = owned.has(x.id);
+        const short = x.level != null && ch.level < x.level;
+        return el('div', { class: 'skill extra' },
+          el('div', { class: 'head' },
+            el('span', { class: 'title' }, el('span', { class: 'name', text: x.name }), x.level != null ? el('span', { class: 'tag', text: `Lv ${x.level}` }) : ''),
+            el('span', { class: 'cost', text: `${x.mp} MP` }),
+            has ? el('span', { class: 'tag owned', text: 'Dimiliki' })
+              : el('button', { type: 'button', class: 'small', disabled: short || null, title: short ? `Butuh Level ${x.level}` : 'Berikan ke karakter ini',
+                onclick: () => send('skillGrant', { charId: ch.id, skillId: x.id }) }, 'Beri')),
+          el('p', { text: x.desc }));
+      })));
   }
 
   function skillRow(skill) {
@@ -443,19 +476,27 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     // Klik Cast tidak ikut membuka/menutup baris: cukup preventDefault (membatalkan toggle <details>).
     // JANGAN stopPropagation di fase capture: di Chrome itu ikut membatalkan handler Cast di tombol ini.
     btn.addEventListener('click', (e) => e.preventDefault());
-    const row = el('details', { class: `skill${isPassive ? ' passive' : ''}` },
+    const lockTag = skill.locked
+      ? el('span', { class: 'lock-tag', title: skill.lockBy === 'level' ? `Terbuka di Level ${skill.levelReq}` : 'Dikunci DM' },
+        skill.lockBy === 'level' ? `🔒 Lv ${skill.levelReq}` : '🔒 Dikunci')
+      : null;
+    const originTag = skill.source === 'extra' ? el('span', { class: 'origin extra', text: 'Extra' })
+      : skill.origin === 'dm' ? el('span', { class: 'origin', text: 'DM', title: 'Diberikan DM' })
+        : skill.origin === 'learn' ? el('span', { class: 'origin', text: 'Dipelajari' }) : null;
+    const row = el('details', { class: `skill${isPassive ? ' passive' : ''}${skill.locked ? ' locked' : ''}` },
       el('summary', { class: 'head' },
         el('span', { class: 'title' },
           el('span', { class: 'slot', text: shortSlot(skill.slot), title: skill.slot }),
-          el('span', { class: 'name', text: skill.name }),
+          el('span', { class: 'name' }, skill.name, originTag ? ' ' : '', originTag || ''), // tanda asal ikut turun baris bersama nama
           boosts.length ? el('span', { class: 'has-boost', title: 'Punya Boost', text: '+B' }) : null),
         costEl,
-        !isPassive && btn),
+        lockTag || (!isPassive && btn)),
       el('div', { class: 'skill-body' },
         skill.desc ? el('p', { text: skill.desc }) : null,
         boostBox,
         mechQuick,
-        feats.length ? featBox : null),
+        feats.length ? featBox : null,
+        opts.dm ? dmSkillTools(skill) : null),
     );
 
     function refresh() {
@@ -470,6 +511,28 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     }
     skillRows.push(refresh);
     return row;
+  }
+
+  /** Kontrol DM di dalam skill: kunci / buka untuk karakter ini, cabut skill pemberian DM. */
+  function dmSkillTools(skill) {
+    const lockBtn = (label, state, title) => el('button', { type: 'button', class: 'ghost small', title,
+      onclick: (e) => { e.preventDefault(); send('skillLock', { charId: ch.id, skillId: skill.id, state }); } }, label);
+    const tools = [];
+    if (skill.lockOverride) tools.push(lockBtn('↺ Ikuti syarat level', null, skill.levelReq ? `Terkunci sampai Level ${skill.levelReq}` : 'Tanpa syarat level = terbuka'));
+    if (skill.locked) tools.push(lockBtn('🔓 Buka untuk karakter ini', 'open', skill.lockBy === 'level' ? 'Buka lebih awal dari syarat level' : ''));
+    else tools.push(lockBtn('🔒 Kunci untuk karakter ini', 'locked', ''));
+    if (skill.origin === 'dm') {
+      const rm = el('button', { type: 'button', class: 'ghost small danger' }, '✕ Cabut');
+      let armed = null;
+      rm.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (!armed) { rm.textContent = 'Yakin? Klik lagi'; armed = setTimeout(() => { armed = null; rm.textContent = '✕ Cabut'; }, 3000); return; }
+        clearTimeout(armed);
+        send('skillRevoke', { charId: ch.id, skillId: skill.id });
+      });
+      tools.push(rm);
+    }
+    return el('div', { class: 'skill-dm' }, tools);
   }
 
   /** "Cantrip 1" → "C1", "Spell Tier 2" → "T2", "Passive" → "Pasif". */
@@ -489,14 +552,18 @@ function createCharCard(initial, ruleset, send, opts = {}) {
       renderMech();
     }
     title.textContent = ch.char_name || ch.id;
+    if (extra.skillView) view = extra.skillView;
+    const lvl = (d) => el('button', { type: 'button', class: 'lv-btn', 'aria-label': d > 0 ? 'Naik level' : 'Turun level', disabled: (d < 0 ? ch.level <= 1 : ch.level >= 99) || null,
+      onclick: () => send('charLevel', { charId: ch.id, delta: d }) }, d > 0 ? '+' : '−');
     chips.replaceChildren(
       el('span', { class: 'chip', text: ch.class }),
-      el('span', { class: 'chip', text: `Level ${ch.level}` }),
+      opts.dm ? el('span', { class: 'chip lv-chip' }, lvl(-1), `Level ${ch.level}`, lvl(1)) : el('span', { class: 'chip', text: `Level ${ch.level}` }),
       opts.showPlayer && ch.player_name ? el('span', { class: 'chip', text: ch.player_name }) : '',
     );
     meters.hp.set(ch.hp, ch.hp_max);
     meters.mp.set(ch.mp, ch.mp_max);
     if (inv) renderInv(inv);
+    renderSkills();
     skillRows.forEach((r) => r());
   }
 
