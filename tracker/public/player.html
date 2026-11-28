@@ -27,7 +27,16 @@
       <span class="grow small">Kamu (DM) memainkan karakter ini. Cast &amp; aksi langsung berlaku tanpa persetujuan.</span>
       <a class="button ghost small" href="/dm">← Dashboard DM</a>
     </div>
+    <nav class="player-links" aria-label="Bagian karakter">
+      <a href="#char">Karakter &amp; skill</a>
+      <a href="#invHost">Inventori</a>
+      <a href="#history">Riwayat</a>
+    </nav>
     <div id="turn" class="card turn-banner" hidden></div>
+      <section id="foes" class="card" aria-labelledby="foesTitle" hidden>
+        <h2 class="compact-title" id="foesTitle">Musuh di encounter</h2>
+        <ul id="foeList" class="turn-list"></ul>
+      </section>
     <form id="report" class="card report-form" hidden>
       <div class="report-head">
         <strong id="repTitle">Lapor aksi</strong>
@@ -56,10 +65,10 @@
     <div class="p-right">
       <div id="invHost"></div>
       <div id="myReports" class="my-reports" hidden></div>
-      <div class="section-title">Riwayat</div>
-    <div class="card">
-      <ul class="log" id="log"></ul>
-    </div>
+      <details id="history" class="card history-panel">
+        <summary>Riwayat karakter</summary>
+        <ul class="log" id="log"></ul>
+      </details>
     </div>
   </main>
   <div id="toast"></div>
@@ -67,6 +76,12 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/common.js"></script>
   <script>
+    function revealHistory() {
+      if (location.hash === '#history') document.getElementById('history').open = true;
+    }
+    window.addEventListener('hashchange', revealHistory);
+    document.querySelector('a[href="#history"]').addEventListener('click', () => { document.getElementById('history').open = true; });
+    revealHistory();
     let card = null;
     let rulesKey = '';
     let last = null;
@@ -83,7 +98,7 @@
     const inEncounter = () => last && last.encounter && last.encounter.order.some((x) => x.me);
 
     /** Buka formulir laporan aksi (setelah Cast atau tombol Serang). Hanya saat ikut encounter berjalan. */
-    function openReport(skillName, kind = 'damage') {
+    function openReport(skillName, kind = 'damage', targetId) {
       if (!inEncounter()) return;
       const order = last.encounter.order;
       document.getElementById('repTitle').textContent = `Lapor aksi: ${skillName}`;
@@ -91,7 +106,7 @@
       const sel = repForm.elements.target;
       sel.replaceChildren(...order.map((x) => el('option', { value: String(x.id) }, `${x.name}${x.me ? ' (kamu)' : x.kind === 'enemy' ? ' (musuh)' : ''}`)));
       const firstEnemy = order.find((x) => x.kind === 'enemy');
-      sel.value = String(kind === 'heal' ? (order.find((x) => x.me) || order[0]).id : (firstEnemy || order[0]).id);
+      sel.value = String(targetId ?? (kind === 'heal' ? order.find((x) => x.me).id : (firstEnemy || order[0]).id));
       repForm.elements.kind.value = kind;
       repForm.elements.hit.value = '1';
       for (const n of ['amount', 'status', 'turns', 'note']) repForm.elements[n].value = '';
@@ -180,6 +195,14 @@
       document.title = `${dmMode ? '🎲 ' : ''}${state.character.char_name} — DnD S0`;
       last = state;
       renderTurn(state.encounter);
+      const foes = (state.encounter?.order || []).filter((pt) => pt.kind === 'enemy');
+      document.getElementById('foes').hidden = !foes.length;
+      document.getElementById('foeList').replaceChildren(...foes.map((pt) =>
+        el('li', { class: 'turn-row' },
+          el('span', { class: 'grow' }, pt.name),
+          pt.current ? el('span', { class: 'chip' }, 'Sedang giliran') : '',
+          inEncounter() ? el('button', { type: 'button', class: 'small', 'aria-label': `Serang ${pt.name}`,
+            onclick: () => openReport('Serangan', 'damage', pt.id) }, 'Serang') : '')));
       renderReports(dmMode ? [] : state.reports || []);
       renderLog(document.getElementById('log'), state.log);
     }, { query: asId ? { as: asId } : {} });

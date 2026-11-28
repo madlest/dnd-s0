@@ -29,127 +29,144 @@
   <main class="dm-main">
     <div class="dm-layout">
       <div class="dm-content">
-        <!-- ===== Pemain ===== -->
-        <div class="section-row">
-          <div class="section-title" style="margin-top:0">Pemain</div>
-        </div>
-        <details class="card add-panel" id="charAddPanel">
-          <summary>+ Tambah pemain</summary>
-          <form class="enemy-add" id="charForm">
-            <label class="grow">Nama karakter <input name="charName" required maxlength="60" placeholder="Aldric"></label>
-            <label class="grow">Nama pemain <input name="playerName" maxlength="60" placeholder="(opsional)"></label>
-            <label>Class <select name="cls" required id="clsSelect"></select></label>
-            <label>Level <input name="level" type="number" min="1" max="99" value="1" class="qty" inputmode="numeric"></label>
-            <label class="check"><input type="checkbox" name="dmPlayed"> Dimainkan DM</label>
-            <button type="submit" class="primary">Tambah</button>
-          </form>
-          <p class="muted small">HP/MP awal diambil dari class. Kode login dibuatkan otomatis dan tampil di kartu pemain (juga masuk ke tab Karakter &amp; Akses di Sheet). Karakter <strong>dimainkan DM</strong> (anggota party tanpa pemain) tidak punya kode login; mainkan lewat tombol "▶ Mainkan" di kartunya.</p>
-        </details>
-        <div class="dm-grid" id="chars"></div>
-        <details class="card archive-panel" id="archivePanel" hidden>
-          <summary>Arsip karakter <span id="archiveCount" class="muted"></span></summary>
-          <p class="muted small">Karakter yang diarsipkan tidak ikut giliran dan kode loginnya tidak bisa dipakai. Pulihkan untuk memakainya lagi, atau hapus permanen (kode login, item, dan status ikut terhapus; log tetap ada).</p>
-          <ul class="archive-list" id="archiveList"></ul>
-        </details>
-
+        <nav class="work-nav" aria-label="Bagian dashboard">
+          <button type="button" aria-controls="encWorkspace" aria-pressed="true">Encounter</button>
+          <button type="button" aria-controls="partyWorkspace" aria-pressed="false">Pemain</button>
+          <a class="mobile-side-link" href="#turnCard">Giliran &amp; log ↓</a>
+        </nav>
         <!-- ===== Laporan aksi dari pemain ===== -->
         <div id="reportsSection" hidden>
           <div class="section-title">Laporan pemain <span id="reportCount"></span></div>
           <div class="card reports" id="reports"></div>
         </div>
 
-        <!-- ===== Encounter ===== -->
-        <div class="section-row">
-          <div class="section-title">Encounter</div>
-        </div>
-        <div class="card enc-bar">
-          <label class="grow">Pilih <select id="encSelect"></select></label>
-          <form id="encForm" class="enc-new">
-            <input name="name" required maxlength="60" placeholder="Nama encounter baru">
-            <button type="submit" class="primary">Buat</button>
-          </form>
-        </div>
-
-        <div id="encPanel" hidden>
-          <div class="card enc-panel">
-            <div class="enc-head">
-              <input id="encName" maxlength="60" class="enc-name" aria-label="Nama encounter">
-              <span id="encState" class="chip"></span>
-              <span id="encRound" class="chip"></span>
-            </div>
-            <div class="enc-controls">
-              <button type="button" class="primary" id="encStart">Mulai</button>
-              <button type="button" id="encPrev">◀ Sebelumnya</button>
-              <button type="button" class="primary" id="encNext">Giliran berikutnya ▶</button>
-              <button type="button" class="ghost" id="encEnd">Selesai</button>
-              <button type="button" class="ghost danger small" id="encDelete">Hapus encounter</button>
-            </div>
-            <p class="muted small" id="encHint"></p>
-
-            <div class="section-title small-title">Urutan giliran (inisiatif)</div>
-            <ol class="turn-list" id="turnList"></ol>
-            <form class="enc-add-char" id="encAddChar">
-              <select id="encCharSelect" aria-label="Tambah pemain ke encounter"></select>
-              <button type="submit" class="ghost small">+ Tambah ke giliran</button>
-            </form>
-
-            <div class="section-title small-title">Aksi cepat</div>
-            <form class="enc-action" id="actForm">
-              <label>Pelaku <select name="actor" id="actActor"></select></label>
-              <label>Target <select name="target" id="actTarget" required></select></label>
-              <label>Jenis
-                <select name="kind"><option value="damage">Damage</option><option value="heal">Heal</option></select>
-              </label>
-              <label>Jumlah <input name="amount" type="number" min="0" max="9999" class="qty" inputmode="numeric" placeholder="0"></label>
-              <label class="grow">Status (opsional) <input name="status" list="actStatusList" maxlength="40" placeholder="—"></label>
-              <label>Turn <input name="turns" type="number" min="1" max="99" class="qty" inputmode="numeric" placeholder="∞" title="Kosong = tanpa batas"></label>
-              <datalist id="actStatusList"></datalist>
-              <button type="submit" class="primary">Terapkan</button>
-            </form>
-            <p class="muted small">Angka dari lemparan di meja. HP dibatasi 0 sampai maksimal. Tercatat di log (pemain yang terkena melihatnya di riwayat).</p>
-
-            <details class="enc-notes" open>
-              <summary class="section-title small-title">Catatan DM (hanya DM)</summary>
-              <textarea id="encNotes" rows="5" maxlength="20000" placeholder="Rencana, plot, taktik musuh… (tersimpan otomatis)"></textarea>
-            </details>
+        <section id="encWorkspace">
+          <!-- ===== Encounter ===== -->
+          <div class="section-row">
+            <div class="section-title">Encounter</div>
           </div>
-        </div>
-
-        <!-- ===== Musuh (milik encounter yang dipilih) ===== -->
-        <div class="section-row">
-          <div class="section-title">Musuh <span id="enemyCount"></span></div>
-          <button type="button" class="ghost danger small" id="clearEnemies">Hapus semua</button>
-        </div>
-        <!-- Musuh lama tanpa encounter: pindahkan supaya punya giliran -->
-        <form class="card loose-move" id="looseMove" hidden>
-          <p class="small">Musuh ini belum masuk encounter, jadi belum punya giliran. Pindahkan ke:</p>
-          <div class="loose-row">
-            <select id="looseTarget" aria-label="Encounter tujuan"></select>
-            <input id="looseNewName" maxlength="60" placeholder="Nama encounter baru" hidden>
-            <button type="submit" class="primary">Pindahkan</button>
+          <div class="card enc-bar">
+            <label class="grow">Pilih <select id="encSelect"></select></label>
+            <form id="encForm" class="enc-new">
+              <input name="name" required maxlength="60" placeholder="Nama encounter baru">
+              <button type="submit" class="primary">Buat</button>
+            </form>
           </div>
-        </form>
-        <form class="card enemy-add" id="enemyForm">
-          <label class="grow">Nama <input name="name" required maxlength="40" placeholder="Goblin"></label>
-          <label>HP <input name="hpMax" type="number" min="1" required class="qty" inputmode="numeric"></label>
-          <label>MP <input name="mpMax" type="number" min="0" class="qty" inputmode="numeric" placeholder="—" title="Kosongkan kalau musuh tidak punya MP"></label>
-          <label>AC <input name="ac" type="number" min="0" class="qty" inputmode="numeric"></label>
-          <label>Jumlah <input name="count" type="number" min="1" max="20" value="1" class="qty" inputmode="numeric"></label>
-          <button type="submit" class="primary">Tambah</button>
-        </form>
-        <div class="dm-grid" id="enemies"></div>
 
-        <div id="wikiUsersSection" hidden>
-        <div class="section-title">Akses wiki (Kontributor)</div>
-        <div class="card wiki-users">
-          <p class="muted small">Kode ini hanya bisa dipakai untuk login & mengedit wiki. Pemain tidak bisa mengedit wiki. DM login wiki dengan kode DM.</p>
-          <ul id="wikiUsers"></ul>
-          <form class="enemy-add" id="wikiForm">
-            <label class="grow">Nama <input name="name" required maxlength="40" placeholder="Nama kontributor"></label>
-            <button type="submit" class="primary">Buat kode</button>
+          <div id="encPanel" hidden>
+            <div class="card enc-panel">
+              <div class="enc-head">
+                <input id="encName" maxlength="60" class="enc-name" aria-label="Nama encounter">
+                <span id="encState" class="chip"></span>
+                <span id="encRound" class="chip"></span>
+              </div>
+              <div class="enc-controls">
+                <button type="button" class="primary" id="encStart">Mulai</button>
+                <button type="button" id="encPrev">◀ Sebelumnya</button>
+                <button type="button" class="primary" id="encNext">Giliran berikutnya ▶</button>
+                <button type="button" class="ghost" id="encEnd">Selesai</button>
+                <button type="button" class="ghost danger small" id="encDelete">Hapus encounter</button>
+              </div>
+              <p class="muted small" id="encHint"></p>
+
+              <details class="initiative-settings" open>
+                <summary>Peserta &amp; inisiatif</summary>
+                <p class="muted small">Masukkan total inisiatif dari meja. Nilai tertinggi jalan dulu. Jika seri, peserta yang ditambahkan lebih dulu mendapat giliran lebih dulu. Nilai kosong diurutkan terakhir.</p>
+                <p id="initProgress" class="small" aria-live="polite"></p>
+                <form id="initGuide" class="enc-add-char" hidden>
+                  <label><span id="initLabel"></span> <input id="initTotal" type="number" min="-99" max="999" class="qty" required></label>
+                  <button type="submit" class="small">Simpan &amp; lanjut</button>
+                </form>
+                <ol class="turn-list" id="turnList"></ol>
+                <form class="enc-add-char" id="encAddChar">
+                  <select id="encCharSelect" aria-label="Tambah pemain ke encounter"></select>
+                  <button type="submit" class="ghost small">+ Tambah ke giliran</button>
+                </form>
+              </details>
+
+              <div class="section-title small-title">Aksi cepat</div>
+              <form class="enc-action" id="actForm">
+                <label>Pelaku <select name="actor" id="actActor"></select></label>
+                <label>Target <select name="target" id="actTarget" required></select></label>
+                <label>Jenis
+                  <select name="kind"><option value="damage">Damage</option><option value="heal">Heal</option></select>
+                </label>
+                <label>Jumlah <input name="amount" type="number" min="0" max="9999" class="qty" inputmode="numeric" placeholder="0"></label>
+                <label class="grow">Status (opsional) <input name="status" list="actStatusList" maxlength="40" placeholder="—"></label>
+                <label>Turn <input name="turns" type="number" min="1" max="99" class="qty" inputmode="numeric" placeholder="∞" title="Kosong = tanpa batas"></label>
+                <datalist id="actStatusList"></datalist>
+                <button type="submit" class="primary">Terapkan</button>
+              </form>
+              <p class="muted small">Angka dari lemparan di meja. HP dibatasi 0 sampai maksimal. Tercatat di log (pemain yang terkena melihatnya di riwayat).</p>
+
+              <details class="enc-notes">
+                <summary class="section-title small-title">Catatan DM</summary>
+                <textarea id="encNotes" rows="5" maxlength="20000" placeholder="Rencana, plot, taktik musuh… (tersimpan otomatis)"></textarea>
+              </details>
+            </div>
+          </div>
+
+          <!-- ===== Musuh (milik encounter yang dipilih) ===== -->
+          <div class="section-row">
+            <div class="section-title">Musuh <span id="enemyCount"></span></div>
+            <button type="button" class="ghost danger small" id="clearEnemies">Hapus semua</button>
+          </div>
+          <!-- Musuh lama tanpa encounter: pindahkan supaya punya giliran -->
+          <form class="card loose-move" id="looseMove" hidden>
+            <p class="small">Musuh ini belum masuk encounter, jadi belum punya giliran. Pindahkan ke:</p>
+            <div class="loose-row">
+              <select id="looseTarget" aria-label="Encounter tujuan"></select>
+              <input id="looseNewName" maxlength="60" placeholder="Nama encounter baru" hidden>
+              <button type="submit" class="primary">Pindahkan</button>
+            </div>
           </form>
-        </div>
-        </div>
+          <form class="card enemy-add" id="enemyForm">
+            <label class="grow">Nama <input name="name" required maxlength="40" placeholder="Goblin"></label>
+            <label>HP <input name="hpMax" type="number" min="1" required class="qty" inputmode="numeric"></label>
+            <label>MP <input name="mpMax" type="number" min="0" class="qty" inputmode="numeric" placeholder="—" title="Kosongkan kalau musuh tidak punya MP"></label>
+            <label>AC <input name="ac" type="number" min="0" class="qty" inputmode="numeric"></label>
+            <label>Jumlah <input name="count" type="number" min="1" max="20" value="1" class="qty" inputmode="numeric"></label>
+            <button type="submit" class="primary">Tambah</button>
+          </form>
+          <div class="dm-grid" id="enemies"></div>
+
+        </section>
+        <section id="partyWorkspace" hidden>
+          <!-- ===== Pemain ===== -->
+          <div class="section-row">
+            <div class="section-title" style="margin-top:0">Pemain</div>
+          </div>
+          <details class="card add-panel" id="charAddPanel">
+            <summary>+ Tambah pemain</summary>
+            <form class="enemy-add" id="charForm">
+              <label class="grow">Nama karakter <input name="charName" required maxlength="60" placeholder="Aldric"></label>
+              <label class="grow">Nama pemain <input name="playerName" maxlength="60" placeholder="(opsional)"></label>
+              <label>Class <select name="cls" required id="clsSelect"></select></label>
+              <label>Level <input name="level" type="number" min="1" max="99" value="1" class="qty" inputmode="numeric"></label>
+              <label class="check"><input type="checkbox" name="dmPlayed"> Dimainkan DM</label>
+              <button type="submit" class="primary">Tambah</button>
+            </form>
+            <p class="muted small">HP/MP awal diambil dari class. Kode login dibuatkan otomatis dan tampil di kartu pemain (juga masuk ke tab Karakter &amp; Akses di Sheet). Karakter <strong>dimainkan DM</strong> (anggota party tanpa pemain) tidak punya kode login; mainkan lewat tombol "▶ Mainkan" di kartunya.</p>
+          </details>
+          <div class="dm-grid" id="chars"></div>
+          <details class="card archive-panel" id="archivePanel" hidden>
+            <summary>Arsip karakter <span id="archiveCount" class="muted"></span></summary>
+            <p class="muted small">Karakter yang diarsipkan tidak ikut giliran dan kode loginnya tidak bisa dipakai. Pulihkan untuk memakainya lagi, atau hapus permanen (kode login, item, dan status ikut terhapus; log tetap ada).</p>
+            <ul class="archive-list" id="archiveList"></ul>
+          </details>
+
+          <div id="wikiUsersSection" hidden>
+          <div class="section-title">Akses wiki (Kontributor)</div>
+          <div class="card wiki-users">
+            <p class="muted small">Kode ini hanya bisa dipakai untuk login & mengedit wiki. Pemain tidak bisa mengedit wiki. DM login wiki dengan kode DM.</p>
+            <ul id="wikiUsers"></ul>
+            <form class="enemy-add" id="wikiForm">
+              <label class="grow">Nama <input name="name" required maxlength="40" placeholder="Nama kontributor"></label>
+              <button type="submit" class="primary">Buat kode</button>
+            </form>
+          </div>
+          </div>
+        </section>
       </div>
 
       <div class="card side">
@@ -197,6 +214,16 @@
   <script src="/common.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
+    const workspaceButtons = document.querySelectorAll('.work-nav button');
+    for (const button of workspaceButtons) {
+      button.addEventListener('click', () => {
+        for (const item of workspaceButtons) {
+          const active = item === button;
+          $(item.getAttribute('aria-controls')).hidden = !active;
+          item.setAttribute('aria-pressed', String(active));
+        }
+      });
+    }
     const cards = new Map();   // id karakter -> kartu
     const enemyCards = new Map(); // id musuh -> kartu
     let rulesKey = '';
@@ -348,6 +375,23 @@
         other ? (other.is_default ? 'Menekan Mulai akan menjeda giliran "Penjelajahan".' : `Encounter "${other.name}" sedang berjalan; menekan Mulai di sini akan menyelesaikannya.`) : '',
         enc.state === 'berjalan' ? 'Giliran berikutnya: Sisa Turn status milik peserta yang gilirannya selesai berkurang 1.' : 'Isi inisiatif, lalu tekan Mulai. Pemain melihat urutan giliran (dengan nama musuh) selama encounter berjalan.',
       ].filter(Boolean).join(' ');
+
+      const settings = document.querySelector('.initiative-settings');
+      const phase = `${enc.id}/${enc.state}`;
+      if (settings.dataset.phase !== phase) {
+        settings.open = enc.state !== 'berjalan';
+        settings.dataset.phase = phase;
+      }
+      const missing = enc.participants.filter((pt) => pt.initiative == null);
+      $('initProgress').textContent = `Inisiatif terisi: ${enc.participants.length - missing.length} dari ${enc.participants.length}`;
+      const guide = $('initGuide');
+      guide.hidden = !missing.length;
+      const nextId = missing.length ? String(missing[0].id) : '';
+      if (guide.dataset.part !== nextId) {
+        guide.dataset.part = nextId;
+        $('initTotal').value = '';
+      }
+      $('initLabel').textContent = missing.length ? `Inisiatif ${missing[0].name}` : '';
 
       // Urutan giliran
       const enemyById = new Map(state.enemies.map((e) => [String(e.id), e]));
@@ -592,6 +636,18 @@
       }
     });
 
+    $('initGuide').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      if (form.hidden || form.dataset.saving) return;
+      form.dataset.saving = '1';
+      try {
+        const ok = await send('encSetInitiative', { partId: form.dataset.part, initiative: $('initTotal').value });
+        if (ok && !form.hidden) $('initTotal').focus();
+      } finally {
+        delete form.dataset.saving;
+      }
+    });
     $('encAddChar').addEventListener('submit', (e) => {
       e.preventDefault();
       if ($('encCharSelect').value) send('encAddChar', { id: encId(), charId: $('encCharSelect').value });

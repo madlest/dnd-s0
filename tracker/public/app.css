@@ -611,3 +611,26 @@ label.check { display: inline-flex; flex-direction: row; align-items: center; ga
 .tc-play:hover { color: var(--accent); }
 /* Halaman pemain yang dimainkan DM */
 .dm-play-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-left: 3px solid var(--mp); }
+
+/* Navigasi sesi */
+.work-nav, .player-links {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+}
+.work-nav button { background: transparent; border-color: transparent; }
+.work-nav button[aria-pressed="true"] {
+  color: var(--accent); background: var(--panel-2); border-color: var(--border);
+}
+.work-nav a, .player-links a {
+  color: var(--text); text-decoration: none; font-size: 14px; padding: 7px 10px; border-radius: 8px;
+}
+.work-nav a:hover, .player-links a:hover { background: var(--panel-2); }
+.work-nav .mobile-side-link { display: none; margin-left: auto; }
+.compact-title, .initiative-settings summary, .history-panel summary { font-size: 16px; font-weight: 600; margin: 0; }
+.initiative-settings { margin-top: 18px; padding: 12px 0; border-block: 1px solid var(--border); }
+.initiative-settings summary, .history-panel summary { cursor: pointer; }
+#turnCard, #char, #invHost, #history, #report { scroll-margin-top: calc(var(--header-h, 56px) + 12px); }
+@media (max-width: 900px) {
+  .work-nav .mobile-side-link { display: inline-block; }
+  .dm-main .dm-content { padding: 12px; }
+}
