@@ -10,7 +10,7 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 - [x] **"Laporanmu"** 5 terakhir + riwayat lebih lama ("Tampilkan lebih lama", pemain & DM).
 - [x] **Tambahkan lagi peserta yang dikeluarkan** (pemain & musuh milik encounter itu) lewat "+ Tambah ke giliran".
 - [x] **Log DM**: saring jenis (HP/MP · Aksi · Status · Item · Lainnya) + "Tampilkan lebih lama"; tombol **kembali ke atas** (↑).
-- [x] **Interaksi dengan musuh**: satu tombol **Aksi** (pilih ⚔ Serang · ✚ Bantu · 💬 Interaksi; interaksi = catatan + angka dadu) → DM "Terima" (efek opsional) / Tolak. Laporan serangan juga bisa membawa **angka dadu**.
+- [x] **Interaksi dengan musuh**: satu tombol **Aksi** (pilih ⚔ Serang · ✚ Bantu · 💬 Interaksi; interaksi = catatan + angka dadu) → DM "Terima" (tanpa damage/heal, status opsional) / Tolak. Laporan serangan juga bisa membawa **angka dadu**.
 
 ### 2. Skill milik karakter (tahap 3 database)
 

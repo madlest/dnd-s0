@@ -625,17 +625,16 @@
       box.dataset.sig = sig;
       box.replaceChildren(...reports.map((r) => {
         const inter = r.kind === 'interaksi';
-        const amount = el('input', { type: 'number', min: 0, max: 9999, class: 'qty', value: inter ? '' : r.amount, placeholder: '0', 'aria-label': 'Jumlah' });
+        const amount = inter ? null : el('input', { type: 'number', min: 0, max: 9999, class: 'qty', value: r.amount, placeholder: '0', 'aria-label': 'Jumlah' });
         const status = el('input', { value: r.status, maxlength: 40, placeholder: 'status', 'aria-label': 'Status' });
         const statusBox = el('span', { class: 'st-name' }, status);
         attachStatusPicker(status, () => (last ? last.rules.statuses : []));
         const turns = el('input', { type: 'number', min: 1, max: 99, class: 'qty', value: r.turns ?? '', placeholder: '∞', 'aria-label': 'Turn' });
-        // Interaksi: DM memilih sendiri efeknya (boleh kosong = diterima tanpa efek).
-        const kindSel = inter ? el('select', { 'aria-label': 'Jenis efek' }, el('option', { value: 'damage' }, 'Damage'), el('option', { value: 'heal' }, 'Heal')) : null;
+        // Interaksi: tanpa damage/heal; DM boleh memasang status (kosong = diterima tanpa efek).
         const apply = el('button', { type: 'button', class: 'primary small' }, inter ? 'Terima' : r.hit ? 'Terapkan' : 'Oke (meleset)');
-        apply.addEventListener('click', () => send('reportResolve', inter || r.hit
-          ? { id: r.id, apply: true, amount: amount.value, status: status.value, turns: turns.value, ...(kindSel ? { kind: kindSel.value } : {}) }
-          : { id: r.id, apply: true }));
+        apply.addEventListener('click', () => send('reportResolve', inter
+          ? { id: r.id, apply: true, status: status.value, turns: turns.value }
+          : r.hit ? { id: r.id, apply: true, amount: amount.value, status: status.value, turns: turns.value } : { id: r.id, apply: true }));
         const reject = el('button', { type: 'button', class: 'ghost danger small' }, 'Tolak');
         reject.addEventListener('click', () => send('reportResolve', { id: r.id, apply: false }));
         return el('div', { class: 'report-row' },
@@ -646,8 +645,8 @@
             el('span', { class: 'muted small' }, ` ${r.encounter}`),
             r.note ? el('div', { class: inter ? 'rep-note' : 'muted small' }, inter ? `“${r.note}”` : `Catatan: ${r.note}`) : ''),
           inter || r.hit ? el('div', { class: 'report-edit' },
-            inter ? kindSel : el('span', { class: 'small muted' }, r.kind === 'heal' ? 'Heal' : 'Damage'), amount, statusBox, turns,
-            inter ? el('span', { class: 'small muted' }, 'efek opsional') : '') : '',
+            inter ? el('span', { class: 'small muted' }, 'Status (opsional)') : el('span', { class: 'small muted' }, r.kind === 'heal' ? 'Heal' : 'Damage'),
+            amount || '', statusBox, turns) : '',
           el('div', { class: 'report-btns' }, apply, reject));
       }));
     }

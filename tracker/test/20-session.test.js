@@ -33,7 +33,7 @@ module.exports = async (t) => {
   await dm.emit2('reportResolve', { id: rep().id, apply: true, kind: 'damage', amount: 4, status: 'Stun', turns: 1 });
   await wait();
   const pj = D().enemies.find((e) => e.name === 'Penjaga Gerbang');
-  check('DM menerima interaksi + efek (damage 4, Stun)', pj.hp === hp0 - 4 && (D().statuses.enemy[String(pj.id)] || []).some((s) => s.status === 'Stun'));
+  check('DM menerima interaksi + status; TANPA damage walau dikirim', pj.hp === hp0 && (D().statuses.enemy[String(pj.id)] || []).some((s) => s.status === 'Stun'));
   check('riwayat pemain mencatat interaksi', p1.last().log.some((l) => l.action === 'Interaksi diterima' && /air panas/.test(l.change)));
 
   // ===== Angka dadu di laporan serangan =====

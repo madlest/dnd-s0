@@ -862,8 +862,8 @@ function reportSummary(r, targetName) {
 /**
  * Pemain melaporkan hasil aksinya (angka dari meja). TIDAK langsung mengubah data:
  * masuk antrean DM (data musuh tetap hanya diubah DM).
- * kind 'interaksi' = berinteraksi dengan target (bukan menyerang): catatan WAJIB, tanpa angka/status;
- * DM yang memutuskan hasilnya (boleh memberi efek saat menerima).
+ * kind 'interaksi' = berinteraksi dengan target (bukan menyerang): catatan WAJIB, tanpa damage/heal;
+ * DM yang memutuskan hasilnya (boleh memasang status saat menerima).
  * @param {object} p { skill, targetPartId, hit, kind, amount, status?, turns?, note?, roll? }
  */
 function actionReport(user, p) {
@@ -927,11 +927,10 @@ function reportResolve(user, p) {
   if (!target) throw new ActionError('Target sudah tidak ada di encounter. Tolak laporan ini.');
   const actor = stmt.partOf.all(target.encounter_id).find((x) => x.kind === 'char' && x.ref_id === r.char_id) || null;
   if (r.kind === 'interaksi') {
-    // DM menerima interaksi; efek opsional (damage/heal/status) kalau DM mengisinya.
-    const iAmount = p.amount === undefined || p.amount === '' ? 0 : parseIntIn(p.amount, 0, 9999, 'Jumlah');
+    // DM menerima interaksi. Interaksi TIDAK memberi damage/heal; hanya status opsional (mis. Takut setelah diancam).
     const iStatus = String(p.status ?? '').trim();
     db.transaction(() => {
-      if (iAmount || iStatus) applyAction(user, { actor, target, kind: p.kind === 'heal' ? 'heal' : 'damage', amount: iAmount, status: iStatus, turns: p.turns });
+      if (iStatus) statusAdd(user, { target: target.kind, id: target.ref_id, status: iStatus, turns: p.turns });
       stmt.repSetState.run('diterapkan', r.id);
       stmt.insertLog.run(cid(user), r.char_id, 'DM', 'Interaksi diterima', reportSummary(r, partName(target)));
     })();
