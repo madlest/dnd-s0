@@ -188,7 +188,7 @@ details.fold { margin-top: 12px; border-top: 1px solid var(--border); padding-to
 input.qty { width: 64px; text-align: center; }
 
 /* ===== Musuh ===== */
-.section-row { display: flex; justify-content: space-between; align-items: center; }
+.section-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .section-row .section-title { margin-bottom: 10px; }
 button.danger { color: var(--danger); }
 button.danger:hover:not(:disabled) { border-color: var(--danger); }
@@ -667,3 +667,5 @@ label.check { display: inline-flex; flex-direction: row; align-items: center; ga
 .bulk-row label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
 .bulk-row label.grow { flex: 1 1 160px; }
 .bulk-targets label.check { min-height: 28px; align-self: auto; }
+/* Tab Musuh: pilihan encounter di judul */
+.enemy-enc { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-left: auto; }

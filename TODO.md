@@ -39,7 +39,8 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 ## E. UI/UX umum
 
 - [~] Optimasi UI/UX (sudah mulai: tab Encounter/Pemain di DM, navigasi halaman pemain, riwayat dilipat).
-- [ ] **Tab**: Dashboard, Karakter (tag NPC / Pemain / Musuh).
+- [x] **Tab DM**: Pemain · Musuh · Encounter (Musuh punya tab sendiri + pilihan encounter; tab terakhir diingat).
+- [ ] Tag karakter **NPC** (selain Pemain / Musuh) ?
 - [ ] **Collapse all**, **kembali ke atas**, **pagination** (log/daftar panjang).
 - [ ] **"Laporanmu" di halaman pemain dibatasi 5 terakhir** + opsi **lihat riwayat semua kejadian**.
 - [ ] **Tambah musuh dari referensi** Wiki/Database (setup lebih cepat; terkait ide Bestiary).

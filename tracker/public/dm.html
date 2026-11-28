@@ -31,8 +31,9 @@
     <div class="dm-layout">
       <div class="dm-content">
         <nav class="work-nav" aria-label="Bagian dashboard">
-          <button type="button" aria-controls="encWorkspace" aria-pressed="true">Encounter</button>
-          <button type="button" aria-controls="partyWorkspace" aria-pressed="false">Pemain</button>
+          <button type="button" aria-controls="partyWorkspace" aria-pressed="true">Pemain</button>
+          <button type="button" aria-controls="enemyWorkspace" aria-pressed="false">Musuh</button>
+          <button type="button" aria-controls="encWorkspace" aria-pressed="false">Encounter</button>
           <a class="mobile-side-link" href="#turnCard">Giliran &amp; log ↓</a>
         </nav>
         <!-- ===== Laporan aksi dari pemain ===== -->
@@ -41,7 +42,7 @@
           <div class="card reports" id="reports"></div>
         </div>
 
-        <section id="encWorkspace">
+        <section id="encWorkspace" hidden>
           <!-- ===== Encounter ===== -->
           <div class="section-row">
             <div class="section-title">Encounter</div>
@@ -134,9 +135,13 @@
             </div>
           </div>
 
+
+        </section>
+        <section id="enemyWorkspace" hidden>
           <!-- ===== Musuh (milik encounter yang dipilih) ===== -->
           <div class="section-row">
-            <div class="section-title">Musuh <span id="enemyCount"></span></div>
+            <div class="section-title" style="margin-top:0">Musuh <span id="enemyCount"></span></div>
+            <label class="enemy-enc">Encounter <select id="enemyEncSelect" aria-label="Encounter musuh"></select></label>
             <button type="button" class="ghost danger small" id="clearEnemies">Hapus semua</button>
           </div>
           <!-- Musuh lama tanpa encounter: pindahkan supaya punya giliran -->
@@ -157,9 +162,8 @@
             <button type="submit" class="primary">Tambah</button>
           </form>
           <div class="dm-grid" id="enemies"></div>
-
         </section>
-        <section id="partyWorkspace" hidden>
+        <section id="partyWorkspace">
           <!-- ===== Pemain ===== -->
           <div class="section-row">
             <div class="section-title" style="margin-top:0">Pemain</div>
@@ -242,15 +246,22 @@
   <script src="/common.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
-    const workspaceButtons = document.querySelectorAll('.work-nav button');
-    for (const button of workspaceButtons) {
-      button.addEventListener('click', () => {
-        for (const item of workspaceButtons) {
-          const active = item === button;
-          $(item.getAttribute('aria-controls')).hidden = !active;
-          item.setAttribute('aria-pressed', String(active));
-        }
-      });
+    // Tab dashboard: Pemain · Musuh · Encounter. Tab terakhir diingat per browser (hanya tampilan).
+    const workspaceButtons = [...document.querySelectorAll('.work-nav button')];
+    function showTab(button) {
+      for (const item of workspaceButtons) {
+        const active = item === button;
+        $(item.getAttribute('aria-controls')).hidden = !active;
+        item.setAttribute('aria-pressed', String(active));
+      }
+      try { localStorage.setItem('dm.tab', button.getAttribute('aria-controls')); } catch { /* abaikan */ }
+    }
+    for (const button of workspaceButtons) button.addEventListener('click', () => showTab(button));
+    {
+      let saved = '';
+      try { saved = localStorage.getItem('dm.tab') || ''; } catch { /* abaikan */ }
+      const b = workspaceButtons.find((x) => x.getAttribute('aria-controls') === saved);
+      if (b) showTab(b);
     }
     const cards = new Map();   // id karakter -> kartu
     const enemyCards = new Map(); // id musuh -> kartu
@@ -377,6 +388,10 @@
       const sig = JSON.stringify(opts.map((o) => [o.value, o.textContent]));
       if (sel.dataset.sig !== sig) { sel.replaceChildren(...opts); sel.dataset.sig = sig; }
       sel.value = selected;
+      // Pilihan encounter yang sama di tab Musuh.
+      const sel2 = $('enemyEncSelect');
+      if (sel2.dataset.sig !== sig) { sel2.replaceChildren(...opts.map((o) => o.cloneNode(true))); sel2.dataset.sig = sig; }
+      sel2.value = selected;
     }
 
     function renderEncounterPanel(state) {
@@ -635,6 +650,7 @@
 
     // Encounter
     $('encSelect').addEventListener('change', (e) => select(e.target.value));
+    $('enemyEncSelect').addEventListener('change', (e) => select(e.target.value));
     $('encForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = e.target;
