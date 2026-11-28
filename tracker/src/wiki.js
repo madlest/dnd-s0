@@ -147,15 +147,29 @@ function containerPlugin(mdi) {
 
 /**
  * Bersihkan sintaks khusus HackMD sebelum diubah ke HTML:
- * blok <style> dan {%hackmd ... %} dibuang; ==teks== ditandai token (jadi <mark> setelahnya).
+ * blok <style>, komentar <!-- --> dan {%hackmd ... %} dibuang; ==teks== ditandai token (jadi <mark> setelahnya).
  * Isi blok kode ``` tidak diubah.
  */
 function preprocess(text, nonce) {
   let inFence = false;
   let inStyle = false;
+  let inComment = false; // di dalam komentar HTML <!-- ... --> (HackMD menyembunyikannya)
   let skipLevel = 0; // >0 = sedang membuang bagian "Extra Skill" (sampai heading setingkat/lebih tinggi)
   const out = [];
-  for (const line of text.split(/\r?\n/)) {
+  for (let line of text.split(/\r?\n/)) {
+    // Komentar HTML dibuang (boleh lebih dari satu baris), kecuali di dalam blok kode.
+    if (!inFence) {
+      if (inComment) {
+        const end = line.indexOf('-->');
+        if (end < 0) continue;
+        inComment = false;
+        line = line.slice(end + 3);
+        if (!line.trim()) continue;
+      }
+      line = line.replace(/<!--[\s\S]*?-->/g, '');
+      const start = line.indexOf('<!--');
+      if (start >= 0) { inComment = true; line = line.slice(0, start); if (!line.trim()) continue; }
+    }
     if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
     const h = !inFence && /^(#{1,6})\s+(.*)$/.exec(line);
     if (h) {

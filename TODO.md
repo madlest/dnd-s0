@@ -5,7 +5,7 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 
 ## A. Perbaikan bug
 
-- [ ] **Spoiler di wiki tracker tidak jalan** (`:::spoiler` di `src/wiki.js` / tampilan `wiki.html`).
+- [x] **Spoiler di wiki tracker tidak jalan** — penyebab: komentar HTML `<!-- :::spoiler … -->` di Class Lists tampil sebagai teks mentah. Sekarang komentar dibuang (`preprocess` di `src/wiki.js`).
 - [ ] **Status tidak kelihatan di browser lain** → cek broadcast/render status (sekalian "status revamp", lihat C).
 
 ## B. Turn, status & interaksi

@@ -37,6 +37,7 @@ const FAKE_NOTES = {
     '{%hackmd @tim/gaya %}', '<style>', '.markdown-body { color: red; }', '</style>',
     ':::spoiler Boost (pilih satu)', '* (+10 MP) ==Target **Stun**==', ':::info', 'Di dalam', ':::', ':::',
     '```', 'kode ==tetap== :::spoiler', '```',
+    '<!-- :::spoiler Feat lama', 'teks komentar tersembunyi', '::: -->', 'Setelah komentar <!-- sebaris --> tetap.',
   ].join('\n'),
 };
 // Note Class Lists palsu (HackMD) — isinya diganti uji 10 lewat PUT /_classlist.

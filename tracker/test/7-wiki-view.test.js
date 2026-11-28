@@ -32,6 +32,7 @@ module.exports = async (t) => {
   check('spoiler bersarang + kotak info', h.includes('<div class="box box-info">') && h.indexOf('box-info') < h.lastIndexOf('</details>'));
   check('==sorotan== jadi <mark>', h.includes('<mark>Target <strong>Stun</strong></mark>'));
   check('<style> & {%hackmd%} dibuang', !h.includes('markdown-body') && !h.includes('hackmd'));
+  check('komentar HTML <!-- --> disembunyikan', !h.includes('tersembunyi') && !h.includes('Feat lama') && !h.includes('&lt;!--') && h.includes('Setelah komentar  tetap.'));
   check('isi blok kode tidak diubah', h.includes('kode ==tetap== :::spoiler'));
   check('catatan di luar daftar ditolak', (await get('/api/wiki/features', p1)).status === 404);
   check('id aneh ditolak', (await get('/api/wiki/..%2F..%2Fetc', p1)).status === 404);
