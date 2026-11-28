@@ -89,79 +89,65 @@ const SAMPLE = {
   ],
 };
 
-let current = null;
-let currentRaw = null;
+// Class/skill/boost/feat/Extra Skill disimpan di database per dunia (skills.js, tahap 3).
+// Di sini hanya: data mentah terakhir dari Sheet (getRaw, untuk membandingkan & isi awal item/status lama),
+// daftar wiki, dan penerus ke database.
+const skills = require('./skills');
 
-/** Ganti seluruh data aturan (dipakai nanti oleh sinkron Google Sheets). */
+let currentRaw = { classes: CLASSES, ...SAMPLE };
+let classListActive = false; // Class Lists (HackMD) sedang dipakai → tab Class/Skill/Boost/Feat Sheet diabaikan
+
+const classPart = (raw) => ({ classes: raw.classes || [], skills: raw.skills || [], boosts: raw.boosts || [], feats: raw.feats || [] });
+
+/** Ganti data mentah dari Sheet. Class/skill hanya ditulis ke database kalau Class Lists tidak dipakai. */
 function setRules(raw) {
+  const prev = currentRaw;
   currentRaw = raw;
-  rebuild();
+  // Hanya bagian yang berubah yang ditulis (mis. ganti daftar wiki tidak menyentuh tabel skill).
+  const changed = (f) => JSON.stringify(f(raw)) !== JSON.stringify(f(prev)) || !writtenOnce;
+  if (!classListActive && raw.classes && raw.classes.length && changed(classPart)) skills.importClassList(skills.firstWorldId(), classPart(raw), { actor: 'Sheet' });
+  if (raw.extraSkills && changed((r) => r.extraSkills)) skills.importExtra(skills.firstWorldId(), raw.extraSkills);
+  writtenOnce = true;
 }
+let writtenOnce = false; // setRules pertama selalu menulis (data mentah awal = contoh, belum tentu ada di database)
 
-// Data dari note Class Lists (class, skill, boost, feat) menimpa bagian yang sama dari Sheet.
-let override = null;
-
-/** Pakai (atau lepas dengan null) data dari Class Lists. */
+/** Pakai data dari Class Lists (null = Class Lists belum ada; data lama di database tetap dipakai). */
 function setClassListOverride(data) {
-  override = data ? { classes: data.classes, skills: data.skills, boosts: data.boosts, feats: data.feats } : null;
-  rebuild();
+  classListActive = !!data;
+  if (data) skills.importClassList(skills.firstWorldId(), classPart(data));
 }
 
-function rebuild() {
-  const raw = override ? { ...currentRaw, ...override } : currentRaw;
-  const skills = raw.skills.map((s) => ({ ...s, id: `${s.cls}/${s.name}` }));
-  const boosts = raw.boosts.map((b, i) => ({ ...b, id: `${b.skill}#${i}` }));
-  current = {
-    classes: Object.fromEntries(raw.classes.map((c) => [c.name, c])),
-    skills,
-    boosts,
-    feats: raw.feats,
-    items: raw.items,
-    statuses: raw.statuses,
-    extraSkills: raw.extraSkills,
-    wiki: raw.wiki || [],
-  };
+/** Data contoh (laptop / uji tanpa Sheet): isi dunia pertama kalau masih kosong. */
+function seedSample() {
+  const w = skills.firstWorldId();
+  if (!classListActive && !skills.hasClassData(w)) skills.importClassList(w, classPart(currentRaw));
+  if (!skills.bundle(w).extraSkills.length) skills.importExtra(w, currentRaw.extraSkills || []);
 }
 
-setRules({ classes: CLASSES, ...SAMPLE });
-
-function getClass(name) {
-  return current.classes[name] || null;
+/** Class (nama persis) di dunia ini (kosong = dunia pertama). */
+function getClass(name, worldId) {
+  return skills.bundle(worldId).classes[name] || null;
 }
 
-function getSkill(id) {
-  return current.skills.find((s) => s.id === id) || null;
-}
-
-function getBoost(id) {
-  return current.boosts.find((b) => b.id === id) || null;
-}
-
-function getStatus(name) {
-  return current.statuses.find((s) => s.name === name) || null;
-}
-
-function getItem(name) {
-  return current.items.find((i) => i.name === name) || null;
-}
+const getSkill = (id) => skills.getSkill(id);
+const getBoost = (id) => skills.getBoost(id);
 
 /** Data aturan yang BOLEH dilihat pemain untuk class-nya. Tanpa Extra Skill. */
-function playerRulesFor(clsName) {
-  const skills = current.skills.filter((s) => s.cls === clsName);
-  const ids = new Set(skills.map((s) => s.id));
+function playerRulesFor(clsName, worldId) {
+  const b = skills.bundle(worldId);
+  const list = b.skills.filter((s) => s.cls === clsName);
+  const ids = new Set(list.map((s) => s.id));
   return {
-    cls: getClass(clsName),
-    skills,
-    boosts: current.boosts.filter((b) => ids.has(b.skill)),
-    feats: current.feats.filter((f) => ids.has(f.skill)),
-    items: current.items, // daftar item umum (bukan rahasia)
-    statuses: current.statuses, // daftar status umum (bukan rahasia)
+    cls: b.classes[clsName] || null,
+    skills: list,
+    boosts: b.boosts.filter((x) => ids.has(x.skill)),
+    feats: b.feats.filter((x) => ids.has(x.skill)),
   };
 }
 
 /** Daftar note wiki (id + judul + link HackMD), urut. Bukan rahasia. */
 function wikiPages() {
-  return current.wiki;
+  return currentRaw.wiki || [];
 }
 
 /** Data mentah terakhir dari Sheet (tanpa Class Lists). Dipakai sinkron Sheets untuk membandingkan. */
@@ -170,8 +156,8 @@ function getRaw() {
 }
 
 /** Data aturan lengkap untuk DM, termasuk Extra Skill. */
-function dmRules() {
-  return current;
+function dmRules(worldId) {
+  return { ...skills.bundle(worldId), wiki: wikiPages() };
 }
 
-module.exports = { setRules, setClassListOverride, getRaw, wikiPages, getClass, getSkill, getBoost, getItem, getStatus, playerRulesFor, dmRules };
+module.exports = { setRules, setClassListOverride, seedSample, getRaw, wikiPages, getClass, getSkill, getBoost, playerRulesFor, dmRules };

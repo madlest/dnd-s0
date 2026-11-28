@@ -337,7 +337,7 @@ function statusRow(worldId, values, cur) {
   let classes = cur?.classes ?? '';
   if (has('classes')) {
     const list = Array.isArray(v.classes) ? v.classes : splitList(txt(v.classes, 200, 'Class'));
-    const known = Object.keys(rules.dmRules().classes);
+    const known = Object.keys(rules.dmRules(worldId).classes);
     const fixed = list.map((c) => known.find((k) => k.toLowerCase() === String(c).trim().toLowerCase()) || null);
     const bad = list.filter((c, i) => !fixed[i]);
     if (bad.length) throw new DefError(`Class tidak dikenal: ${bad.join(', ')}.`);

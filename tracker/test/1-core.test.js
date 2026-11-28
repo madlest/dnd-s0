@@ -14,23 +14,26 @@ module.exports = async (t) => {
   check('pemain hanya menerima karakternya sendiri', p1.last().character.id === 'K1' && !st1.includes('Brakka'));
   check('DM menerima Extra Skill', JSON.stringify(dm.last()).includes('Rahasia'));
 
-  const boost = p1.last().rules.boosts.find((b) => b.skill === 'Warrior/Shield Slam');
-  const r1 = await p1.emit2('cast', { charId: 'K1', skillId: 'Warrior/Shield Slam', boostId: boost.id });
+  const sid = (s, name) => s.last().rules.skills.find((x) => x.name === name)?.id;
+  const slam = sid(p1, 'Shield Slam');
+  const swing = dm.last().rules.skills.find((x) => x.name === 'Reckless Swing').id;
+  const boost = p1.last().rules.boosts.find((b) => b.skill === slam);
+  const r1 = await p1.emit2('cast', { charId: 'K1', skillId: slam, boostId: boost.id });
   check('cast Shield Slam + Boost: MP 45 → 15', r1.ok && p1.last().character.mp === 15, `(mp=${p1.last().character.mp})`);
   await new Promise((r) => setTimeout(r, 100));
   check('dashboard DM ikut update realtime', dm.last().characters.find((c) => c.id === 'K1').mp === 15);
   check('pemain lain tidak menerima update K1', p3.states.every((s) => s.character.id === 'K3'));
 
-  const r2 = await p1.emit2('cast', { charId: 'K1', skillId: 'Warrior/Shield Slam' });
+  const r2 = await p1.emit2('cast', { charId: 'K1', skillId: slam });
   check('MP tidak cukup → ditolak', !!r2.error && r2.error.includes('MP tidak cukup'));
-  check('pemain tidak bisa cast untuk karakter lain', !!(await p1.emit2('cast', { charId: 'K2', skillId: 'Barbarian/Reckless Swing' })).error);
-  check('skill class lain ditolak', !!(await p1.emit2('cast', { charId: 'K1', skillId: 'Barbarian/Reckless Swing' })).error);
+  check('pemain tidak bisa cast untuk karakter lain', !!(await p1.emit2('cast', { charId: 'K2', skillId: swing })).error);
+  check('skill class lain ditolak', !!(await p1.emit2('cast', { charId: 'K1', skillId: swing })).error);
   check('pemain tidak bisa ubah HP karakter lain', !!(await p1.emit2('adjust', { charId: 'K2', stat: 'hp', value: -5 })).error);
 
-  const r6 = await p3.emit2('cast', { charId: 'K3', skillId: 'Magician/Etheric Expansion' });
+  const r6 = await p3.emit2('cast', { charId: 'K3', skillId: sid(p3, 'Etheric Expansion') });
   check('cast dengan biaya HP: HP 30→10, MP 80→50', r6.ok && p3.last().character.hp === 10 && p3.last().character.mp === 50);
   const rep = p3.last().rules.boosts.find((b) => b.repeatable);
-  const r7 = await p3.emit2('cast', { charId: 'K3', skillId: 'Magician/Uji Hit Beruntun', boostId: rep.id, times: 3 });
+  const r7 = await p3.emit2('cast', { charId: 'K3', skillId: sid(p3, 'Uji Hit Beruntun'), boostId: rep.id, times: 3 });
   check('Boost berulang x3: 5 + 30 = 35 MP (50→15)', r7.ok && p3.last().character.mp === 15);
 
   await dm.emit2('adjust', { charId: 'K3', stat: 'hp', value: 999, mode: 'set' });

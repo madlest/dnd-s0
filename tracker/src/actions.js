@@ -2,7 +2,8 @@
 // Semua aturan game untuk aksi ada di sini, supaya mudah diubah.
 const rules = require('./rules');
 const defs = require('./defs');
-const { db, stmt, newUniqueCode, nextCharId, ensureDefaultEncounter } = require('./db');
+const { db, stmt, newUniqueCode, nextCharId, ensureDefaultEncounter, worldOf } = require('./db');
+const skills = require('./skills');
 
 class ActionError extends Error {}
 
@@ -80,7 +81,7 @@ function cast(user, p) {
 
   // Hanya skill class karakter itu sendiri. Extra Skill tidak bisa di-cast lewat sini.
   const skill = rules.getSkill(p.skillId);
-  if (!skill || skill.cls !== ch.class) throw new ActionError('Skill tidak valid untuk class ini.');
+  if (!skill || skill.cls !== ch.class || skill.worldId !== skills.ruleWorld(worldOf(ch.campaign_id))) throw new ActionError('Skill tidak valid untuk class ini.');
   if (skill.slot === 'Passive') throw new ActionError('Skill Passive tidak perlu di-cast.');
 
   let boost = null;
@@ -506,7 +507,7 @@ function charAdd(user, p) {
   requireDM(user);
   const charName = cleanText(p.charName, 60, 'Nama karakter');
   const playerName = String(p.playerName ?? '').trim().slice(0, 60);
-  const cls = rules.getClass(String(p.cls || ''));
+  const cls = rules.getClass(String(p.cls || ''), worldOf(cid(user)));
   if (!cls) throw new ActionError('Class tidak dikenal.');
   const level = parseIntIn(p.level ?? 1, 1, 99, 'Level');
   const dmPlayed = p.dmPlayed === true;

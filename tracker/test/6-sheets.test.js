@@ -127,7 +127,9 @@ module.exports = async (t) => {
     const k1 = stmt.getChar.get('K1');
     check('karakter dari Sheet masuk, kolom kosong diisi dari Class', k1 && k1.hp === 50 && k1.hp_max === 50 && k1.mp === 45 && k1.level === 1);
     check('angka yang diisi tracker ditulis balik ke Sheet', sheet.rows('Karakter')[0].HP === 50 && sheet.rows('Karakter')[0]['MP Max'] === 45);
-    check('aturan dari Sheet dipakai', rules.getSkill('Warrior/Shield Slam')?.mp === 20 && !rules.getSkill('Warrior/Battlecry'));
+    const sk = (name) => rules.dmRules().skills.find((s) => s.cls === 'Warrior' && s.name === name);
+    check('aturan dari Sheet dipakai', sk('Shield Slam')?.mp === 20 && !sk('Battlecry'));
+    check('skill dari Sheet tersimpan di database', db.prepare("SELECT mp FROM skill_defs WHERE name = 'Shield Slam' AND source = 'classlist'").get()?.mp === 20);
     check('Extra Skill hanya di aturan DM', rules.dmRules().extraSkills.some((e) => e.name === 'Jurus Spoiler') &&
       !JSON.stringify(rules.playerRulesFor('Warrior')).includes('Jurus Spoiler'));
     check('Gold tidak bisa dipakai', defs.getItem(W1, 'Gold').notUsable === true);

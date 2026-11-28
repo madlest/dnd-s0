@@ -1,5 +1,6 @@
 // classlist-source.js — ambil note Class Lists (lewat link download, BUKAN API → tidak memakai kuota),
-// baca jadi aturan (classlist.js), lalu pasang ke tracker menggantikan class/skill/boost/feat dari Sheet.
+// baca jadi aturan (classlist.js), lalu simpan ke database dunia pertama (skills.js) menggantikan class/skill/boost/feat dari Sheet.
+// Satu arah: HackMD → database. Kolom milik tracker (syarat level, harga poin, dll.) tidak tertimpa.
 //
 // Pengaman:
 //   - Versi terakhir yang benar disimpan di SQLite; dipakai saat start & saat note tidak bisa diambil.
@@ -78,7 +79,7 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
 
   return {
     refresh,
-    start(ms = 5 * 60 * 1000) { if (!timer) timer = setInterval(refresh, ms); },
+    start(ms = 30 * 60 * 1000) { if (!timer) timer = setInterval(refresh, ms); },
     stop() { clearInterval(timer); timer = null; },
     status: () => ({ ...status }),
   };

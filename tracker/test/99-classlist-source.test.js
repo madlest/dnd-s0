@@ -44,6 +44,22 @@ module.exports = async (t) => {
   await p1.emit2('cast', { charId: 'K1', skillId: sk.id, boostId: boost.id });
   check('Cast memakai biaya dari note (7 + Boost 3)', p1.last().character.mp === before - 10, `${before} → ${p1.last().character.mp}`);
 
+  // Tahap 3a: isi Class Lists disimpan di database; perubahan dicatat di log DM; skill hilang ditandai, bukan dihapus.
+  const tebasId = st.rules.skills.find((s) => s.name === 'Tebas').id;
+  await put(NOTE.replace('Tebas (12 MP)', 'Tebas (15 MP)').replace(/#### Cantrip 1: Pukul[\s\S]*?:::\n/, ''));
+  await dm.emit2('refreshSources', {});
+  const s2 = dm.last();
+  const logText = s2.log.filter((l) => l.actor === 'Class Lists').map((l) => l.change).join(' | ');
+  check('perubahan biaya dicatat di log DM', logText.includes('Warrior/Tebas: 12 MP → 15 MP'), logText);
+  check('skill yang hilang dicatat & tidak dipakai lagi', logText.includes('Skill hilang: Warrior/Pukul Dari Note') && !s2.rules.skills.some((s) => s.name === 'Pukul Dari Note'));
+  check('id skill tetap sama walau isinya berubah', s2.rules.skills.find((s) => s.name === 'Tebas')?.id === tebasId && s2.rules.skills.find((s) => s.name === 'Tebas').mp === 15);
+  check('log perubahan skill tidak terlihat pemain', !JSON.stringify(p1.last().log).includes('Skill hilang'));
+  check('skill hilang tidak bisa di-cast', !!(await p1.emit2('cast', { charId: 'K1', skillId: sk.id })).error);
+  await put(NOTE);
+  await dm.emit2('refreshSources', {});
+  check('skill kembali dengan id lama (boost juga)', dm.last().rules.skills.find((s) => s.name === 'Pukul Dari Note')?.id === sk.id &&
+    dm.last().rules.boosts.some((b) => b.id === boost.id) && dm.last().log.some((l) => /Skill kembali: Warrior\/Pukul Dari Note/.test(l.change)));
+
   await put('# Melee\n## Warrior\n### Stats\n| HP | 1/1 |\n| MP | 1/1 |\n### Skills\n');
   await dm.emit2('refreshSources', {});
   check('note rusak (skill hilang) ditolak, versi lama tetap', dm.last().rules.skills.some((s) => s.name === 'Tebas') && /Versi lama|versi lama/.test(dm.last().classlist.error || ''));

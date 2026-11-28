@@ -35,7 +35,7 @@ Item (revamp inventori):
 
 ## Gambaran besar
 
-```
+```text
 campaigns ─┬─ access (kode login: Admin / DM / Pemain)  ── sessions
            ├─ characters ─┬─ inventory ──(opsional)── item_defs
            │              ├─ char_skills ───────────── skill_defs ── boost_defs / feat_defs
@@ -54,7 +54,7 @@ Setiap data campaign memakai kolom `campaign_id`. Server **selalu** menyaring be
 ### Campaign & akses
 
 | Tabel | Kolom penting | Catatan |
-|---|---|---|
+| --- | --- | --- |
 | `campaigns` | id, slug, name, currency_name ("Gold"), currency_short ("G"), classlist_url, sheet_id, archived | Pengaturan per campaign. `classlist_url`/`sheet_id` kosong = tidak dipakai. |
 | `access` | + `campaign_id` (kosong untuk Admin), role **Admin** / DM / Pemain, kode `A`/`D`/`P` + 5 | Admin tidak terikat campaign. DM membuat campaign baru → kode DM baru untuk campaign itu. |
 
@@ -63,7 +63,7 @@ Socket.IO: room `dm:<campaign>` dan `char:<id>`. Broadcast hanya ke campaign yan
 ### Data master (per campaign, bisa disalin ke campaign lain)
 
 | Tabel | Kolom penting | Menggantikan |
-|---|---|---|
+| --- | --- | --- |
 | `item_defs` | name, category, effect, lore (kutipan), heal_hp, usable, consumable, price, tags | Tab Item di Sheet |
 | `status_defs` | name, group (buff / debuff / dot / class / other), desc, max_stack, classes, cap (`TODO(rules)`) | Tab Status |
 | `skill_defs` | class (kosong = umum), slot, name, mp, hp, desc, unlock_level, **extra** (Extra Skill, DM saja), source (classlist / manual) | Class Lists + tab ExtraSkill |
@@ -78,10 +78,10 @@ Class Lists di HackMD **tetap otomatis dibaca tiap 5 menit**, lalu disimpan ke `
 ### Karakter
 
 | Tabel / kolom | Isi |
-|---|---|
+| --- | --- |
 | `characters` + `campaign_id`, `description`, `lore`, `money` | HP/MP/atribut **milik karakter**; class hanya nilai awal. `money` = dompet dalam mata uang campaign. |
 | `char_attributes` | char_id, key, value (atribut & substat) |
-| `char_skills` | char_id, skill_id, origin (class / dm / permintaan), state (aktif / diminta / ditolak) | Skill yang menempel ke karakter; **DM menambahkan langsung**, **pemain meminta → DM menyetujui**. |
+| `char_skills` | char_id, skill_id, origin (class / dm / permintaan), state (aktif / diminta / ditolak) — Skill yang menempel ke karakter; **DM menambahkan langsung**, **pemain meminta → DM menyetujui**. |
 | `inventory` + `item_def_id` (opsional) | Item dari daftar atau item bebas (nama saja). |
 
 Tabel lain (`enemies`, `encounters`, `encounter_participants`, `action_reports`, `status_active`, `log`) hanya mendapat `campaign_id`.
@@ -91,6 +91,29 @@ Tabel lain (`enemies`, `encounters`, `encounter_participants`, `action_reports`,
 1. **Impor sekali**: isi tab Item, Status, ExtraSkill, Wiki, Karakter, Akses, Inventori, StatusAktif → masuk ke DB campaign "DnD S0".
 2. Sinkron dua arah **dimatikan**. Diganti **ekspor satu arah** (app → Sheet) tiap beberapa menit, kalau `sheet_id` campaign diisi.
 3. Editan di Sheet **tidak lagi** masuk ke tracker. Ini perubahan kebiasaan untuk DM.
+
+## Tahap 3 — Class & skill (keputusan pemilik repo 2026-11-29)
+
+1. **Skill karakter** = semua skill class-nya (otomatis) **+ tambahan** (diberikan DM / dipelajari dengan skill point / Extra Skill).
+2. **Milik dunia**: `class_defs`, `skill_defs`, `boost_defs`, `feat_defs` per dunia (seperti item & status). Dunia "DnD S0" membaca Class Lists HackMD. Dunia tanpa link Class Lists sementara memakai class dari dunia pertama (seperti sekarang); skill buatan DM tetap per dunia.
+3. **Sumber = HackMD, satu arah** (HackMD → DB), dibaca **tiap 30 menit** + tombol "Segarkan sekarang". Isi skill Class Lists (nama, slot, biaya, deskripsi, boost, feat) **hanya dibaca** di tracker. Kolom milik tracker (syarat level, bisa dipelajari, harga poin, tampil di wiki) tidak pernah tertimpa. Skill dikenali dari Class + Nama; perubahan isi dicatat di log DM. Skill yang **hilang** dari HackMD tidak dihapus: ditandai ⚠ di tab Data → DM pilih **Sambungkan ke skill baru** (pemilikan ikut pindah) atau **Hapus**. Tombol **Salin jadi skill buatan DM** (bisa diedit bebas).
+4. **Extra Skill** (dari tab ExtraSkill Sheet) = skill `extra`, tidak pernah dikirim ke pemain kecuali **pemiliknya**. Hanya **DM** yang bisa memberikannya, dan hanya kalau level karakter ≥ syarat level. Tombol DM **"Tampilkan di wiki"** per Extra Skill → baru semua pemain bisa membacanya (halaman wiki buatan tracker). Tidak pernah ditulis ke HackMD.
+5. **Skill point**: kolom per karakter, **diberikan DM** (− [jumlah] + Set, tercatat di log). TODO(rules): poin otomatis per level.
+6. **Harga poin per skill** (kolom tracker, bawaan 1).
+7. **Pelajari skill** (mode pemain): daftar skill yang ditandai DM **"Bisa dipelajari"** (+ syarat level, opsional hanya class tertentu). Yang belum memenuhi level tampil abu-abu. Pemain memilih skill (total harga ≤ poin) → **permintaan** ke DM → DM **Setujui** (poin dikurangi, skill menempel, masuk log campaign) / **Tolak**. Extra Skill tidak pernah muncul di sini.
+8. Tidak ada opsi "pemain hanya melihat class-nya sendiri" (tracker sudah begitu; wiki tetap menampilkan semua class).
+9. **Kunci skill**: kolom **Syarat level** per skill (kosong = langsung terbuka). Skill di atas level karakter tampil terkunci (nama + syarat terlihat, tidak bisa Cast). DM bisa 🔒 Kunci / 🔓 Buka satu skill untuk satu karakter (mengalahkan syarat level).
+10. **Atur ulang**: **respec** oleh DM (cabut skill yang dipelajari → poin kembali, masuk log), **urutan skill** di kartu (disimpan per karakter), pilihan **sembunyikan skill pasif/terkunci** (tampilan saja), **level** karakter bisa diubah DM di kartu (TODO(rules): HP/MP max tidak otomatis berubah). Atribut → tahap 4.
+
+Tabel baru: `class_defs`, `skill_defs` (+ `source` classlist/manual/extra, `missing`, `level_req`, `learnable`, `learn_classes`, `learn_cost`, `wiki_public`), `boost_defs`, `feat_defs`, `char_skills` (char_id, skill_id, origin dm/learn, cost_paid), `char_skill_locks` (char_id, skill_id, state locked/open), `skill_requests` (campaign, char, skill_ids, cost, state, note). Kolom baru `characters.skill_points`, `characters.skill_order`.
+
+Urutan kerja tahap 3 (tiap langkah: uji → commit; deploy setelah semua selesai):
+
+- **3a** Simpan Class Lists & ExtraSkill ke DB per dunia (tampilan belum berubah) + interval 30 menit + log perubahan.
+- **3b** Tab Data → bagian **Skill**: cari/saring, kolom milik tracker, skill buatan DM (form + CSV), ⚠ hilang → Sambungkan/Hapus, Salin.
+- **3c** Skill karakter: syarat level & kunci per karakter, DM memberi skill/Extra Skill, level di kartu, Cast hanya skill yang dimiliki & terbuka.
+- **3d** Skill point + **Pelajari skill** + permintaan → setujui/tolak + respec.
+- **3e** Urutan skill, sembunyikan pasif/terkunci, Extra Skill "Tampilkan di wiki".
 
 ## Tahapan (tiap tahap: uji → commit → izin deploy)
 
@@ -111,6 +134,5 @@ Sesudah itu baru fitur di atasnya: item DB yang bisa dicari, shop, musuh dari be
 ## Pertanyaan terbuka
 
 - Interface pengelolaan data (halaman "Data" untuk DM/Admin): bentuknya — lihat tahap 2.
-
 
 - Substat DnD S0 apa saja? (tahap 4)

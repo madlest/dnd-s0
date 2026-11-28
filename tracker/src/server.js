@@ -189,7 +189,7 @@ function playerState(charId) {
     campaign: campaignInfo(camp),
     character,
     // Item & status dari dunia campaign. Item: lore DM-only/terkunci & syarat evolusi tidak dikirim.
-    rules: { ...rules.playerRulesFor(character.class), items: defs.playerItems(camp.world_id, camp.id, charId), statuses: defs.statuses(camp.world_id) },
+    rules: { ...rules.playerRulesFor(character.class, camp.world_id), items: defs.playerItems(camp.world_id, camp.id, charId), statuses: defs.statuses(camp.world_id) },
     inventory: stmt.invFor.all(charId),
     statuses: stmt.statusFor.all('char', charId),
     log: stmt.recentLogFor.all(charId, 20),
@@ -231,7 +231,7 @@ function dmState(cid) {
     enemies: stmt.enemyAll.all(cid), // DM-ONLY
     statuses: { char: groupStatus(stmt.statusCharsOf.all(cid)), enemy: groupStatus(stmt.statusEnemiesOf.all(cid)) }, // status musuh = DM-ONLY
     // Item & status dunia campaign ini (lengkap untuk DM, termasuk lore DM-only & syarat evolusi).
-    rules: { ...rules.dmRules(), items: defs.items(worldOf(cid)), statuses: defs.statuses(worldOf(cid)) },
+    rules: { ...rules.dmRules(worldOf(cid)), items: defs.items(worldOf(cid)), statuses: defs.statuses(worldOf(cid)) },
     unlocks: defs.unlocksOf(cid), // DM-ONLY: lore yang sudah dibuka (per karakter / seluruh campaign)
     log: stmt.recentLog.all(cid, 50),
     encounters: stmt.encAll.all(cid).map((enc) => ({ // DM-ONLY: termasuk catatan DM
@@ -425,8 +425,9 @@ let codes = null;
 if (CLASSLIST_URL) {
   const { createClassListSource } = require('./classlist-source');
   classList = createClassListSource({ url: CLASSLIST_URL, onChange: broadcastAll });
-  classList.refresh().finally(() => classList.start(Number(process.env.CLASSLIST_MS || 5 * 60 * 1000)));
-  console.log('Class Lists dibaca dari note (tiap 5 menit).');
+  // Tiap 30 menit (keputusan pemilik repo 2026-11-29); DM bisa menekan "Segarkan sekarang" kapan saja.
+  classList.refresh().finally(() => classList.start(Number(process.env.CLASSLIST_MS || 30 * 60 * 1000)));
+  console.log('Class Lists dibaca dari note (tiap 30 menit).');
 }
 if (SHEET_ID) {
   // Data dari Sheet; tidak ada data contoh.
@@ -442,6 +443,7 @@ if (SHEET_ID) {
   sheetSync.runOnce().finally(() => sheetSync.start(Number(process.env.SHEET_SYNC_MS || 10000)));
   console.log('Sinkron Google Sheets aktif (tiap 10 detik).');
 } else {
+  rules.seedSample(); // class/skill contoh kalau database masih kosong (tanpa Sheet)
   codes = seedIfEmpty(rules);
   seedInventoryIfEmpty();
 }
