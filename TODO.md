@@ -48,7 +48,7 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 ## F. Multi-campaign (besar — butuh keputusan desain dulu)
 
 - [~] **Bisa dipakai campaign lain**: data sesi terpisah per campaign (tahap 1 selesai: campaign, Admin, kode A/D/P + 5). Aturan, wiki & Sheet per campaign menyusul (tahap 2–5, `docs/rencana-database.md`).
-- [ ] **Role/akses wiki per campaign** (lore beda-beda).
+- [ ] **Wiki per dunia**: campaign milik satu "dunia"; campaign lanjutan / one-shot di dunia yang sama berbagi wiki & lore (tahap 5).
 - [ ] **Ekonomi terpisah** (mata uang per campaign) + **inventori ikut campaign**.
 - [ ] **Lore yang bisa dibuka (unlockable)** per pemain/campaign.
 - [ ] **Database pusat yang proper di VM Oracle** (master item/skill/musuh/karakter, menggantikan peran Google Sheet). Pilihan DB & skema → tanya dulu (2–3 opsi).

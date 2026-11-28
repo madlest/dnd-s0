@@ -75,11 +75,11 @@ Tabel lain (`enemies`, `encounters`, `encounter_participants`, `action_reports`,
 
 ## Tahapan (tiap tahap: uji → commit → izin deploy)
 
-1. ✅ (2026-11-29, belum deploy) **Fondasi campaign** — tabel `campaigns`, `campaign_id` di semua tabel, kode terikat campaign, room per campaign, peran Admin, **format kode baru (semua kode diganti)**, buang Kontributor/Outline/HedgeDoc. Data lama → campaign **"DnD S0"**. Sinkron Sheet sementara tetap jalan, hanya untuk DnD S0. Tampilan: halaman login sama; DM dapat menu "Campaign" (buat campaign baru); Admin dapat daftar semua campaign.
+1. ✅ (2026-11-29, sudah deploy) **Fondasi campaign** — tabel `campaigns`, `campaign_id` di semua tabel, kode terikat campaign, room per campaign, peran Admin, **format kode baru (semua kode diganti)**, buang Kontributor/Outline/HedgeDoc. Data lama → campaign **"DnD S0"**. Sinkron Sheet sementara tetap jalan, hanya untuk DnD S0. Tampilan: halaman login sama; DM dapat menu "Campaign" (buat campaign baru); Admin dapat daftar semua campaign.
 2. **Data master + halaman "Data" (DM)** — item, status, bestiary: tabel yang bisa dicari & diedit. Impor dari Sheet. Sheet jadi ekspor satu arah.
 3. **Class & skill di DB** — Class Lists → DB; skill buatan DM; **skill menempel ke karakter** (penugasan DM + permintaan pemain).
 4. **Karakter** — deskripsi/lore, atribut & substat (kanan atas kartu), mata uang & dompet per campaign.
-5. **Wiki per campaign** — daftar wiki di DB, akses per campaign. Lore yang bisa dibuka menyusul.
+5. **Wiki per dunia** — tabel `worlds` (dunia/setting). Campaign **milik satu dunia** (`campaigns.world_id`); campaign lanjutan, one-shot, atau long run di dunia yang sama **berbagi wiki & lore dunia itu**. Note wiki bisa milik dunia (terlihat semua campaign di dunia itu) atau khusus satu campaign. Menu wiki dikelompokkan per dunia. Lore yang bisa dibuka (unlockable) menyusul.
 
 Sesudah itu baru fitur di atasnya: item DB yang bisa dicari, shop, musuh dari bestiary, dan lain-lain (lihat `TODO.md`).
 
@@ -90,5 +90,8 @@ Sesudah itu baru fitur di atasnya: item DB yang bisa dicari, shop, musuh dari be
 - Usul tambahan: **backup harian** otomatis (simpan 14 hari).
 
 ## Pertanyaan terbuka
+
+- Interface pengelolaan data (halaman "Data" untuk DM/Admin): bentuknya — lihat tahap 2.
+- Dunia: apakah data master (item, status, bestiary, class) juga ikut dunia (dipakai bersama campaign di dunia itu), atau tetap per campaign?
 
 - Substat DnD S0 apa saja? (tahap 4)
