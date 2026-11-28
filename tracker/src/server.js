@@ -5,7 +5,7 @@ const express = require('express');
 const { Server } = require('socket.io');
 
 const rules = require('./rules');
-const { stmt, login, whoIs, logout, seedIfEmpty, seedInventoryIfEmpty } = require('./db');
+const { db, stmt, login, whoIs, logout, seedIfEmpty, seedInventoryIfEmpty, ensureDefaultEncounter, firstCampaignId, adminCodeJustCreated } = require('./db');
 const actions = require('./actions');
 const wiki = require('./wiki');
 
@@ -56,8 +56,13 @@ function tooManyAttempts(ip) {
   return a.n > 10;
 }
 
-// Peran yang boleh membuka tracker.
+// Peran yang boleh membuka tracker (Admin punya halaman sendiri: /admin).
 const TRACKER_ROLES = new Set(['DM', 'Pemain']);
+const SOCKET_ROLES = new Set(['Admin', 'DM', 'Pemain']);
+
+// Wiki & sinkron Sheet sekarang hanya untuk campaign pertama ("DnD S0").
+// TODO(campaign): tahap 2 & 5 — daftar wiki dan data master per campaign.
+const wikiCampaign = () => firstCampaignId();
 
 // ===== API =====
 app.post('/api/login', (req, res) => {
@@ -78,7 +83,8 @@ app.post('/api/logout', (req, res) => {
 app.get('/api/me', (req, res) => {
   const user = whoIs(readCookie(req.headers.cookie, COOKIE_NAME));
   if (!user) return res.status(401).json({ error: 'Belum login.' });
-  res.json({ role: user.role, charId: user.char_id });
+  const camp = user.campaign_id != null ? stmt.campGet.get(user.campaign_id) : null;
+  res.json({ role: user.role, charId: user.char_id, campaign: camp ? camp.name : null });
 });
 
 // ===== Wiki (baca note HackMD di tracker) =====
@@ -88,13 +94,15 @@ function trackerUser(req, res) {
   if (!user || !TRACKER_ROLES.has(user.role)) { res.status(401).json({ error: 'Belum login.' }); return null; }
   return user;
 }
+/** Campaign ini punya wiki? (sementara hanya campaign pertama) */
+const hasWiki = (user) => user.campaign_id === wikiCampaign();
 
 app.get('/api/wiki', async (req, res) => {
   const user = trackerUser(req, res);
   if (!user) return;
   res.setHeader('Cache-Control', 'no-store');
   try {
-    res.json({ role: user.role, tree: await wiki.tree() });
+    res.json({ role: user.role, tree: hasWiki(user) ? await wiki.tree() : [{ title: null, children: [] }] });
   } catch (err) {
     res.status(502).json({ role: user.role, tree: [], error: err.name === 'TimeoutError' ? 'Wiki tidak menjawab.' : err.message });
   }
@@ -105,13 +113,14 @@ app.get('/api/wiki-index', async (req, res) => {
   const user = trackerUser(req, res);
   if (!user) return;
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ pages: await wiki.index() });
+  res.json({ pages: hasWiki(user) ? await wiki.index() : [] });
 });
 
 app.get('/api/wiki/:id', async (req, res) => {
   const user = trackerUser(req, res);
   if (!user) return;
-  const p = await wiki.page(req.params.id, user.role === 'DM'); // alamat edit hanya untuk DM
+  const p = hasWiki(user) ? await wiki.page(req.params.id, user.role === 'DM') // alamat edit hanya untuk DM
+    : { status: 404, error: 'Campaign ini belum punya wiki.' };
   res.setHeader('Cache-Control', 'no-store');
   res.status(p.status).json(p);
 });
@@ -122,6 +131,7 @@ app.get('/', (req, res) => res.sendFile(path.join(PUBLIC, 'index.html')));
 app.get('/pemain', (req, res) => res.sendFile(path.join(PUBLIC, 'player.html')));
 app.get('/dm', (req, res) => res.sendFile(path.join(PUBLIC, 'dm.html')));
 app.get('/wiki', (req, res) => res.sendFile(path.join(PUBLIC, 'wiki.html')));
+app.get('/admin', (req, res) => res.sendFile(path.join(PUBLIC, 'admin.html')));
 // no-cache: browser selalu cek versi terbaru ke server (cukup refresh biasa / F5).
 app.use(express.static(PUBLIC, { index: false, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
 
@@ -144,8 +154,8 @@ function participantName(pt) {
  * Hanya nama & giliran (nama musuh boleh terlihat — keputusan pemilik repo 2026-11-21).
  * TIDAK berisi catatan DM, HP/MP/status musuh, atau encounter lain.
  */
-function playerEncounter(charId) {
-  const enc = stmt.encRunning.get();
+function playerEncounter(charId, campaignId) {
+  const enc = stmt.encRunning.get(campaignId);
   if (!enc) return null;
   const order = stmt.partOf.all(enc.id)
     .map((pt) => ({ id: pt.id, name: participantName(pt), kind: pt.kind, current: pt.id === enc.current_participant, me: pt.kind === 'char' && pt.ref_id === charId }))
@@ -163,72 +173,111 @@ function playerState(charId) {
   const character = stmt.getChar.get(charId);
   if (!character) return { error: 'Karakter tidak ditemukan.' };
   if (character.archived) return { error: 'Karakter ini diarsipkan DM.' };
+  const camp = stmt.campGet.get(character.campaign_id);
   return {
     role: 'Pemain',
+    campaign: campaignInfo(camp),
     character,
     rules: rules.playerRulesFor(character.class),
     inventory: stmt.invFor.all(charId),
     statuses: stmt.statusFor.all('char', charId),
     log: stmt.recentLogFor.all(charId, 20),
-    encounter: playerEncounter(charId),
+    encounter: playerEncounter(charId, character.campaign_id),
     // Laporan aksi terakhir milik pemain ini (tanpa data musuh selain nama target).
     reports: stmt.repOfChar.all(charId).map((r) => ({ id: r.id, skill: r.skill, target: targetNameOf(r), hit: !!r.hit, kind: r.kind, amount: r.amount, status: r.status, state: r.state })),
   };
 }
 
-function groupStatus(type) {
+function groupStatus(rows) {
   const out = {};
-  for (const r of stmt.statusAllOf.all(type)) {
+  for (const r of rows) {
     (out[r.target_id] ||= []).push({ id: r.id, status: r.status, stack: r.stack, turns: r.turns, note: r.note });
   }
   return out;
 }
 
-/** Data untuk DM: semua karakter + inventory + musuh + aturan lengkap. */
-function dmState() {
+/** Info campaign yang boleh dilihat semua anggotanya (bukan rahasia). */
+function campaignInfo(c) {
+  return c ? { id: c.id, name: c.name, currencyName: c.currency_name, currencyShort: c.currency_short, hasWiki: c.id === wikiCampaign() } : null;
+}
+
+/** Data untuk DM satu campaign: karakter + inventory + musuh + aturan lengkap. */
+function dmState(cid) {
   const inventory = {};
-  for (const row of stmt.invAll.all()) (inventory[row.char_id] ||= []).push({ item: row.item, qty: row.qty });
+  for (const row of stmt.invAll.all(cid)) (inventory[row.char_id] ||= []).push({ item: row.item, qty: row.qty });
+  const isSheetCampaign = cid === wikiCampaign();
   return {
     role: 'DM',
-    characters: stmt.allChars.all(),
+    campaign: campaignInfo(stmt.campGet.get(cid)),
+    dmCodes: stmt.dmCodes.all(cid).map((r) => r.code), // DM-ONLY
+    characters: stmt.allChars.all(cid),
     inventory,
-    enemies: stmt.enemyAll.all(), // DM-ONLY
-    statuses: { char: groupStatus('char'), enemy: groupStatus('enemy') }, // status musuh = DM-ONLY
+    enemies: stmt.enemyAll.all(cid), // DM-ONLY
+    statuses: { char: groupStatus(stmt.statusCharsOf.all(cid)), enemy: groupStatus(stmt.statusEnemiesOf.all(cid)) }, // status musuh = DM-ONLY
     rules: rules.dmRules(),
-    log: stmt.recentLog.all(50),
-    encounters: stmt.encAll.all().map((enc) => ({ // DM-ONLY: termasuk catatan DM
+    log: stmt.recentLog.all(cid, 50),
+    encounters: stmt.encAll.all(cid).map((enc) => ({ // DM-ONLY: termasuk catatan DM
       ...enc,
       participants: stmt.partOf.all(enc.id).map((pt) => ({ ...pt, name: participantName(pt) })).filter((x) => x.name),
     })),
     // Laporan aksi pemain yang menunggu persetujuan DM.
-    reports: stmt.repPending.all().map((r) => {
+    reports: stmt.repPending.all(cid).map((r) => {
       const c = stmt.getChar.get(r.char_id);
       const enc = stmt.encGet.get(r.encounter_id);
       return { ...r, hit: !!r.hit, reporter: c ? c.char_name || c.id : r.char_id, target: targetNameOf(r), encounter: enc ? enc.name : '?' };
     }),
-    playerCodes: Object.fromEntries(stmt.playerCodes.all().map((r) => [r.char_id, r.code])), // DM-ONLY
-    sheetUrl: SHEET_ID ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(SHEET_ID)}/edit` : null,
-    sync: sheetSync ? sheetSync.status() : null, // DM-ONLY: status sinkron Sheet
+    playerCodes: Object.fromEntries(stmt.playerCodes.all(cid).map((r) => [r.char_id, r.code])), // DM-ONLY
+    sheetUrl: SHEET_ID && isSheetCampaign ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(SHEET_ID)}/edit` : null,
+    sync: sheetSync && isSheetCampaign ? sheetSync.status() : null, // DM-ONLY: status sinkron Sheet
     classlist: classList ? classList.status() : null, // DM-ONLY: status baca Class Lists
   };
 }
 
-/** Kirim ulang state ke semua orang (dipakai setelah data berubah dari Sheet). */
-function broadcastAll() {
-  io.to('dm').emit('state', dmState());
-  for (const c of stmt.allChars.all()) io.to(`char:${c.id}`).emit('state', playerState(c.id));
+/** Data halaman Admin: semua campaign + kode DM-nya (ADMIN-ONLY). */
+function adminState() {
+  const count = (sql, id) => db.prepare(sql).get(id).n;
+  return {
+    role: 'Admin',
+    campaigns: stmt.campAll.all().map((c) => ({
+      ...campaignInfo(c),
+      archived: !!c.archived,
+      createdAt: c.created_at,
+      dmCodes: stmt.dmCodes.all(c.id).map((r) => r.code),
+      characters: count('SELECT COUNT(*) AS n FROM characters WHERE campaign_id = ? AND archived = 0', c.id),
+      enemies: count('SELECT COUNT(*) AS n FROM enemies WHERE campaign_id = ?', c.id),
+    })),
+  };
 }
 
-function broadcastChange(charId) {
-  io.to('dm').emit('state', dmState());
-  io.to(`char:${charId}`).emit('state', playerState(charId));
+const dmRoom = (cid) => `dm:${cid}`;
+
+/** Kirim ulang state ke semua orang di satu campaign. */
+function broadcastCampaign(cid) {
+  io.to(dmRoom(cid)).emit('state', dmState(cid));
+  for (const c of stmt.allChars.all(cid)) io.to(`char:${c.id}`).emit('state', playerState(c.id));
+}
+
+/** Kirim ulang ke semua campaign (dipakai setelah aturan berubah, mis. Class Lists). */
+function broadcastAll() {
+  for (const c of stmt.campAll.all()) broadcastCampaign(c.id);
+  broadcastAdmin();
+}
+
+function broadcastChange(cid, charId) {
+  io.to(dmRoom(cid)).emit('state', dmState(cid));
+  const ch = stmt.getChar.get(charId);
+  if (ch && ch.campaign_id === cid) io.to(`char:${charId}`).emit('state', playerState(charId));
+}
+
+function broadcastAdmin() {
+  if (io.sockets.adapter.rooms.get('admin')?.size) io.to('admin').emit('state', adminState());
 }
 
 io.use((socket, next) => {
   const token = readCookie(socket.handshake.headers.cookie, COOKIE_NAME);
   const user = whoIs(token);
   if (!user) return next(new Error('Belum login.'));
-  if (!TRACKER_ROLES.has(user.role)) return next(new Error('Kode ini tidak bisa membuka tracker.'));
+  if (!SOCKET_ROLES.has(user.role)) return next(new Error('Kode ini tidak bisa membuka tracker.'));
   socket.data.token = token;
   next();
 });
@@ -237,14 +286,19 @@ io.on('connection', (socket) => {
   const user = whoIs(socket.data.token);
   // DM memainkan karakter (mis. karakter "Dimainkan DM") lewat halaman pemain: /pemain?as=K5.
   // Socket ini hanya menerima data karakter itu; aksinya tetap atas nama DM (boleh semua).
-  const as = user.role === 'DM' ? String(socket.handshake.query.as || '') : '';
-  if (as) {
+  // Hanya karakter di campaign DM itu sendiri.
+  const asChar = user.role === 'DM' && socket.handshake.query.as ? stmt.getChar.get(String(socket.handshake.query.as)) : null;
+  const as = asChar && asChar.campaign_id === user.campaign_id ? asChar.id : '';
+  if (user.role === 'Admin') {
+    socket.join('admin');
+    socket.emit('state', adminState());
+  } else if (as) {
     socket.data.as = as;
     socket.join(`char:${as}`);
     socket.emit('state', { ...playerState(as), asDM: true });
   } else if (user.role === 'DM') {
-    socket.join('dm');
-    socket.emit('state', dmState());
+    socket.join(dmRoom(user.campaign_id));
+    socket.emit('state', dmState(user.campaign_id));
   } else {
     socket.join(`char:${user.char_id}`);
     socket.emit('state', playerState(user.char_id));
@@ -255,19 +309,29 @@ io.on('connection', (socket) => {
     return (payload, ack) => {
       const reply = typeof ack === 'function' ? ack : () => {};
       const current = whoIs(socket.data.token);
-      if (!current || !TRACKER_ROLES.has(current.role)) {
+      if (!current || !SOCKET_ROLES.has(current.role)) {
         reply({ error: 'Sesi tidak berlaku. Silakan login ulang.' });
         return socket.disconnect(true);
       }
       try {
         let result = fn(current, payload || {});
-        // Aksi boleh mengembalikan { broadcast, message } → pesan ringkas untuk yang menekan tombol.
+        // Aksi boleh mengembalikan { broadcast, message?, data?, campaign? }:
+        // message = pesan ringkas untuk yang menekan tombol, data = hasil (mis. kode baru), campaign = campaign lain.
         let message;
-        if (result && typeof result === 'object' && 'broadcast' in result) ({ broadcast: result, message } = result);
-        reply(message ? { ok: true, message } : { ok: true });
-        if (result === actions.DM_ONLY) io.to('dm').emit('state', dmState());
-        else if (result === actions.ALL) broadcastAll();
-        else if (result) broadcastChange(result);
+        let data;
+        let cid = current.campaign_id;
+        if (result && typeof result === 'object' && 'broadcast' in result) {
+          ({ message, data } = result);
+          if (result.campaign != null) cid = result.campaign;
+          result = result.broadcast;
+        }
+        reply({ ok: true, ...(message ? { message } : {}), ...(data ? { data } : {}) });
+        if (result === actions.ADMIN) broadcastAdmin();
+        else if (cid == null) { /* Admin tanpa campaign: cukup halaman Admin */ }
+        else if (result === actions.DM_ONLY) io.to(dmRoom(cid)).emit('state', dmState(cid));
+        else if (result === actions.ALL) broadcastCampaign(cid);
+        else if (result) broadcastChange(cid, result);
+        if (result !== actions.ADMIN) broadcastAdmin();
       } catch (err) {
         if (err instanceof actions.ActionError) return reply({ error: err.message });
         console.error(err);
@@ -296,6 +360,7 @@ io.on('connection', (socket) => {
   socket.on('reportResolve', handle(actions.reportResolve));
   socket.on('enemyMove', handle(actions.enemyMove));
   socket.on('logRemove', handle(actions.logRemove));
+  for (const ev of ['campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove']) socket.on(ev, handle(actions[ev]));
   for (const ev of ['encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction']) {
     socket.on(ev, handle(actions[ev]));
   }
@@ -308,7 +373,7 @@ io.on('connection', (socket) => {
     wiki.clearCache();
     const changed = classList ? await classList.refresh() : false;
     reply({ ok: true, changed });
-    if (!changed) io.to('dm').emit('state', dmState()); // perbarui status (onChange sudah broadcast kalau berubah)
+    if (!changed) io.to(dmRoom(current.campaign_id)).emit('state', dmState(current.campaign_id)); // perbarui status (onChange sudah broadcast kalau berubah)
   });
 });
 
@@ -327,8 +392,8 @@ if (SHEET_ID) {
   loadCachedRules();
   sheetSync = createSync({
     client: createSheetsClient(SHEET_ID, SHEET_KEY),
-    onChange: broadcastAll,
-    onCycle: (st) => io.to('dm').emit('sync', st), // DM-ONLY
+    onChange: () => broadcastCampaign(wikiCampaign()),
+    onCycle: (st) => io.to(dmRoom(wikiCampaign())).emit('sync', st), // DM-ONLY
     timeZone: process.env.SHEET_TZ || 'Asia/Makassar',
   });
   sheetSync.runOnce().finally(() => sheetSync.start(Number(process.env.SHEET_SYNC_MS || 10000)));
@@ -337,7 +402,13 @@ if (SHEET_ID) {
   codes = seedIfEmpty(rules);
   seedInventoryIfEmpty();
 }
-require('./db').ensureDefaultEncounter(); // giliran "Penjelajahan" selalu ada (setelah data contoh dibuat)
+// Giliran "Penjelajahan" selalu ada di setiap campaign (setelah data contoh dibuat).
+for (const c of stmt.campAll.all()) ensureDefaultEncounter(c.id);
+if (adminCodeJustCreated()) {
+  console.log('\n=== Kode login sudah diganti ke format baru (A/D/P + 5). ===');
+  console.log(`  Admin : ${adminCodeJustCreated()}`);
+  console.log('  (Semua kode: npm run codes)');
+}
 if (codes) {
   console.log('\n=== DATA CONTOH dibuat. Kode login: ===');
   for (const [who, code] of Object.entries(codes)) console.log(`  ${who.padEnd(3)} : ${code}`);

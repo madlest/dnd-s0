@@ -13,7 +13,7 @@ module.exports = async (t) => {
   const dara = D().characters.find((c) => c.char_name === 'Dara');
   check('karakter baru: HP/MP dari class', dara && dara.hp === cls.hpMax && dara.mp_max === cls.mpMax && dara.level === 2);
   const daraCode = D().playerCodes[dara.id];
-  check('kode login dibuatkan (DM melihatnya)', /^[A-Z0-9]{8}$/.test(daraCode || ''));
+  check('kode login dibuatkan (DM melihatnya)', /^P[A-HJKMNP-Z2-9]{5}$/.test(daraCode || ''));
   const lg = await t.login(daraCode);
   check('kode baru bisa login sebagai pemain itu', lg.status === 200 && lg.body.role === 'Pemain');
   check('pemain tidak menerima kode login', p1.states.every((s) => !('playerCodes' in s) && !JSON.stringify(s).includes(daraCode)));

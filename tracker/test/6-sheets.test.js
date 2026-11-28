@@ -74,10 +74,12 @@ module.exports = async (t) => {
     const rules = require('../src/rules');
     const actions = require('../src/actions');
     const { createSync } = require('../src/sync');
-    const DM = { role: 'DM' };
+    const { firstCampaignId } = require('../src/db');
+    const C1 = firstCampaignId();
+    const DM = { role: 'DM', campaign_id: C1 };
 
     // Data tracker lama (harus terhapus saat "mulai dari Sheet").
-    stmt.insertChar.run({ id: 'X9', player_name: '', char_name: 'Lama', class: 'Warrior', level: 1, hp: 1, hp_max: 50, mp: 1, mp_max: 45, dm_played: 0 });
+    stmt.insertChar.run({ id: 'X9', campaign_id: C1, player_name: '', char_name: 'Lama', class: 'Warrior', level: 1, hp: 1, hp_max: 50, mp: 1, mp_max: 45, dm_played: 0 });
 
     // Sheet seperti hasil Setup.gs versi lama (kolom belum lengkap).
     const sheet = fakeSheet({
@@ -93,7 +95,7 @@ module.exports = async (t) => {
       ExtraSkill: [['Class', 'Level Buka', 'Nama', 'Biaya MP', 'Deskripsi'], ['Warrior', 3, 'Jurus Spoiler', 25, 'rahasia']],
       Item: [['Nama', 'Efek', 'Pulih HP'], ['Healing Herb', '+15 HP', 15], ['Gold', 'Uang', '']],
       Status: [['Nama', 'Kategori', 'Deskripsi'], ['Stun', 'Debuff', ''], ['Tenet', 'Mekanik Class', '']],
-      Akses: [['Kode', 'Peran', 'ID Karakter'], ['DMKODE01', 'DM', ''], ['', 'Pemain', 'K1']],
+      Akses: [['Kode', 'Peran', 'ID Karakter'], ['DKODE1', 'DM', ''], ['', 'Pemain', 'K1']],
       Karakter: [['ID', 'Nama Pemain', 'Nama Karakter', 'Class', 'Level', 'HP', 'HP Max', 'MP', 'MP Max'], ['K1', 'Budi', 'Aldo', 'Warrior', '', '', '', '', ''], ['P1', 'Putri', 'Pala', 'Paladin', '', '', '', '', '']],
       Inventori: [['ID Karakter', 'Item', 'Jumlah']],
       StatusAktif: [['ID Karakter', 'Status', 'Stack', 'Sisa Turn', 'Catatan']],
@@ -127,8 +129,8 @@ module.exports = async (t) => {
 
     const akses = sheet.rows('Akses');
     const pemain = akses.find((r) => r.Peran === 'Pemain');
-    check('kode DM dari Sheet bisa dipakai', stmt.getAccess.get('DMKODE01')?.role === 'DM');
-    check('kode kosong dibuatkan & ditulis ke Sheet', /^[A-Z0-9]{8}$/.test(pemain.Kode) && stmt.getAccess.get(pemain.Kode)?.char_id === 'K1');
+    check('kode DM dari Sheet bisa dipakai', stmt.getAccess.get('DKODE1')?.role === 'DM');
+    check('kode kosong dibuatkan & ditulis ke Sheet', /^P[A-Z0-9]{5}$/.test(pemain.Kode) && stmt.getAccess.get(pemain.Kode)?.char_id === 'K1');
     check('ID akses ditulis ke Sheet', akses.every((r) => Number.isInteger(r.ID)));
     check('onChange dipanggil', changes > 0);
 
@@ -153,7 +155,7 @@ module.exports = async (t) => {
     sheet.set('Karakter', { ID: 'K1' }, 'HP', 20);
     await run();
     check('konflik: Sheet menang', stmt.getChar.get('K1').hp === 20 && sheet.rows('Karakter')[0].HP === 20);
-    check('konflik dicatat di Log', stmt.recentLog.all(10).some((l) => l.action.startsWith('Konflik Karakter K1')));
+    check('konflik dicatat di Log', stmt.recentLog.all(C1, 10).some((l) => l.action.startsWith('Konflik Karakter K1')));
 
     // Nilai tidak valid → tidak dipakai, ditulis ulang
     sheet.set('Karakter', { ID: 'K1' }, 'HP', 'abc');
@@ -219,23 +221,27 @@ module.exports = async (t) => {
 
     // ===== Akses: kode diganti di Sheet, baris baru tanpa kode =====
     const oldK1 = sheet.rows('Akses').find((r) => r['ID Karakter'] === 'K1').Kode;
-    sheet.set('Akses', { 'ID Karakter': 'K1' }, 'Kode', 'kodek1x');
+    sheet.set('Akses', { 'ID Karakter': 'K1' }, 'Kode', 'pkode1');
     await run();
-    check('kode diganti di Sheet → tracker', stmt.getAccess.get('KODEK1X')?.char_id === 'K1' && !stmt.getAccess.get(oldK1));
-    check('kode ditulis ulang huruf besar', sheet.rows('Akses').find((r) => r['ID Karakter'] === 'K1').Kode === 'KODEK1X');
+    check('kode diganti di Sheet → tracker', stmt.getAccess.get('PKODE1')?.char_id === 'K1' && !stmt.getAccess.get(oldK1));
+    check('kode ditulis ulang huruf besar', sheet.rows('Akses').find((r) => r['ID Karakter'] === 'K1').Kode === 'PKODE1');
     // Urutan kolom Akses sekarang: Kode, Peran, ID Karakter, ID, Nama (kolom baru ditambah di kanan).
     sheet.data.Akses.values.push(['', 'Pemain', 'P1', '', 'Baru']);
-    sheet.data.Akses.values.push(['DMKODE01', 'Pemain', 'P1', '', 'Dobel']);
+    sheet.data.Akses.values.push(['DKODE1', 'Pemain', 'P1', '', 'Dobel']);
     sheet.data.Akses.values.push(['', 'Kontributor', '', '', 'Lama']);
     st = await run();
     const nama = (n) => db.prepare('SELECT * FROM access WHERE name = ?').get(n);
     check('akses baru di Sheet (kode dibuatkan)', !!nama('Baru')?.code);
-    check('kode dobel ditolak', !nama('Dobel') && stmt.getAccess.get('DMKODE01').role === 'DM');
+    check('kode dobel ditolak', !nama('Dobel') && stmt.getAccess.get('DKODE1').role === 'DM');
+    sheet.data.Akses.values.push(['X12345', 'Pemain', 'P1', '', 'Salah']);
+    sheet.data.Akses.values.push(['D11111', 'Pemain', 'P1', '', 'SalahPeran']);
+    st = await run();
+    check('kode Sheet harus sesuai format peran (P + 5)', !nama('Salah') && !nama('SalahPeran'));
     check('peran Kontributor sudah tidak ada', !nama('Lama') && st.warnings.some((w) => w.includes('Peran harus DM atau Pemain')));
 
     // ===== Arsip / Dimainkan DM / hapus permanen =====
     check('kolom Arsip & Dimainkan DM ditambahkan', head('Karakter').includes('Arsip') && head('Karakter').includes('Dimainkan DM'));
-    const defEnc = () => stmt.encDefault.get();
+    const defEnc = () => stmt.encDefault.get(C1);
     const inDef = (id) => stmt.partOf.all(defEnc().id).some((p) => p.kind === 'char' && p.ref_id === id);
     sheet.set('Karakter', { ID: 'K2' }, 'Arsip', 'Ya');
     await run();

@@ -13,6 +13,7 @@
   <header class="top">
     <div>
       <h1>Dashboard DM</h1>
+      <span class="chip camp-chip" id="campName" title="Campaign yang sedang dibuka"></span>
       <span id="conn" class="conn wait">Menghubungkan…</span>
     </div>
     <!-- Bilah giliran: selalu terlihat selama ada encounter yang berjalan -->
@@ -181,6 +182,27 @@
             <p class="muted small">HP/MP awal diambil dari class. Kode login dibuatkan otomatis dan tampil di kartu pemain (juga masuk ke tab Karakter &amp; Akses di Sheet). Karakter <strong>dimainkan DM</strong> (anggota party tanpa pemain) tidak punya kode login; mainkan lewat tombol "▶ Mainkan" di kartunya.</p>
           </details>
           <div class="dm-grid" id="chars"></div>
+          <details class="card camp-panel" id="campPanel">
+            <summary>Campaign</summary>
+            <form class="enemy-add" id="campForm">
+              <label class="grow">Nama campaign <input name="name" required maxlength="60"></label>
+              <label>Mata uang <input name="currencyName" required maxlength="20" placeholder="Gold"></label>
+              <label>Singkatan <input name="currencyShort" required maxlength="5" class="qty" placeholder="G"></label>
+              <button type="submit">Simpan</button>
+            </form>
+            <p class="small">Kode DM campaign ini: <span id="dmCodes"></span></p>
+            <div class="section-title small-title">Buat campaign baru</div>
+            <form class="enemy-add" id="campNewForm">
+              <label class="grow">Nama <input name="name" required maxlength="60" placeholder="mis. Kampanye Bulan"></label>
+              <button type="submit" class="primary">Buat</button>
+            </form>
+            <div class="card camp-new" id="campNew" hidden>
+              <p>Campaign <strong id="campNewName"></strong> dibuat. Kode DM-nya:</p>
+              <p class="camp-code"><code id="campNewCode"></code></p>
+              <p class="muted small">Simpan kode ini. Campaign baru punya pemain, musuh, encounter, dan log sendiri (class, item, dan status sementara sama dengan campaign ini; wiki belum ada).</p>
+              <button type="button" class="primary" id="campOpen">Buka campaign itu</button>
+            </div>
+          </details>
           <details class="card archive-panel" id="archivePanel" hidden>
             <summary>Arsip karakter <span id="archiveCount" class="muted"></span></summary>
             <p class="muted small">Karakter yang diarsipkan tidak ikut giliran dan kode loginnya tidak bisa dipakai. Pulihkan untuk memakainya lagi, atau hapus permanen (kode login, item, dan status ikut terhapus; log tetap ada).</p>
@@ -473,6 +495,7 @@
 
     function render(state) {
       last = state;
+      renderCampaign(state);
       const grid = $('chars');
       const key = JSON.stringify(state.rules);
       if (key !== rulesKey) {
@@ -751,6 +774,37 @@
       send('enemyRemove', { all: true, encounterId: selected === NO_ENC ? null : encId() }));
 
     /** Tombol yang harus diklik dua kali dalam 3 detik. */
+    // ===== Campaign =====
+    function renderCampaign(state) {
+      const c = state.campaign;
+      if (!c) return;
+      $('campName').textContent = c.name;
+      document.title = `Dashboard DM — ${c.name}`;
+      const f = $('campForm');
+      if (!f.contains(document.activeElement)) {
+        f.elements.name.value = c.name;
+        f.elements.currencyName.value = c.currencyName;
+        f.elements.currencyShort.value = c.currencyShort;
+      }
+      $('dmCodes').replaceChildren(...(state.dmCodes || []).flatMap((code, i) => [i ? ', ' : '', el('code', {}, code)]));
+    }
+    $('campForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const f = e.target;
+      send('campaignEdit', { name: f.elements.name.value, currencyName: f.elements.currencyName.value, currencyShort: f.elements.currencyShort.value });
+    });
+    $('campNewForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const res = await send('campaignCreate', { name: f.elements.name.value });
+      if (!res || !res.data) return;
+      $('campNewName').textContent = f.elements.name.value.trim();
+      $('campNewCode').textContent = res.data.code;
+      $('campNew').hidden = false;
+      f.reset();
+    });
+    $('campOpen').addEventListener('click', () => switchCode($('campNewCode').textContent));
+
     function twoClick(btn, label, confirmLabel, action) {
       let armed = null;
       btn.addEventListener('click', () => {

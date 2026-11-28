@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin — Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>Admin</h1>
+      <span id="conn" class="conn wait">Menghubungkan…</span>
+    </div>
+    <div class="top-actions">
+      <button class="ghost" type="button" onclick="logout()">Keluar</button>
+    </div>
+  </header>
+  <main class="admin-main">
+    <p class="muted small">Kelola semua campaign. Untuk mengatur isi campaign (pemain, musuh, encounter), masuk dengan kode DM-nya.</p>
+
+    <div class="section-title">Buat campaign</div>
+    <form class="card enemy-add" id="newForm">
+      <label class="grow">Nama campaign <input name="name" required maxlength="60" placeholder="mis. Kampanye Bulan"></label>
+      <button type="submit" class="primary">Buat</button>
+    </form>
+
+    <div class="section-title">Campaign <span id="count" class="muted"></span></div>
+    <div class="admin-list" id="list"></div>
+  </main>
+  <div id="toast"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/common.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    /** Tombol yang harus diklik dua kali (tanpa dialog browser). */
+    function twoClick(label, confirmLabel, cls, action) {
+      const btn = el('button', { type: 'button', class: cls }, label);
+      let armed = null;
+      btn.addEventListener('click', () => {
+        if (armed) { clearTimeout(armed); armed = null; btn.textContent = label; action(); return; }
+        btn.textContent = confirmLabel;
+        armed = setTimeout(() => { armed = null; btn.textContent = label; }, 3000);
+      });
+      return btn;
+    }
+
+    function campaignCard(c) {
+      const name = el('input', { value: c.name, maxlength: 60, 'aria-label': 'Nama campaign', class: 'grow' });
+      name.addEventListener('change', () => send('campaignEdit', { id: c.id, name: name.value }));
+      const codes = el('ul', { class: 'admin-codes' }, c.dmCodes.map((code) => el('li', {},
+        el('code', {}, code),
+        c.dmCodes.length > 1 ? twoClick('Cabut', 'Yakin?', 'ghost danger small', () => send('dmCodeRemove', { code })) : '')));
+      return el('div', { class: `card admin-camp${c.archived ? ' archived' : ''}` },
+        el('div', { class: 'admin-head' },
+          name,
+          c.archived ? el('span', { class: 'chip' }, 'Diarsipkan') : '',
+          c.hasWiki ? el('span', { class: 'chip', title: 'Wiki & sinkron Sheet saat ini' }, 'Wiki + Sheet') : ''),
+        el('p', { class: 'small muted' },
+          `${c.characters} karakter aktif · ${c.enemies} musuh · mata uang ${c.currencyName} (${c.currencyShort}) · dibuat ${c.createdAt.slice(0, 10)}`),
+        el('div', { class: 'small' }, 'Kode DM:'), codes,
+        el('div', { class: 'admin-actions' },
+          el('button', { type: 'button', class: 'small', onclick: () => send('dmCodeAdd', { id: c.id }) }, '+ Kode DM'),
+          el('button', { type: 'button', class: 'small', title: 'Keluar dari Admin lalu masuk dengan kode DM ini', onclick: () => switchCode(c.dmCodes[0]) }, 'Masuk sebagai DM'),
+          c.archived
+            ? el('button', { type: 'button', class: 'small', onclick: () => send('campaignEdit', { id: c.id, archived: false }) }, 'Pulihkan')
+            : twoClick('Arsipkan', 'Yakin? Semua kodenya berhenti', 'ghost danger small', () => send('campaignEdit', { id: c.id, archived: true }))));
+    }
+
+    let key = '';
+    const { send } = connect((state) => {
+      if (state.role !== 'Admin') { location.replace('/'); return; }
+      const k = JSON.stringify(state.campaigns);
+      if (k === key) return;
+      key = k;
+      $('count').textContent = `(${state.campaigns.length})`;
+      $('list').replaceChildren(...state.campaigns.map(campaignCard));
+    });
+
+    $('newForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const res = await send('campaignCreate', { name: f.elements.name.value });
+      if (res && res.data) { toast(`Campaign dibuat. Kode DM: ${res.data.code}`); f.reset(); }
+    });
+  </script>
+</body>
+</html>

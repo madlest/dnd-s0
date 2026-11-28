@@ -75,7 +75,7 @@ Tabel lain (`enemies`, `encounters`, `encounter_participants`, `action_reports`,
 
 ## Tahapan (tiap tahap: uji → commit → izin deploy)
 
-1. **Fondasi campaign** — tabel `campaigns`, `campaign_id` di semua tabel, kode terikat campaign, room per campaign, peran Admin, **format kode baru (semua kode diganti)**, buang Kontributor/Outline/HedgeDoc. Data lama → campaign **"DnD S0"**. Sinkron Sheet sementara tetap jalan, hanya untuk DnD S0. Tampilan: halaman login sama; DM dapat menu "Campaign" (buat campaign baru); Admin dapat daftar semua campaign.
+1. ✅ (2026-11-29, belum deploy) **Fondasi campaign** — tabel `campaigns`, `campaign_id` di semua tabel, kode terikat campaign, room per campaign, peran Admin, **format kode baru (semua kode diganti)**, buang Kontributor/Outline/HedgeDoc. Data lama → campaign **"DnD S0"**. Sinkron Sheet sementara tetap jalan, hanya untuk DnD S0. Tampilan: halaman login sama; DM dapat menu "Campaign" (buat campaign baru); Admin dapat daftar semua campaign.
 2. **Data master + halaman "Data" (DM)** — item, status, bestiary: tabel yang bisa dicari & diedit. Impor dari Sheet. Sheet jadi ekspor satu arah.
 3. **Class & skill di DB** — Class Lists → DB; skill buatan DM; **skill menempel ke karakter** (penugasan DM + permintaan pemain).
 4. **Karakter** — deskripsi/lore, atribut & substat (kanan atas kartu), mata uang & dompet per campaign.

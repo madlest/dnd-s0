@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Wiki — DnD S0</title>
+  <title>Wiki</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
@@ -12,7 +12,7 @@
 <body>
   <header class="top">
     <div>
-      <h1>Wiki DnD S0</h1>
+      <h1 id="wikiTitle">Wiki</h1>
     </div>
     <div class="top-actions">
       <a class="button ghost" id="back" href="/">Kembali</a>
@@ -71,6 +71,13 @@
       return out;
     };
     const $ = (id) => document.getElementById(id);
+    // Nama campaign di judul (wiki per campaign).
+    let campName = '';
+    fetch('/api/me').then((r) => (r.ok ? r.json() : null)).then((me) => {
+      if (!me || !me.campaign) return;
+      campName = me.campaign;
+      $('wikiTitle').textContent = `Wiki ${campName}`;
+    });
 
     /**
      * Lipat bertingkat per heading (seperti Obsidian): setiap heading jadi <details>,
@@ -270,7 +277,7 @@
     function renderNav(activeId) {
       const ul = $('pages');
       if (!allPages().length) {
-        ul.replaceChildren(el('li', { class: 'muted small' }, list.error || 'Belum ada catatan untuk pemain.'));
+        ul.replaceChildren(el('li', { class: 'muted small' }, list.error || 'Belum ada catatan untuk campaign ini.'));
         return;
       }
       const contains = (n) => n.id === activeId || (n.children || []).some(contains);
@@ -311,7 +318,7 @@
       const data = await r.json().catch(() => ({ error: 'Jawaban server tidak terbaca.' }));
       const meta = allPages().find((p) => p.id === id);
       $('title').textContent = data.title || (meta && meta.title) || 'Wiki';
-      document.title = `${$('title').textContent} — Wiki DnD S0`;
+      document.title = `${$('title').textContent} — Wiki ${campName}`;
       if (!r.ok) { $('info').textContent = data.error || 'Gagal memuat catatan.'; $('content').replaceChildren(); return; }
 
       edit.hidden = !data.editUrl; // hanya DM

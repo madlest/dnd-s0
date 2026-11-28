@@ -5,6 +5,36 @@ const { db, stmt, newUniqueCode, nextCharId, ensureDefaultEncounter } = require(
 
 class ActionError extends Error {}
 
+// ===== Campaign: setiap aksi hanya menyentuh data campaign milik kode login =====
+
+/** ID campaign user (DM/Pemain). Admin tidak terikat campaign. */
+function cid(user) {
+  if (user.campaign_id == null) throw new ActionError('Kode ini tidak terikat campaign.');
+  return user.campaign_id;
+}
+
+/** Karakter di campaign user, atau error (karakter campaign lain dianggap tidak ada). */
+function charIn(user, id) {
+  const ch = stmt.getChar.get(String(id ?? ''));
+  if (!ch || ch.campaign_id !== cid(user)) throw new ActionError('Karakter tidak ditemukan.');
+  return ch;
+}
+
+/** Musuh di campaign user, atau error. */
+function enemyIn(user, id) {
+  const e = stmt.enemyGet.get(Number(id));
+  if (!e || e.campaign_id !== cid(user)) throw new ActionError('Musuh tidak ditemukan.');
+  return e;
+}
+
+/** Peserta encounter di campaign user, atau error. */
+function partIn(user, id) {
+  const pt = stmt.partGet.get(Number(id));
+  const enc = pt && stmt.encGet.get(pt.encounter_id);
+  if (!enc || enc.campaign_id !== cid(user)) throw new ActionError('Peserta tidak ditemukan.');
+  return pt;
+}
+
 /** Boleh tidak user ini mengubah karakter tsb? DM: semua. Pemain: hanya miliknya. */
 function canEdit(user, charId) {
   return user.role === 'DM' || user.char_id === charId;
@@ -35,8 +65,7 @@ function payCost(ch, cost) {
  * @param {object} p { charId, skillId, boostId?, times? }
  */
 function cast(user, p) {
-  const ch = stmt.getChar.get(p.charId);
-  if (!ch) throw new ActionError('Karakter tidak ditemukan.');
+  const ch = charIn(user, p.charId);
   if (!canEdit(user, ch.id)) throw new ActionError('Tidak boleh mengubah karakter ini.');
 
   // Hanya skill class karakter itu sendiri. Extra Skill tidak bisa di-cast lewat sini.
@@ -65,7 +94,7 @@ function cast(user, p) {
     let action = `Cast ${skill.name}`;
     if (boost) action += ` + Boost (${boost.effect})${boost.repeatable ? ` x${times}` : ''}`;
     const change = [cost.mp && `-${cost.mp} MP`, cost.hp && `-${cost.hp} HP`].filter(Boolean).join(', ');
-    stmt.insertLog.run(ch.id, actorName(user), action, change);
+    stmt.insertLog.run(cid(user), ch.id, actorName(user), action, change);
     return ch.id;
   })();
 }
@@ -76,8 +105,7 @@ function cast(user, p) {
  * TODO(rules): overheal / Temporary HP belum ada aturannya.
  */
 function adjust(user, p) {
-  const ch = stmt.getChar.get(p.charId);
-  if (!ch) throw new ActionError('Karakter tidak ditemukan.');
+  const ch = charIn(user, p.charId);
   if (!canEdit(user, ch.id)) throw new ActionError('Tidak boleh mengubah karakter ini.');
   if (p.stat !== 'hp' && p.stat !== 'mp') throw new ActionError('Stat tidak valid.');
   const value = Number.parseInt(p.value, 10);
@@ -94,14 +122,14 @@ function adjust(user, p) {
     stmt.setHpMp.run({ id: ch.id, hp: fresh.hp, mp: fresh.mp, [p.stat]: after });
     const diff = after - before;
     const label = p.stat.toUpperCase();
-    stmt.insertLog.run(ch.id, actorName(user), `Ubah ${label}`, `${diff > 0 ? '+' : ''}${diff} ${label} (${before} → ${after})`);
+    stmt.insertLog.run(cid(user), ch.id, actorName(user), `Ubah ${label}`, `${diff > 0 ? '+' : ''}${diff} ${label} (${before} → ${after})`);
     return ch.id;
   })();
 }
 
 /** Nama pelaku di log: "DM" atau nama karakter pemain (cadangan: "Pemain K1"). */
 function actorName(user) {
-  if (user.role === 'DM') return 'DM';
+  if (user.role === 'DM' || user.role === 'Admin') return user.role;
   const c = stmt.getChar.get(user.char_id);
   return (c && c.char_name) || `Pemain ${user.char_id}`;
 }
@@ -131,8 +159,7 @@ const ALL = Symbol('all');
 
 /** Pakai 1 item. Pemain (miliknya) atau DM. Item dengan healHp langsung menambah HP. */
 function useItem(user, p) {
-  const ch = stmt.getChar.get(p.charId);
-  if (!ch) throw new ActionError('Karakter tidak ditemukan.');
+  const ch = charIn(user, p.charId);
   if (!canEdit(user, ch.id)) throw new ActionError('Tidak boleh mengubah karakter ini.');
   const name = cleanText(p.item, 60, 'Item');
   const def = rules.getItem(name);
@@ -151,7 +178,7 @@ function useItem(user, p) {
       stmt.setHpMp.run({ id: ch.id, hp, mp: fresh.mp });
       change += `, +${hp - fresh.hp} HP (${fresh.hp} → ${hp})`;
     }
-    stmt.insertLog.run(ch.id, actorName(user), `Pakai ${name}`, change);
+    stmt.insertLog.run(cid(user), ch.id, actorName(user), `Pakai ${name}`, change);
     return ch.id;
   })();
 }
@@ -159,8 +186,7 @@ function useItem(user, p) {
 /** DM: atur jumlah item (0 = hapus). Nama bebas, boleh item khusus di luar daftar. */
 function setItemQty(user, p) {
   requireDM(user);
-  const ch = stmt.getChar.get(p.charId);
-  if (!ch) throw new ActionError('Karakter tidak ditemukan.');
+  const ch = charIn(user, p.charId);
   const name = cleanText(p.item, 60, 'Nama item');
   const qty = parseIntIn(p.qty, 0, 9999, 'Jumlah');
 
@@ -170,7 +196,7 @@ function setItemQty(user, p) {
     if (qty === 0) stmt.invDelete.run(ch.id, name);
     else stmt.invSet.run(ch.id, name, qty);
     const diff = qty - before;
-    stmt.insertLog.run(ch.id, 'DM', `Inventory ${name}`, `${diff > 0 ? '+' : ''}${diff} (${before} → ${qty})`);
+    stmt.insertLog.run(cid(user), ch.id, 'DM', `Inventory ${name}`, `${diff > 0 ? '+' : ''}${diff} (${before} → ${qty})`);
     return ch.id;
   })();
 }
@@ -181,7 +207,7 @@ function setItemQty(user, p) {
 function enemyAdd(user, p) {
   requireDM(user);
   // Tanpa encounter = masuk "Penjelajahan" (tiap orang tetap punya giliran).
-  const enc = getEncounter(p.encounterId == null || p.encounterId === '' ? ensureDefaultEncounter() : p.encounterId);
+  const enc = getEncounter(user, p.encounterId == null || p.encounterId === '' ? ensureDefaultEncounter(cid(user)) : p.encounterId);
   const name = cleanText(p.name, 40, 'Nama musuh');
   const hpMax = parseIntIn(p.hpMax, 1, 99999, 'HP');
   const mpMax = optionalInt(p.mpMax, 0, 99999, 'MP');
@@ -189,7 +215,7 @@ function enemyAdd(user, p) {
   const count = parseIntIn(p.count ?? 1, 1, 20, 'Jumlah');
   db.transaction(() => {
     for (let i = 1; i <= count; i++) {
-      const info = stmt.enemyInsert.run(count > 1 ? `${name} ${i}` : name, hpMax, hpMax, mpMax, mpMax, ac, enc ? enc.id : null);
+      const info = stmt.enemyInsert.run(enc.campaign_id, count > 1 ? `${name} ${i}` : name, hpMax, hpMax, mpMax, mpMax, ac, enc.id);
       // Musuh baru otomatis ikut giliran encounter-nya.
       if (enc) stmt.partAdd.run(enc.id, 'enemy', String(info.lastInsertRowid), null);
     }
@@ -206,8 +232,7 @@ function optionalInt(v, min, max, what) {
 /** Ubah HP/MP musuh: 'delta' atau 'set', dibatasi 0..max. */
 function enemyAdjust(user, p) {
   requireDM(user);
-  const e = stmt.enemyGet.get(p.id);
-  if (!e) throw new ActionError('Musuh tidak ditemukan.');
+  const e = enemyIn(user, p.id);
   const stat = p.stat === 'mp' ? 'mp' : 'hp';
   if (stat === 'mp' && e.mp_max == null) throw new ActionError('Musuh ini tidak punya MP.');
   const value = parseIntIn(p.value, -99999, 99999, 'Angka');
@@ -220,8 +245,7 @@ function enemyAdjust(user, p) {
 /** Ubah nama / HP max / MP max / AC / catatan musuh. mpMax kosong = musuh tanpa MP. */
 function enemyEdit(user, p) {
   requireDM(user);
-  const e = stmt.enemyGet.get(p.id);
-  if (!e) throw new ActionError('Musuh tidak ditemukan.');
+  const e = enemyIn(user, p.id);
   stmt.enemySetInfo.run({
     id: e.id,
     name: p.name == null ? e.name : cleanText(p.name, 40, 'Nama musuh'),
@@ -239,9 +263,9 @@ function enemyRemove(user, p) {
     if (p.all === true) {
       // encounterId diisi = hanya musuh encounter itu (null = musuh tanpa encounter); tidak diisi = semua.
       const only = 'encounterId' in p ? (p.encounterId == null || p.encounterId === '' ? null : Number(p.encounterId)) : undefined;
-      for (const e of stmt.enemyAll.all()) if (only === undefined || (e.encounter_id ?? null) === only) removeEnemy(e.id);
+      for (const e of stmt.enemyAll.all(cid(user))) if (only === undefined || (e.encounter_id ?? null) === only) removeEnemy(e.id);
     } else {
-      removeEnemy(p.id);
+      removeEnemy(enemyIn(user, p.id).id);
     }
   })();
   return ALL; // bisa mengubah urutan giliran yang dilihat pemain
@@ -264,15 +288,13 @@ function removeEnemy(id) {
  */
 function statusTarget(user, type, id) {
   if (type === 'char') {
-    const ch = stmt.getChar.get(String(id));
-    if (!ch) throw new ActionError('Karakter tidak ditemukan.');
+    const ch = charIn(user, id);
     if (!canEdit(user, ch.id)) throw new ActionError('Tidak boleh mengubah karakter ini.');
     return { key: ch.id, broadcast: ch.id, label: ch.id };
   }
   if (type === 'enemy') {
     requireDM(user);
-    const e = stmt.enemyGet.get(id);
-    if (!e) throw new ActionError('Musuh tidak ditemukan.');
+    const e = enemyIn(user, id);
     return { key: String(e.id), broadcast: DM_ONLY, label: null };
   }
   throw new ActionError('Target status tidak valid.');
@@ -302,7 +324,7 @@ function maxStackOf(name) {
 }
 
 function statusLog(user, t, action, change = '') {
-  if (t.label) stmt.insertLog.run(t.label, actorName(user), action, change); // status musuh tidak masuk log pemain
+  if (t.label) stmt.insertLog.run(cid(user), t.label, actorName(user), action, change); // status musuh tidak masuk log pemain
 }
 
 /**
@@ -378,7 +400,7 @@ function statusRemove(user, p) {
  */
 function statusBulk(user, p) {
   requireDM(user);
-  const enc = getEncounter(p.id);
+  const enc = getEncounter(user, p.id);
   const ids = [...new Set((Array.isArray(p.targets) ? p.targets : []).map(Number))];
   if (!ids.length) throw new ActionError('Pilih minimal satu target.');
   if (ids.length > 200) throw new ActionError('Target terlalu banyak.');
@@ -433,7 +455,7 @@ function statusBulk(user, p) {
       stack: `${name} ${sign} stack`,
     }[op];
     // Ringkasan di log DM saja (tanpa ID karakter); tiap karakter tetap dapat lognya sendiri dari statusAdd/Update/Remove.
-    stmt.insertLog.run(null, actorName(user), 'Status massal', `${what} → ${done.join(', ')}`);
+    stmt.insertLog.run(cid(user), null, actorName(user), 'Status massal', `${what} → ${done.join(', ')}`);
   })();
   return { broadcast: ALL, message: `Status diubah untuk ${done.length} target.${skipped.length ? ` Dilewati: ${skipped.join('; ')}.` : ''}` };
 }
@@ -446,8 +468,8 @@ function statusBulk(user, p) {
  */
 function logRemove(user, p) {
   requireDM(user);
-  if (p.all === true) stmt.logClear.run();
-  else stmt.logDelete.run(parseIntIn(p.id, 1, Number.MAX_SAFE_INTEGER, 'ID log'));
+  if (p.all === true) stmt.logClear.run(cid(user));
+  else stmt.logDelete.run(parseIntIn(p.id, 1, Number.MAX_SAFE_INTEGER, 'ID log'), cid(user));
   return ALL; // riwayat pemain ikut berubah
 }
 
@@ -464,10 +486,10 @@ function charAdd(user, p) {
   const dmPlayed = p.dmPlayed === true;
   return db.transaction(() => {
     const id = nextCharId();
-    stmt.insertChar.run({ id, player_name: playerName, char_name: charName, class: cls.name, level, hp: cls.hpMax, hp_max: cls.hpMax, mp: cls.mpMax, mp_max: cls.mpMax, dm_played: dmPlayed ? 1 : 0 });
-    if (!dmPlayed) stmt.insertAccess.run(newUniqueCode(), 'Pemain', id); // karakter DM tidak punya kode login
-    stmt.partAdd.run(ensureDefaultEncounter(), 'char', id, null); // ikut giliran "Penjelajahan"
-    stmt.insertLog.run(id, 'DM', 'Karakter baru', `${charName} (${cls.name} Lv ${level})${dmPlayed ? ' · dimainkan DM' : ''}`);
+    stmt.insertChar.run({ id, campaign_id: cid(user), player_name: playerName, char_name: charName, class: cls.name, level, hp: cls.hpMax, hp_max: cls.hpMax, mp: cls.mpMax, mp_max: cls.mpMax, dm_played: dmPlayed ? 1 : 0 });
+    if (!dmPlayed) stmt.insertAccess.run(newUniqueCode('Pemain'), 'Pemain', cid(user), id); // karakter DM tidak punya kode login
+    stmt.partAdd.run(ensureDefaultEncounter(cid(user)), 'char', id, null); // ikut giliran "Penjelajahan"
+    stmt.insertLog.run(cid(user), id, 'DM', 'Karakter baru', `${charName} (${cls.name} Lv ${level})${dmPlayed ? ' · dimainkan DM' : ''}`);
     return ALL;
   })();
 }
@@ -486,18 +508,17 @@ function applyArchive(ch, on, actor = 'DM') {
   if (on) {
     for (const part of db.prepare("SELECT * FROM encounter_participants WHERE kind = 'char' AND ref_id = ?").all(ch.id)) removeParticipantRow(part);
     db.prepare("UPDATE action_reports SET state = 'ditolak' WHERE char_id = ? AND state = 'menunggu'").run(ch.id);
-    stmt.insertLog.run(null, actor, 'Karakter diarsipkan', charLabel(ch));
+    stmt.insertLog.run(ch.campaign_id, null, actor, 'Karakter diarsipkan', charLabel(ch));
   } else {
-    stmt.partAdd.run(ensureDefaultEncounter(), 'char', ch.id, null);
-    stmt.insertLog.run(ch.id, actor, 'Karakter dipulihkan', charLabel(ch));
+    stmt.partAdd.run(ensureDefaultEncounter(ch.campaign_id), 'char', ch.id, null);
+    stmt.insertLog.run(ch.campaign_id, ch.id, actor, 'Karakter dipulihkan', charLabel(ch));
   }
   return true;
 }
 
 function charArchive(user, p) {
   requireDM(user);
-  const ch = stmt.getChar.get(String(p.id));
-  if (!ch) throw new ActionError('Karakter tidak ditemukan.');
+  const ch = charIn(user, p.id);
   db.transaction(() => applyArchive(ch, p.archived !== false))();
   return ALL;
 }
@@ -509,8 +530,7 @@ function charArchive(user, p) {
  */
 function charDelete(user, p) {
   requireDM(user);
-  const ch = stmt.getChar.get(String(p.id));
-  if (!ch) throw new ActionError('Karakter tidak ditemukan.');
+  const ch = charIn(user, p.id);
   if (!ch.archived) throw new ActionError('Arsipkan karakter dulu sebelum menghapus permanen.');
   db.transaction(() => {
     for (const part of db.prepare("SELECT * FROM encounter_participants WHERE kind = 'char' AND ref_id = ?").all(ch.id)) removeParticipantRow(part);
@@ -520,7 +540,7 @@ function charDelete(user, p) {
     db.prepare('DELETE FROM action_reports WHERE char_id = ?').run(ch.id);
     stmt.statusDeleteTarget.run('char', ch.id);
     db.prepare('DELETE FROM characters WHERE id = ?').run(ch.id);
-    stmt.insertLog.run(null, 'DM', 'Karakter dihapus permanen', `${charLabel(ch)} (${ch.class})`);
+    stmt.insertLog.run(cid(user), null, 'DM', 'Karakter dihapus permanen', `${charLabel(ch)} (${ch.class})`);
   })();
   return ALL;
 }
@@ -532,24 +552,23 @@ function charDelete(user, p) {
  */
 function charSetDmPlayed(user, p) {
   requireDM(user);
-  const ch = stmt.getChar.get(String(p.id));
-  if (!ch) throw new ActionError('Karakter tidak ditemukan.');
+  const ch = charIn(user, p.id);
   const on = p.dmPlayed === true;
   db.transaction(() => {
     stmt.setDmPlayed.run(on ? 1 : 0, ch.id);
     if (!on && !db.prepare("SELECT 1 FROM access WHERE role = 'Pemain' AND char_id = ?").get(ch.id)) {
-      stmt.insertAccess.run(newUniqueCode(), 'Pemain', ch.id);
+      stmt.insertAccess.run(newUniqueCode('Pemain'), 'Pemain', ch.campaign_id, ch.id);
     }
-    stmt.insertLog.run(ch.id, 'DM', on ? 'Dimainkan DM' : 'Dimainkan pemain', charLabel(ch));
+    stmt.insertLog.run(cid(user), ch.id, 'DM', on ? 'Dimainkan DM' : 'Dimainkan pemain', charLabel(ch));
   })();
   return ALL;
 }
 
 // ===== Encounter & giliran (turn) =====
 
-function getEncounter(id) {
+function getEncounter(user, id) {
   const enc = stmt.encGet.get(Number(id));
-  if (!enc) throw new ActionError('Encounter tidak ditemukan.');
+  if (!enc || enc.campaign_id !== cid(user)) throw new ActionError('Encounter tidak ditemukan.');
   return enc;
 }
 
@@ -575,8 +594,8 @@ function encCreate(user, p) {
   requireDM(user);
   const name = cleanText(p.name, 60, 'Nama encounter');
   db.transaction(() => {
-    const id = stmt.encInsert.run(name).lastInsertRowid;
-    if (p.allPlayers !== false) for (const c of stmt.activeChars.all()) stmt.partAdd.run(id, 'char', c.id, null);
+    const id = stmt.encInsert.run(cid(user), name).lastInsertRowid;
+    if (p.allPlayers !== false) for (const c of stmt.activeChars.all(cid(user))) stmt.partAdd.run(id, 'char', c.id, null);
   })();
   return DM_ONLY;
 }
@@ -584,7 +603,7 @@ function encCreate(user, p) {
 /** Ubah nama / catatan encounter (catatan = DM-ONLY). */
 function encEdit(user, p) {
   requireDM(user);
-  const enc = getEncounter(p.id);
+  const enc = getEncounter(user, p.id);
   const name = p.name === undefined ? enc.name : cleanText(p.name, 60, 'Nama encounter');
   const notes = p.notes === undefined ? enc.notes : String(p.notes).slice(0, 20000);
   stmt.encSetInfo.run({ id: enc.id, name, notes });
@@ -594,7 +613,7 @@ function encEdit(user, p) {
 /** Hapus encounter beserta musuh-musuhnya (dan status musuh itu). */
 function encDelete(user, p) {
   requireDM(user);
-  const enc = getEncounter(p.id);
+  const enc = getEncounter(user, p.id);
   if (enc.is_default) throw new ActionError('"Penjelajahan" tidak bisa dihapus.');
   db.transaction(() => {
     for (const { id } of stmt.enemiesOf.all(enc.id)) removeEnemy(id);
@@ -613,15 +632,15 @@ function enemyMove(user, p) {
   return db.transaction(() => {
     let encId;
     if (p.encounterId === 'new') {
-      encId = stmt.encInsert.run(cleanText(p.newName || 'Encounter baru', 60, 'Nama encounter')).lastInsertRowid;
-      for (const c of stmt.activeChars.all()) stmt.partAdd.run(encId, 'char', c.id, null);
+      encId = stmt.encInsert.run(cid(user), cleanText(p.newName || 'Encounter baru', 60, 'Nama encounter')).lastInsertRowid;
+      for (const c of stmt.activeChars.all(cid(user))) stmt.partAdd.run(encId, 'char', c.id, null);
     } else {
-      encId = getEncounter(p.encounterId).id;
+      encId = getEncounter(user, p.encounterId).id;
     }
-    const ids = p.loose === true ? stmt.enemiesLoose.all().map((e) => e.id) : [Number(p.id)];
+    const ids = p.loose === true ? stmt.enemiesLoose.all(cid(user)).map((e) => e.id) : [Number(p.id)];
     if (!ids.length) throw new ActionError('Tidak ada musuh untuk dipindahkan.');
     for (const id of ids) {
-      if (!stmt.enemyGet.get(id)) throw new ActionError('Musuh tidak ditemukan.');
+      enemyIn(user, id);
       // Keluar dari giliran encounter lama, masuk giliran encounter baru.
       for (const part of db.prepare("SELECT * FROM encounter_participants WHERE kind = 'enemy' AND ref_id = ?").all(String(id))) {
         if (part.encounter_id !== encId) removeParticipantRow(part);
@@ -636,19 +655,17 @@ function enemyMove(user, p) {
 /** Tambah karakter pemain ke encounter. */
 function encAddChar(user, p) {
   requireDM(user);
-  const enc = getEncounter(p.id);
-  const ch = stmt.getChar.get(p.charId);
-  if (!ch) throw new ActionError('Karakter tidak ditemukan.');
+  const enc = getEncounter(user, p.id);
+  const ch = charIn(user, p.charId);
   if (ch.archived) throw new ActionError('Karakter ini diarsipkan. Pulihkan dulu.');
-  stmt.partAdd.run(enc.id, 'char', String(p.charId), null);
+  stmt.partAdd.run(enc.id, 'char', ch.id, null);
   return ALL;
 }
 
 /** Keluarkan peserta dari urutan giliran (musuhnya tidak dihapus). */
 function encRemovePart(user, p) {
   requireDM(user);
-  const part = stmt.partGet.get(Number(p.partId));
-  if (!part) throw new ActionError('Peserta tidak ditemukan.');
+  const part = partIn(user, p.partId);
   db.transaction(() => removeParticipantRow(part))();
   return ALL;
 }
@@ -656,8 +673,7 @@ function encRemovePart(user, p) {
 /** Isi nilai inisiatif (kosong = belum diisi, ditaruh paling belakang). */
 function encSetInitiative(user, p) {
   requireDM(user);
-  const part = stmt.partGet.get(Number(p.partId));
-  if (!part) throw new ActionError('Peserta tidak ditemukan.');
+  const part = partIn(user, p.partId);
   stmt.partSetInit.run(optionalInt(p.initiative, -99, 999, 'Inisiatif'), part.id);
   return ALL;
 }
@@ -665,11 +681,11 @@ function encSetInitiative(user, p) {
 /** Mulai encounter: ronde 1, giliran peserta pertama. Encounter lain yang berjalan dihentikan dulu. */
 function encStart(user, p) {
   requireDM(user);
-  const enc = getEncounter(p.id);
+  const enc = getEncounter(user, p.id);
   const order = orderOf(enc.id);
   if (!order.length) throw new ActionError('Belum ada peserta.');
   db.transaction(() => {
-    const running = stmt.encRunning.get();
+    const running = stmt.encRunning.get(enc.campaign_id);
     if (running && running.id !== enc.id) {
       // "Penjelajahan" hanya dijeda (posisi giliran disimpan); combat lain diselesaikan.
       if (running.is_default) stmt.encSetTurn.run({ id: running.id, state: 'persiapan', round: running.round, current: running.current_participant });
@@ -708,7 +724,7 @@ function endOfTurnStatuses(user, part) {
 /** Giliran berikutnya (akhir urutan → ronde baru). */
 function encNext(user, p) {
   requireDM(user);
-  const enc = getEncounter(p.id);
+  const enc = getEncounter(user, p.id);
   if (enc.state !== 'berjalan') throw new ActionError('Encounter belum dimulai.');
   db.transaction(() => {
     const order = orderOf(enc.id);
@@ -725,7 +741,7 @@ function encNext(user, p) {
 /** Kembali ke giliran sebelumnya (status yang sudah berkurang TIDAK dikembalikan). */
 function encPrev(user, p) {
   requireDM(user);
-  const enc = getEncounter(p.id);
+  const enc = getEncounter(user, p.id);
   if (enc.state !== 'berjalan') throw new ActionError('Encounter belum dimulai.');
   const order = orderOf(enc.id);
   const i = order.findIndex((x) => x.id === enc.current_participant);
@@ -750,7 +766,7 @@ function partName(pt) {
  */
 function encAction(user, p) {
   requireDM(user);
-  const enc = getEncounter(p.id);
+  const enc = getEncounter(user, p.id);
   const target = stmt.partGet.get(Number(p.targetPartId));
   if (!target || target.encounter_id !== enc.id) throw new ActionError('Target tidak ada di encounter ini.');
   const actor = p.actorPartId ? stmt.partGet.get(Number(p.actorPartId)) : null;
@@ -780,14 +796,14 @@ function applyAction(user, { actor, target, kind, amount, status, turns }) {
         if (!ch) throw new ActionError('Karakter tidak ditemukan.');
         const after = Math.max(0, Math.min(ch.hp_max, ch.hp + delta));
         stmt.setHpMp.run({ id: ch.id, hp: after, mp: ch.mp });
-        stmt.insertLog.run(ch.id, who, label, `${delta > 0 ? '+' : ''}${after - ch.hp} HP (${ch.hp} → ${after})`);
+        stmt.insertLog.run(cid(user), ch.id, who, label, `${delta > 0 ? '+' : ''}${after - ch.hp} HP (${ch.hp} → ${after})`);
       } else {
         const e = stmt.enemyGet.get(Number(target.ref_id));
         if (!e) throw new ActionError('Musuh tidak ditemukan.');
         const after = Math.max(0, Math.min(e.hp_max, e.hp + delta));
         stmt.enemySetHp.run(after, e.id);
         // Log tanpa ID karakter = hanya terlihat DM (data musuh).
-        stmt.insertLog.run(null, who, `${label} → ${e.name}`, `${after - e.hp} HP (${e.hp} → ${after})`);
+        stmt.insertLog.run(cid(user), null, who, `${label} → ${e.name}`, `${after - e.hp} HP (${e.hp} → ${after})`);
       }
     }
     if (statusName) {
@@ -812,7 +828,7 @@ function reportSummary(r, targetName) {
  */
 function actionReport(user, p) {
   if (user.role !== 'Pemain') throw new ActionError('Hanya pemain yang mengirim laporan (DM memakai Aksi cepat).');
-  const enc = stmt.encRunning.get();
+  const enc = stmt.encRunning.get(cid(user));
   if (!enc) throw new ActionError('Tidak ada encounter yang sedang berjalan.');
   const me = stmt.partOf.all(enc.id).find((x) => x.kind === 'char' && x.ref_id === user.char_id);
   if (!me) throw new ActionError('Karaktermu tidak ikut encounter ini.');
@@ -835,7 +851,7 @@ function actionReport(user, p) {
   };
   db.transaction(() => {
     stmt.repInsert.run(r);
-    stmt.insertLog.run(user.char_id, actorName(user), 'Lapor aksi', reportSummary(r, partName(target)));
+    stmt.insertLog.run(cid(user), user.char_id, actorName(user), 'Lapor aksi', reportSummary(r, partName(target)));
   })();
   return ALL;
 }
@@ -844,12 +860,13 @@ function actionReport(user, p) {
 function reportResolve(user, p) {
   requireDM(user);
   const r = stmt.repGet.get(Number(p.id));
-  if (!r || r.state !== 'menunggu') throw new ActionError('Laporan tidak ditemukan atau sudah diproses.');
+  const rEnc = r && stmt.encGet.get(r.encounter_id);
+  if (!r || r.state !== 'menunggu' || !rEnc || rEnc.campaign_id !== cid(user)) throw new ActionError('Laporan tidak ditemukan atau sudah diproses.');
   const target = stmt.partGet.get(r.target_part);
   if (!p.apply) {
     db.transaction(() => {
       stmt.repSetState.run('ditolak', r.id);
-      stmt.insertLog.run(r.char_id, 'DM', 'Laporan ditolak', reportSummary(r, target ? partName(target) : '?'));
+      stmt.insertLog.run(cid(user), r.char_id, 'DM', 'Laporan ditolak', reportSummary(r, target ? partName(target) : '?'));
     })();
     return ALL;
   }
@@ -868,7 +885,7 @@ function reportResolve(user, p) {
 /** Selesaikan encounter (urutan giliran tidak tampil lagi ke pemain). */
 function encEnd(user, p) {
   requireDM(user);
-  const enc = getEncounter(p.id);
+  const enc = getEncounter(user, p.id);
   db.transaction(() => {
     if (enc.is_default) {
       stmt.encSetTurn.run({ id: enc.id, state: 'persiapan', round: enc.round, current: enc.current_participant }); // dijeda
@@ -876,8 +893,8 @@ function encEnd(user, p) {
     }
     stmt.encSetTurn.run({ id: enc.id, state: 'selesai', round: enc.round, current: null });
     // Combat selesai → giliran "Penjelajahan" otomatis lanjut.
-    const def = stmt.encDefault.get();
-    if (def && !stmt.encRunning.get()) {
+    const def = stmt.encDefault.get(enc.campaign_id);
+    if (def && !stmt.encRunning.get(enc.campaign_id)) {
       const order = orderOf(def.id);
       if (order.length) {
         const cur = order.some((x) => x.id === def.current_participant) ? def.current_participant : order[0].id;
@@ -888,6 +905,79 @@ function encEnd(user, p) {
   return ALL;
 }
 
+// ===== Campaign =====
+// Setiap DM boleh membuat campaign baru (dapat kode DM baru untuk campaign itu). Admin mengelola semua campaign.
+
+// Penanda: perubahan hanya perlu dikirim ke halaman Admin.
+const ADMIN = Symbol('admin');
+
+function requireAdmin(user) {
+  if (user.role !== 'Admin') throw new ActionError('Hanya Admin yang boleh melakukan ini.');
+}
+
+/** Buat campaign baru + kode DM-nya. Hasil: { data: { id, code } } (kode tampil sekali di layar pembuat). */
+function campaignCreate(user, p) {
+  if (user.role !== 'DM' && user.role !== 'Admin') throw new ActionError('Hanya DM atau Admin yang boleh membuat campaign.');
+  const name = cleanText(p.name, 60, 'Nama campaign');
+  return db.transaction(() => {
+    const id = stmt.campInsert.run(name).lastInsertRowid;
+    const code = newUniqueCode('DM');
+    stmt.insertAccess.run(code, 'DM', id, null);
+    ensureDefaultEncounter(id);
+    stmt.insertLog.run(id, null, actorName(user), 'Campaign dibuat', name);
+    if (user.campaign_id != null) stmt.insertLog.run(user.campaign_id, null, actorName(user), 'Campaign baru dibuat', name);
+    return { broadcast: user.role === 'Admin' ? ADMIN : DM_ONLY, message: `Campaign "${name}" dibuat.`, data: { id, code } };
+  })();
+}
+
+/**
+ * Ubah campaign: nama & mata uang (DM campaign itu atau Admin), arsip (Admin saja).
+ * Campaign diarsipkan → semua kode login campaign itu tidak bisa dipakai (dicek di db.js).
+ */
+function campaignEdit(user, p) {
+  let id;
+  if (user.role === 'Admin') id = Number(p.id);
+  else { requireDM(user); id = cid(user); }
+  const c = stmt.campGet.get(id);
+  if (!c) throw new ActionError('Campaign tidak ditemukan.');
+  const next = {
+    id: c.id,
+    name: p.name === undefined ? c.name : cleanText(p.name, 60, 'Nama campaign'),
+    currency_name: p.currencyName === undefined ? c.currency_name : cleanText(p.currencyName, 20, 'Nama mata uang'),
+    currency_short: p.currencyShort === undefined ? c.currency_short : cleanText(p.currencyShort, 5, 'Singkatan mata uang'),
+    archived: c.archived,
+  };
+  if (p.archived !== undefined) {
+    requireAdmin(user);
+    next.archived = p.archived === true ? 1 : 0;
+  }
+  stmt.campSet.run(next);
+  return { broadcast: ALL, campaign: c.id };
+}
+
+/** Admin: kode DM tambahan untuk campaign (mis. DM lupa kodenya, atau co-DM). */
+function dmCodeAdd(user, p) {
+  requireAdmin(user);
+  const c = stmt.campGet.get(Number(p.id));
+  if (!c) throw new ActionError('Campaign tidak ditemukan.');
+  const code = newUniqueCode('DM');
+  stmt.insertAccess.run(code, 'DM', c.id, null);
+  return { broadcast: ADMIN, message: `Kode DM baru untuk "${c.name}": ${code}`, data: { code } };
+}
+
+/** Admin: cabut satu kode DM (minimal satu kode DM harus tetap ada). */
+function dmCodeRemove(user, p) {
+  requireAdmin(user);
+  const acc = stmt.getAccess.get(String(p.code || '').toUpperCase());
+  if (!acc || acc.role !== 'DM') throw new ActionError('Kode DM tidak ditemukan.');
+  if (stmt.dmCodes.all(acc.campaign_id).length <= 1) throw new ActionError('Campaign harus punya minimal satu kode DM.');
+  db.transaction(() => {
+    db.prepare('DELETE FROM access WHERE id = ?').run(acc.id);
+    stmt.deleteOrphanSessions.run();
+  })();
+  return ADMIN;
+}
+
 module.exports = {
   charAdd, charArchive, charDelete, charSetDmPlayed, applyArchive,
   logRemove,
@@ -896,5 +986,6 @@ module.exports = {
   cast, adjust, useItem, setItemQty,
   enemyAdd, enemyAdjust, enemyEdit, enemyRemove,
   statusAdd, statusUpdate, statusRemove, statusBulk,
-  canEdit, statusClassProblem, ActionError, DM_ONLY, ALL,
+  campaignCreate, campaignEdit, dmCodeAdd, dmCodeRemove,
+  canEdit, statusClassProblem, ActionError, DM_ONLY, ALL, ADMIN,
 };

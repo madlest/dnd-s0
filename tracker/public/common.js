@@ -55,7 +55,7 @@ function connect(onState, opts = {}) {
   socket.on('connect', () => setConn(true));
   socket.on('disconnect', () => setConn(false));
   socket.on('connect_error', (err) => {
-    if (err.message === 'Belum login.' || err.message === 'Kode ini khusus wiki.') location.replace('/');
+    if (err.message === 'Belum login.' || err.message === 'Kode ini tidak bisa membuka tracker.') location.replace('/');
     else setConn(false);
   });
   socket.on('state', onState);
@@ -67,11 +67,19 @@ function connect(onState, opts = {}) {
         if (err) { toast('Server tidak merespons. Coba lagi.', 'error'); return resolve(false); }
         if (res && res.error) { toast(res.error, 'error'); return resolve(false); }
         if (res && res.message) toast(res.message);
-        resolve(true);
+        resolve(res || true); // objek balasan (mis. res.data) — tetap bernilai benar
       });
     });
   }
   return { socket, send };
+}
+
+/** Pindah login ke kode lain (mis. kode DM campaign baru) lalu buka halamannya. */
+async function switchCode(code) {
+  const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { toast(data.error || 'Gagal masuk.', 'error'); return; }
+  location.replace(data.role === 'Admin' ? '/admin' : data.role === 'DM' ? '/dm' : '/pemain');
 }
 
 async function logout() {

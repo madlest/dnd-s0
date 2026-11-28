@@ -144,65 +144,114 @@ addColumnIfMissing('encounters', 'is_default', 'INTEGER NOT NULL DEFAULT 0');
 // Nama lama "Di luar combat" → "Penjelajahan" (padanan exploring, 2026-11-21).
 db.prepare("UPDATE encounters SET name = 'Penjelajahan' WHERE is_default = 1 AND name = 'Di luar combat'").run();
 
-// Tabel akses lama (tanpa peran Kontributor): buat ulang, data kode lama tetap.
-if (!db.prepare("SELECT sql FROM sqlite_master WHERE name = 'access'").get().sql.includes('Kontributor')) {
+// ===== Campaign (2026-11-29) =====
+// Satu tracker, banyak campaign. Data campaign ditandai campaign_id; server selalu menyaring per campaign
+// dari kode login. Status aktif, inventori, laporan & peserta encounter ikut campaign target/karakter/encounter-nya.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS campaigns (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    name           TEXT NOT NULL,
+    currency_name  TEXT NOT NULL DEFAULT 'Gold',
+    currency_short TEXT NOT NULL DEFAULT 'G',
+    archived       INTEGER NOT NULL DEFAULT 0,
+    created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+`);
+for (const t of ['characters', 'enemies', 'encounters', 'log']) addColumnIfMissing(t, 'campaign_id', 'INTEGER');
+
+// Kode login: huruf peran + 5 huruf/angka (A = Admin, D = DM, P = Pemain), tanpa huruf mirip (I/L/O/0/1).
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const ROLE_PREFIX = { Admin: 'A', DM: 'D', Pemain: 'P' };
+const CODE_RE = { Admin: /^A[A-Z0-9]{5}$/, DM: /^D[A-Z0-9]{5}$/, Pemain: /^P[A-Z0-9]{5}$/ };
+
+/** Kode acak untuk peran itu, mis. "P3XH9A". */
+function randomCode(role) {
+  const bytes = crypto.randomBytes(5);
+  return ROLE_PREFIX[role] + Array.from(bytes, (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
+}
+/** Kode cocok dengan format perannya? */
+const codeFitsRole = (code, role) => !!CODE_RE[role] && CODE_RE[role].test(code);
+
+// Migrasi sekali: tabel akses baru (peran Admin, kolom campaign_id, tanpa Kontributor) + campaign pertama
+// "DnD S0" untuk semua data lama + SEMUA kode diganti ke format baru (sesi lama ikut tidak berlaku).
+let adminCodeCreated = null;
+if (!db.prepare("SELECT sql FROM sqlite_master WHERE name = 'access'").get().sql.includes("'Admin'")) {
   db.transaction(() => {
+    let first = db.prepare('SELECT id FROM campaigns ORDER BY id LIMIT 1').get();
+    if (!first) first = { id: db.prepare("INSERT INTO campaigns (name) VALUES ('DnD S0')").run().lastInsertRowid };
+    for (const t of ['characters', 'enemies', 'encounters', 'log']) db.prepare(`UPDATE ${t} SET campaign_id = ? WHERE campaign_id IS NULL`).run(first.id);
     db.exec(`
       ALTER TABLE access RENAME TO access_old;
       CREATE TABLE access (
-        id      INTEGER PRIMARY KEY AUTOINCREMENT,
-        code    TEXT NOT NULL UNIQUE,
-        role    TEXT NOT NULL CHECK (role IN ('DM', 'Pemain', 'Kontributor')),
-        char_id TEXT,
-        name    TEXT NOT NULL DEFAULT ''
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        code        TEXT NOT NULL UNIQUE,
+        role        TEXT NOT NULL CHECK (role IN ('Admin', 'DM', 'Pemain')),
+        campaign_id INTEGER,
+        char_id     TEXT,
+        name        TEXT NOT NULL DEFAULT ''
       );
-      INSERT INTO access (code, role, char_id) SELECT code, role, char_id FROM access_old ORDER BY rowid;
-      DROP TABLE access_old;
     `);
+    const used = new Set();
+    const fresh = (role) => { let c; do c = randomCode(role); while (used.has(c)); used.add(c); return c; };
+    const ins = db.prepare('INSERT INTO access (id, code, role, campaign_id, char_id, name) VALUES (?, ?, ?, ?, ?, ?)');
+    for (const a of db.prepare("SELECT * FROM access_old WHERE role IN ('DM', 'Pemain') ORDER BY id").all()) {
+      ins.run(a.id, fresh(a.role), a.role, first.id, a.role === 'Pemain' ? a.char_id : null, a.name || '');
+    }
+    db.exec('DROP TABLE access_old; DELETE FROM sessions;');
+    adminCodeCreated = fresh('Admin');
+    db.prepare("INSERT INTO access (code, role, name) VALUES (?, 'Admin', 'Admin')").run(adminCodeCreated);
   })();
 }
 
 // ===== Karakter =====
 const stmt = {
-  allChars: db.prepare('SELECT * FROM characters ORDER BY id'),
+  allChars: db.prepare('SELECT * FROM characters WHERE campaign_id = ? ORDER BY id'),
   getChar: db.prepare('SELECT * FROM characters WHERE id = ?'),
-  activeChars: db.prepare('SELECT * FROM characters WHERE archived = 0 ORDER BY id'),
+  activeChars: db.prepare('SELECT * FROM characters WHERE campaign_id = ? AND archived = 0 ORDER BY id'),
   setArchived: db.prepare(`UPDATE characters SET archived = ?, updated_at = datetime('now') WHERE id = ?`),
   setDmPlayed: db.prepare(`UPDATE characters SET dm_played = ?, updated_at = datetime('now') WHERE id = ?`),
   setHpMp: db.prepare(`UPDATE characters SET hp = @hp, mp = @mp, updated_at = datetime('now') WHERE id = @id`),
-  insertChar: db.prepare(`INSERT INTO characters (id, player_name, char_name, class, level, hp, hp_max, mp, mp_max, dm_played)
-                          VALUES (@id, @player_name, @char_name, @class, @level, @hp, @hp_max, @mp, @mp_max, @dm_played)`),
+  insertChar: db.prepare(`INSERT INTO characters (id, campaign_id, player_name, char_name, class, level, hp, hp_max, mp, mp_max, dm_played)
+                          VALUES (@id, @campaign_id, @player_name, @char_name, @class, @level, @hp, @hp_max, @mp, @mp_max, @dm_played)`),
   getAccess: db.prepare('SELECT * FROM access WHERE code = ?'),
-  countAccess: db.prepare('SELECT COUNT(*) AS n FROM access'),
-  insertAccess: db.prepare('INSERT INTO access (code, role, char_id) VALUES (?, ?, ?)'),
+  countAccess: db.prepare("SELECT COUNT(*) AS n FROM access WHERE role <> 'Admin'"),
+  // insertAccess(code, role, campaign_id, char_id)
+  insertAccess: db.prepare('INSERT INTO access (code, role, campaign_id, char_id) VALUES (?, ?, ?, ?)'),
+  dmCodes: db.prepare("SELECT code FROM access WHERE role = 'DM' AND campaign_id = ? ORDER BY id"),
+  // Campaign
+  campAll: db.prepare('SELECT * FROM campaigns ORDER BY id'),
+  campGet: db.prepare('SELECT * FROM campaigns WHERE id = ?'),
+  campInsert: db.prepare('INSERT INTO campaigns (name) VALUES (?)'),
+  campSet: db.prepare('UPDATE campaigns SET name = @name, currency_name = @currency_name, currency_short = @currency_short, archived = @archived WHERE id = @id'),
   deleteOrphanSessions: db.prepare('DELETE FROM sessions WHERE code NOT IN (SELECT code FROM access)'),
   insertSession: db.prepare('INSERT INTO sessions (token, code) VALUES (?, ?)'),
   getSession: db.prepare('SELECT * FROM sessions WHERE token = ?'),
   deleteSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
   // Inventory
   invFor: db.prepare('SELECT item, qty FROM inventory WHERE char_id = ? ORDER BY item'),
-  invAll: db.prepare('SELECT char_id, item, qty FROM inventory ORDER BY char_id, item'),
+  invAll: db.prepare('SELECT i.char_id, i.item, i.qty FROM inventory i JOIN characters c ON c.id = i.char_id WHERE c.campaign_id = ? ORDER BY i.char_id, i.item'),
   invGet: db.prepare('SELECT qty FROM inventory WHERE char_id = ? AND item = ?'),
   invSet: db.prepare(`INSERT INTO inventory (char_id, item, qty) VALUES (?, ?, ?)
                       ON CONFLICT (char_id, item) DO UPDATE SET qty = excluded.qty`),
   invDelete: db.prepare('DELETE FROM inventory WHERE char_id = ? AND item = ?'),
   invCount: db.prepare('SELECT COUNT(*) AS n FROM inventory'),
   // Musuh (DM-only)
-  enemyAll: db.prepare('SELECT * FROM enemies ORDER BY id'),
+  enemyAll: db.prepare('SELECT * FROM enemies WHERE campaign_id = ? ORDER BY id'),
   enemyGet: db.prepare('SELECT * FROM enemies WHERE id = ?'),
-  enemyInsert: db.prepare('INSERT INTO enemies (name, hp, hp_max, mp, mp_max, ac, encounter_id) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+  // enemyInsert(campaign_id, name, hp, hp_max, mp, mp_max, ac, encounter_id)
+  enemyInsert: db.prepare('INSERT INTO enemies (campaign_id, name, hp, hp_max, mp, mp_max, ac, encounter_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
   enemiesOf: db.prepare('SELECT id FROM enemies WHERE encounter_id = ?'),
-  enemiesLoose: db.prepare('SELECT id FROM enemies WHERE encounter_id IS NULL'),
+  enemiesLoose: db.prepare('SELECT id FROM enemies WHERE campaign_id = ? AND encounter_id IS NULL'),
   enemySetEnc: db.prepare('UPDATE enemies SET encounter_id = ? WHERE id = ?'),
   // Encounter
-  encAll: db.prepare('SELECT * FROM encounters ORDER BY id'),
+  encAll: db.prepare('SELECT * FROM encounters WHERE campaign_id = ? ORDER BY id'),
   encGet: db.prepare('SELECT * FROM encounters WHERE id = ?'),
-  encRunning: db.prepare("SELECT * FROM encounters WHERE state = 'berjalan' ORDER BY id DESC LIMIT 1"),
-  encInsert: db.prepare('INSERT INTO encounters (name) VALUES (?)'),
+  encRunning: db.prepare("SELECT * FROM encounters WHERE campaign_id = ? AND state = 'berjalan' ORDER BY id DESC LIMIT 1"),
+  encInsert: db.prepare('INSERT INTO encounters (campaign_id, name) VALUES (?, ?)'),
   encSetInfo: db.prepare('UPDATE encounters SET name = @name, notes = @notes WHERE id = @id'),
   encSetTurn: db.prepare('UPDATE encounters SET state = @state, round = @round, current_participant = @current WHERE id = @id'),
   encDelete: db.prepare('DELETE FROM encounters WHERE id = ?'),
-  encDefault: db.prepare('SELECT * FROM encounters WHERE is_default = 1 ORDER BY id LIMIT 1'),
+  encDefault: db.prepare('SELECT * FROM encounters WHERE campaign_id = ? AND is_default = 1 ORDER BY id LIMIT 1'),
   // Urutan giliran: inisiatif terbesar dulu; yang belum diisi di belakang; seri → yang ditambah lebih dulu.
   partOf: db.prepare('SELECT * FROM encounter_participants WHERE encounter_id = ? ORDER BY initiative IS NULL, initiative DESC, id'),
   partGet: db.prepare('SELECT * FROM encounter_participants WHERE id = ?'),
@@ -214,11 +263,11 @@ const stmt = {
   repInsert: db.prepare(`INSERT INTO action_reports (encounter_id, char_id, skill, target_part, hit, kind, amount, status, turns, note)
                          VALUES (@encounter_id, @char_id, @skill, @target_part, @hit, @kind, @amount, @status, @turns, @note)`),
   repGet: db.prepare('SELECT * FROM action_reports WHERE id = ?'),
-  repPending: db.prepare("SELECT * FROM action_reports WHERE state = 'menunggu' ORDER BY id"),
+  repPending: db.prepare("SELECT r.* FROM action_reports r JOIN encounters e ON e.id = r.encounter_id WHERE e.campaign_id = ? AND r.state = 'menunggu' ORDER BY r.id"),
   repSetState: db.prepare('UPDATE action_reports SET state = ? WHERE id = ?'),
   repOfChar: db.prepare('SELECT * FROM action_reports WHERE char_id = ? ORDER BY id DESC LIMIT 5'),
   // Akses: kode login pemain (DM-ONLY)
-  playerCodes: db.prepare("SELECT char_id, code FROM access WHERE role = 'Pemain' AND char_id IS NOT NULL"),
+  playerCodes: db.prepare("SELECT char_id, code FROM access WHERE role = 'Pemain' AND campaign_id = ? AND char_id IS NOT NULL"),
   charIds: db.prepare('SELECT id FROM characters'),
   enemySetHp: db.prepare('UPDATE enemies SET hp = ? WHERE id = ?'),
   enemySetMp: db.prepare('UPDATE enemies SET mp = ? WHERE id = ?'),
@@ -226,21 +275,22 @@ const stmt = {
                             mp_max = @mpMax, mp = CASE WHEN @mpMax IS NULL THEN NULL ELSE MIN(COALESCE(mp, @mpMax), @mpMax) END,
                             ac = @ac, notes = @notes WHERE id = @id`),
   enemyDelete: db.prepare('DELETE FROM enemies WHERE id = ?'),
-  enemyClear: db.prepare('DELETE FROM enemies'),
   // Status aktif
   statusFor: db.prepare('SELECT id, status, stack, turns, note FROM status_active WHERE target_type = ? AND target_id = ? ORDER BY id'),
-  statusAllOf: db.prepare('SELECT * FROM status_active WHERE target_type = ? ORDER BY id'),
+  // Status aktif satu campaign (karakter / musuh campaign itu).
+  statusCharsOf: db.prepare("SELECT s.* FROM status_active s JOIN characters c ON c.id = s.target_id WHERE s.target_type = 'char' AND c.campaign_id = ? ORDER BY s.id"),
+  statusEnemiesOf: db.prepare("SELECT s.* FROM status_active s JOIN enemies e ON CAST(e.id AS TEXT) = s.target_id WHERE s.target_type = 'enemy' AND e.campaign_id = ? ORDER BY s.id"),
   statusGet: db.prepare('SELECT * FROM status_active WHERE id = ?'),
   statusFind: db.prepare('SELECT * FROM status_active WHERE target_type = ? AND target_id = ? AND status = ?'),
   statusInsert: db.prepare('INSERT INTO status_active (target_type, target_id, status, stack, turns) VALUES (?, ?, ?, ?, ?)'),
   statusSet: db.prepare('UPDATE status_active SET stack = ?, turns = ? WHERE id = ?'),
   statusDelete: db.prepare('DELETE FROM status_active WHERE id = ?'),
   statusDeleteTarget: db.prepare('DELETE FROM status_active WHERE target_type = ? AND target_id = ?'),
-  statusDeleteAllOf: db.prepare('DELETE FROM status_active WHERE target_type = ?'),
-  insertLog: db.prepare('INSERT INTO log (char_id, actor, action, change) VALUES (?, ?, ?, ?)'),
-  recentLog: db.prepare('SELECT * FROM log ORDER BY id DESC LIMIT ?'),
-  logDelete: db.prepare('DELETE FROM log WHERE id = ?'),
-  logClear: db.prepare('DELETE FROM log'),
+  // insertLog(campaign_id, char_id, actor, action, change). char_id kosong = hanya terlihat DM.
+  insertLog: db.prepare('INSERT INTO log (campaign_id, char_id, actor, action, change) VALUES (?, ?, ?, ?, ?)'),
+  recentLog: db.prepare('SELECT * FROM log WHERE campaign_id = ? ORDER BY id DESC LIMIT ?'),
+  logDelete: db.prepare('DELETE FROM log WHERE id = ? AND campaign_id = ?'),
+  logClear: db.prepare('DELETE FROM log WHERE campaign_id = ?'),
   recentLogFor: db.prepare('SELECT * FROM log WHERE char_id = ? ORDER BY id DESC LIMIT ?'),
 };
 
@@ -249,49 +299,48 @@ const stmt = {
  * Dipanggil saat start dan setelah data berubah dari luar (mis. Sheet).
  * @returns {number} id encounter "Penjelajahan"
  */
-function ensureDefaultEncounter() {
+function ensureDefaultEncounter(campaignId) {
+  if (campaignId == null) throw new Error('ensureDefaultEncounter: campaign wajib diisi');
   return db.transaction(() => {
-    let enc = stmt.encDefault.get();
+    let enc = stmt.encDefault.get(campaignId);
     if (!enc) {
-      const id = db.prepare("INSERT INTO encounters (name, is_default) VALUES ('Penjelajahan', 1)").run().lastInsertRowid;
+      const id = db.prepare("INSERT INTO encounters (campaign_id, name, is_default) VALUES (?, 'Penjelajahan', 1)").run(campaignId).lastInsertRowid;
       enc = stmt.encGet.get(id);
     }
-    for (const { id } of stmt.enemiesLoose.all()) {
+    for (const { id } of stmt.enemiesLoose.all(campaignId)) {
       stmt.enemySetEnc.run(enc.id, id);
       stmt.partAdd.run(enc.id, 'enemy', String(id), null);
     }
-    for (const c of stmt.activeChars.all()) stmt.partAdd.run(enc.id, 'char', c.id, null);
+    for (const c of stmt.activeChars.all(campaignId)) stmt.partAdd.run(enc.id, 'char', c.id, null);
     return enc.id;
   })();
+}
+
+/** Campaign pertama (data lama, sinkron Sheet, wiki sekarang). */
+function firstCampaignId() {
+  return stmt.campAll.all()[0]?.id ?? null;
 }
 
 /** ID karakter baru: K1, K2, ... (lanjut dari angka terbesar). */
 function nextCharId() {
   let max = 0;
-  for (const { id } of stmt.charIds.all()) {
+  for (const { id } of stmt.charIds.all()) { // semua campaign: ID karakter unik di seluruh tracker
     const m = /^K(\d+)$/i.exec(id);
     if (m) max = Math.max(max, Number(m[1]));
   }
   return `K${max + 1}`;
 }
 
-/** Kode acak 8 karakter, tanpa huruf yang mirip (0/O, 1/I). */
-function randomCode() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const bytes = crypto.randomBytes(8);
-  return Array.from(bytes, (b) => chars[b % chars.length]).join('');
-}
-
-/** Siapkan login: kode → session token. Mengembalikan null kalau kode salah. */
-/** Cari data akses dari kode (huruf besar/kecil & spasi diabaikan). */
+/** Cari data akses dari kode (huruf besar/kecil, spasi & tanda hubung diabaikan). */
 function findAccess(code) {
-  return stmt.getAccess.get(String(code || '').trim().toUpperCase()) || null;
+  return stmt.getAccess.get(String(code || '').replace(/[\s-]+/g, '').toUpperCase()) || null;
 }
 
-/** Kode acak yang belum dipakai. */
-function newUniqueCode() {
+/** Kode acak yang belum dipakai, untuk peran itu. */
+function newUniqueCode(role) {
+  if (!ROLE_PREFIX[role]) throw new Error(`newUniqueCode: peran ${role} tidak dikenal`);
   let code;
-  do code = randomCode(); while (stmt.getAccess.get(code));
+  do code = randomCode(role); while (stmt.getAccess.get(code));
   return code;
 }
 
@@ -316,11 +365,17 @@ function whoIs(token) {
   return acc;
 }
 
-/** Kode milik karakter yang diarsipkan, dimainkan DM, atau sudah dihapus tidak bisa dipakai. */
+/**
+ * Kode yang tidak bisa dipakai: campaign diarsipkan/hilang, atau karakter pemain diarsipkan,
+ * dimainkan DM, sudah dihapus, atau ada di campaign lain.
+ */
 function usable(acc) {
+  if (acc.role === 'Admin') return true;
+  const camp = acc.campaign_id != null ? stmt.campGet.get(acc.campaign_id) : null;
+  if (!camp || camp.archived) return false;
   if (acc.role !== 'Pemain') return true;
   const c = acc.char_id ? stmt.getChar.get(acc.char_id) : null;
-  return !!c && !c.archived && !c.dm_played;
+  return !!c && c.campaign_id === acc.campaign_id && !c.archived && !c.dm_played;
 }
 
 function logout(token) {
@@ -338,14 +393,16 @@ function seedIfEmpty(rules) {
     { id: 'K2', player_name: 'Pemain B', char_name: 'Brakka', class: 'Barbarian' },
     { id: 'K3', player_name: 'Pemain C', char_name: 'Cyra', class: 'Magician' },
   ];
-  const codes = { DM: randomCode() };
+  const cid = firstCampaignId();
+  const codes = {};
   db.transaction(() => {
-    stmt.insertAccess.run(codes.DM, 'DM', null);
+    codes.DM = newUniqueCode('DM');
+    stmt.insertAccess.run(codes.DM, 'DM', cid, null);
     for (const c of sample) {
       const cls = rules.getClass(c.class);
-      stmt.insertChar.run({ ...c, level: 1, hp: cls.hpMax, hp_max: cls.hpMax, mp: cls.mpMax, mp_max: cls.mpMax, dm_played: 0 });
-      codes[c.id] = randomCode();
-      stmt.insertAccess.run(codes[c.id], 'Pemain', c.id);
+      stmt.insertChar.run({ ...c, campaign_id: cid, level: 1, hp: cls.hpMax, hp_max: cls.hpMax, mp: cls.mpMax, mp_max: cls.mpMax, dm_played: 0 });
+      codes[c.id] = newUniqueCode('Pemain');
+      stmt.insertAccess.run(codes[c.id], 'Pemain', cid, c.id);
     }
   })();
   return codes;
@@ -367,4 +424,10 @@ function seedInventoryIfEmpty() {
   })();
 }
 
-module.exports = { db, stmt, login, whoIs, logout, findAccess, newUniqueCode, nextCharId, ensureDefaultEncounter, seedIfEmpty, seedInventoryIfEmpty };
+/** Kode Admin baru yang dibuat migrasi ini (untuk ditampilkan sekali di log server), atau null. */
+const adminCodeJustCreated = () => adminCodeCreated;
+
+module.exports = {
+  db, stmt, login, whoIs, logout, findAccess, newUniqueCode, codeFitsRole, nextCharId,
+  ensureDefaultEncounter, firstCampaignId, seedIfEmpty, seedInventoryIfEmpty, adminCodeJustCreated,
+};

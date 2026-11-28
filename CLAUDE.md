@@ -58,23 +58,22 @@ Kuota API HackMD hanya **400 panggilan/bulan** → tracker **tidak memakai API H
 - **Node.js 26 LTS** (laptop: `~/.local/opt/node`, pakai `export PATH="$HOME/.local/opt/node/bin:$PATH"`; Node 18 bawaan sistem TIDAK bisa). Express 5, Socket.IO 4.8, better-sqlite3 12 (disetujui di `allowScripts`), markdown-it 15, @googleapis/sheets 18. Frontend HTML/CSS/JS biasa.
 - `tracker/src/`
   - `server.js` — HTTP + Socket.IO; `playerState()` (tanpa Extra Skill/musuh/catatan) & `dmState()`; `handle()` mengecek ulang login di setiap aksi; hasil aksi `DM_ONLY` / `ALL` / id karakter → broadcast.
-  - `actions.js` — **semua aksi & aturan**: cast (`castCost`/`payCost` = satu-satunya tempat biaya, `TODO(rules)` spell slot), adjust, item, musuh, status (`statusClassProblem`), tambah pemain (`charAdd`), encounter & turn (`endOfTurnStatuses` = `TODO(rules)`), aksi cepat (`applyAction`), laporan pemain (`actionReport`, `reportResolve`), Kontributor wiki.
+  - `actions.js` — **semua aksi & aturan**: cast (`castCost`/`payCost` = satu-satunya tempat biaya, `TODO(rules)` spell slot), adjust, item, musuh, status (`statusClassProblem`), tambah pemain (`charAdd`), encounter & turn (`endOfTurnStatuses` = `TODO(rules)`), aksi cepat (`applyAction`), laporan pemain (`actionReport`, `reportResolve`), status massal (`statusBulk`), campaign (`campaignCreate`/`campaignEdit`/`dmCodeAdd`/`dmCodeRemove`). **Semua lookup lewat `charIn`/`enemyIn`/`partIn`/`getEncounter(user, …)`** (cek campaign) — jangan pakai `stmt.getChar.get` langsung untuk input dari user.
   - `db.js` — skema SQLite + migrasi kecil (`addColumnIfMissing`, rebuild tabel akses), prepared statements, login/sesi, `nextCharId`, data contoh (hanya tanpa Sheet).
   - `rules.js` — data aturan (contoh untuk laptop) + `setRules` (dari Sheet) + `setClassListOverride` (dari Class Lists) + `playerRulesFor` (tanpa Extra Skill) / `dmRules`.
   - `sync.js`, `sheet-tabs.js`, `sheets-client.js` — sinkron Google Sheets.
   - `classlist.js` (pembaca note Class Lists), `classlist-source.js` (unduh tiap 5 menit, simpan versi benar di tabel `kv`).
-  - `wiki.js` — menu Wiki `/wiki`: daftar dari tab Wiki Sheet, isi dari HackMD; penanda `{{...}}`; spoiler/toggle/`==mark==`; buang `<style>`, `{%hackmd%}`, bagian Extra Skill. (Mode Outline/HedgeDoc masih ada di kode tapi **tidak aktif**.)
-  - `oauth.js` — penyedia login wiki pakai kode tracker (untuk HedgeDoc/Outline lama) — **tidak aktif** (tanpa secret).
-  - `show-codes.js` — daftar kode login.
+  - `wiki.js` — menu Wiki `/wiki`: daftar dari tab Wiki Sheet, isi dari HackMD; penanda `{{...}}`; `:::spoiler`/`==mark==`; buang `<style>`, `{%hackmd%}`, komentar `<!-- -->`, bagian Extra Skill. Wiki = HackMD saja.
+  - `show-codes.js` — daftar kode login per campaign (+ Admin).
 - `tracker/public/`: `index.html` (login kode), `player.html`, `dm.html`, `wiki.html`, `common.js` (kartu karakter/musuh, status box, meter), `app.css` (tema gelap). Static file `Cache-Control: no-cache` (F5 cukup).
-- `tracker/test/`: `run.js` (server sendiri + DB sementara + HackMD/HedgeDoc/Outline palsu; urut berdasarkan angka nama file) + `N-*.test.js`. `99-classlist-source` harus **terakhir** (mengganti aturan server).
+- `tracker/test/`: `run.js` (server sendiri + DB sementara + HackMD palsu; urut berdasarkan angka nama file) + `N-*.test.js`. `99-classlist-source` harus **terakhir** (mengganti aturan server).
 - `deploy/`: `docker-compose.yml` (hanya tracker), `.env.example`, `nginx/dnd-s0.conf`. `apps-script/Setup.gs`: membuat tab Sheet baru (menu "DnD Tracker → Siapkan tab").
 
 ## Data
 
 ### SQLite (VM, volume `dnd-s0_tracker-data`)
 
-Tabel: `characters` (+`archived`, `dm_played`), `access` (id, code, role DM/Pemain/Kontributor, char_id, name), `sessions`, `inventory`, `enemies` (+`encounter_id`), `status_active` (target char/enemy), `log`, `encounters`, `encounter_participants`, `action_reports`, `sync_snapshot`, `sync_meta`, `kv`.
+Tabel: `campaigns` (name, currency_name/short, archived), `characters` (+`campaign_id`, `archived`, `dm_played`), `access` (id, code, role Admin/DM/Pemain, campaign_id, char_id, name), `sessions`, `inventory`, `enemies` (+`campaign_id`, `encounter_id`), `status_active` (target char/enemy), `log` (+`campaign_id`), `encounters` (+`campaign_id`), `encounter_participants`, `action_reports`, `sync_snapshot`, `sync_meta`, `kv`.
 
 ### Google Sheets (privat: hanya DM + service account, **tidak pernah "Anyone with link"**)
 
@@ -98,7 +97,8 @@ Referensi mengikuti HackMD: id heading dibuat persis seperti HackMD (`Warrior //
 
 ## Fitur (semua di produksi)
 
-- **Login** kode 8 karakter per orang (tab Akses). Dicek di server pada setiap request & socket. Batas 10 percobaan/10 menit per IP.
+- **Login** kode per orang per campaign: **huruf peran + 5 huruf/angka** (`A` Admin, `D` DM, `P` Pemain; tanpa I/L/O/0/1; `codeFitsRole`). Dicek di server pada setiap request & socket. Batas 10 percobaan/10 menit per IP. Migrasi 2026-11-29 mengganti SEMUA kode lama & menghapus sesi; kode Admin pertama dicetak sekali di log server.
+- **Multi-campaign** (tahap 1 `docs/rencana-database.md`): setiap DM bisa "Buat campaign baru" (panel Campaign di tab Pemain → kode DM baru + "Buka campaign itu"); **Admin** (`/admin`) melihat semua campaign, kode DM, +Kode DM / Cabut, Arsipkan (semua kode campaign itu ditolak) / Pulihkan. Room socket `dm:<campaign>`, `char:<id>`, `admin`. **Sementara**: aturan (class/item/status dari Class Lists & Sheet) sama untuk semua campaign; wiki & sinkron Sheet hanya untuk campaign pertama "DnD S0" (`firstCampaignId`). ID karakter (K1…) & musuh tetap unik di seluruh tracker.
 - Chip status: tombol −/+/−1t/✕ berbentuk tombol kecil di balik garis pemisah (−1t berwarna emas) supaya jelas bagi DM. Skill di kartu sempit tidak overflow (nama panjang turun ke baris kedua).
 - **Pemain**: kartu HP/MP, inventori (Pakai item; Healing Herb +15 HP `TODO(rules)`), status, **skill ringkas** (satu baris: slot C1/T2/Pasif, nama, +B, biaya, Cast; klik untuk deskripsi/Boost/Feat), **penghitung mekanik class** (pips, −, +, Habiskan) + tombol cepat "+1 X / Pakai semua X" di skill yang menyebut mekanik itu, kotak giliran encounter ("Giliranmu!", tombol **Serang**), **Lapor aksi** setelah Cast/Serang, daftar "Laporanmu", riwayat.
 - **DM**: layout selebar layar dengan **kolom log menempel di kanan** (bisa digulir sendiri; di layar sempit pindah ke bawah), **bilah giliran di header** selama encounter berjalan (nama · ronde · giliran siapa + ◀ / **Giliran berikutnya ▶**), semua kartu pemain (slider, atur item, **kode login tampil**), **+ Tambah pemain** (HP/MP dari class, kode otomatis), **Encounter** (buat/pilih, nama, **catatan DM**, musuh milik encounter, peserta + inisiatif, Mulai/Berikutnya/Sebelumnya/Selesai, hapus encounter = musuhnya ikut), **Aksi cepat** (pelaku → target, Damage/Heal + status), **Laporan pemain** (ubah angka → Terapkan/Tolak), musuh (HP/MP/AC/catatan, MP opsional), status sinkron Sheet + Class Lists + tombol "Segarkan sekarang", log semua.
@@ -123,7 +123,7 @@ Referensi mengikuti HackMD: id heading dibuat persis seperti HackMD (`Warrior //
 - SSH: `ssh -i ~/.ssh/oracle_vm_key -o IdentitiesOnly=yes ubuntu@129.225.0.217`. Ubuntu 24.04 **ARM64**, 2 core, 11 GB RAM. Docker + Compose, nginx, certbot.
 - nginx memegang 80/443 untuk situs lain (cbt, farmasi, pbm, progtest, surat, madlest.my.id) → jangan pasang web server lain; jangan sentuh aplikasi lain.
 - Port internal tracker `127.0.0.1:8792` (selalu bind 127.0.0.1). Image Docker harus ARM64.
-- Kode: `~/dnd-s0/{tracker,deploy}`; compose project `dnd-s0` (hanya `tracker`). Rahasia `~/dnd-s0/deploy/.env` (chmod 600; berisi `SHEET_ID`, `CLASSLIST_URL`, plus rahasia lama HedgeDoc/Outline yang tidak dipakai). Kunci Google `~/dnd-s0/secrets/google.json` (uid 1000 = user `node` container, chmod 400); di laptop `~/.config/dnd-s0/service-account.json`.
+- Kode: `~/dnd-s0/{tracker,deploy}`; compose project `dnd-s0` (hanya `tracker`). Rahasia `~/dnd-s0/deploy/.env` (chmod 600; berisi `SHEET_ID`, `CLASSLIST_URL`, plus rahasia lama HedgeDoc/Outline yang tidak dipakai lagi oleh kode). Kunci Google `~/dnd-s0/secrets/google.json` (uid 1000 = user `node` container, chmod 400); di laptop `~/.config/dnd-s0/service-account.json`.
 - nginx: `/etc/nginx/sites-available/dnd-s0` (hanya `dnd.madlest.my.id`; cadangan `~/dnd-s0/nginx-dnd-s0.bak-*`). Sertifikat `dnd.madlest.my.id` hanya domain itu. Uji perpanjangan: `sudo certbot renew --dry-run --no-random-sleep-on-renew --cert-name dnd.madlest.my.id`.
 - HedgeDoc & Outline (wiki lama) sudah dihapus beserta volume datanya; domain `wiki.madlest.my.id` dihapus dari nginx & sertifikat.
 
@@ -134,7 +134,7 @@ rsync -az --delete -e "ssh -i ~/.ssh/oracle_vm_key -o IdentitiesOnly=yes" --excl
 ssh -i ~/.ssh/oracle_vm_key -o IdentitiesOnly=yes ubuntu@129.225.0.217 'cd ~/dnd-s0/deploy && docker compose up -d --build tracker'
 ```
 
-- Kode login di VM: `docker compose exec tracker node src/show-codes.js` (jangan tampilkan kode DM di chat tanpa perlu).
+- Kode login di VM: `docker compose exec tracker node src/show-codes.js` (per campaign + Admin; jangan tampilkan kode DM/Admin di chat tanpa perlu).
 - Verifikasi produksi tanpa membuat data uji: login DM lewat `/api/login`, baca `state` socket (sync, classlist, jumlah data).
 
 ## Pengujian
@@ -142,7 +142,7 @@ ssh -i ~/.ssh/oracle_vm_key -o IdentitiesOnly=yes ubuntu@129.225.0.217 'cd ~/dnd
 - `cd tracker && npm test` — server sendiri + DB sementara di port 8792 (+ 8794–8796 untuk server palsu). **Menolak jalan kalau server demo hidup**: hentikan dulu dengan `pkill -f "^node src/server.js"` (pola `^` wajib, kalau tidak shell sendiri ikut terbunuh), jalankan uji, nyalakan lagi demo.
 - Server demo laptop: `DATA_DIR=<scratchpad>/testdata PORT=8792 node src/server.js` (tanpa SHEET_ID → data contoh K1 Aldric Warrior, K2 Brakka Barbarian, K3 Cyra Magician).
 - **Uji tampilan**: pemilik repo mengizinkan memakai Chrome-nya (Claude in Chrome). Buka tab baru ke `http://127.0.0.1:8792` (server demo), login lewat `fetch('/api/login')` dengan kode DM demo (lihat `DATA_DIR=<scratchpad>/testdata node src/show-codes.js`), siapkan data uji (encounter, status) lewat skrip socket.io-client lokal, ambil screenshot, lalu tutup tab. Jangan mengutak-atik tab milik pemilik repo.
-- Jangan menguji terhadap server yang sedang dipakai orang. Uji Sheet/HackMD/Outline memakai versi palsu di memori.
+- Jangan menguji terhadap server yang sedang dipakai orang. Uji Sheet/HackMD memakai versi palsu di memori.
 
 ## Pekerjaan terbuka
 
@@ -157,7 +157,6 @@ Ide/teknis berikutnya (tanya dulu sebelum dikerjakan):
 - **Skill musuh** (biaya MP, tombol Pakai) + note **Bestiary** di HackMD (format seperti Class Lists) — butuh keputusan bentuk data.
 - Encounter & laporan belum disinkron ke Sheet (hanya kolom Encounter di tab Musuh).
 - Bersihkan image Docker lama (outline, hedgedoc, redis; cek dulu apakah postgres dipakai aplikasi lain) & rahasia lama di `.env` VM.
-- Kode mode Outline/HedgeDoc + `oauth.js` + peran Kontributor bisa dihapus kalau dipastikan tidak kembali.
 - Apps Script `onEdit` opsional agar editan DM di Sheet instan.
 
 ## Pertanyaan terbuka (aturan)

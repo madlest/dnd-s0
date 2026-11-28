@@ -669,3 +669,20 @@ label.check { display: inline-flex; flex-direction: row; align-items: center; ga
 .bulk-targets label.check { min-height: 28px; align-self: auto; }
 /* Tab Musuh: pilihan encounter di judul */
 .enemy-enc { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-left: auto; }
+
+/* Campaign */
+.camp-chip { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.camp-panel { margin-top: 14px; }
+.camp-panel > summary { font-weight: 600; color: var(--text); font-size: 15px; }
+.camp-new { margin-top: 10px; border-color: var(--accent); }
+.camp-code code { font-size: 22px; letter-spacing: 3px; color: var(--accent); }
+/* Halaman Admin */
+.admin-main { max-width: 900px; margin: 0 auto; padding: 16px; }
+.admin-list { display: grid; gap: 12px; }
+.admin-camp.archived { opacity: .65; }
+.admin-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.admin-head input { font-weight: 600; font-size: 16px; }
+.admin-codes { list-style: none; padding: 0; margin: 4px 0 10px; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.admin-codes li { display: flex; align-items: center; gap: 6px; }
+.admin-codes code { font-size: 15px; letter-spacing: 2px; color: var(--accent); }
+.admin-actions { display: flex; flex-wrap: wrap; gap: 6px; }

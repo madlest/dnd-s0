@@ -11,7 +11,10 @@
 // Tab aturan: Sheet → tracker saja. Log: tracker → Sheet (ditambah di bawah).
 //
 // Pertama kali aktif ("mulai dari Sheet"): data sesi di tracker DIHAPUS lalu diisi dari Sheet.
-const { db, stmt } = require('./db');
+const { db, stmt, firstCampaignId } = require('./db');
+
+// Sheet = campaign pertama saja (lihat sheet-tabs.js).
+const SC = () => firstCampaignId();
 const rules = require('./rules');
 const { SESSION_TABS, RULE_HEADERS, LOG_HEADERS, NEW_COLUMN_DEFAULTS, norm, parseRules } = require('./sheet-tabs');
 
@@ -35,7 +38,7 @@ const sq = {
   metaGet: db.prepare('SELECT value FROM sync_meta WHERE key = ?'),
   metaSet: db.prepare(`INSERT INTO sync_meta (key, value) VALUES (?, ?)
                        ON CONFLICT (key) DO UPDATE SET value = excluded.value`),
-  logAfter: db.prepare('SELECT * FROM log WHERE id > ? ORDER BY id LIMIT 500'),
+  logAfter: db.prepare('SELECT * FROM log WHERE id > ? AND campaign_id = ? ORDER BY id LIMIT 500'),
 };
 
 const getMeta = (k) => sq.metaGet.get(k)?.value ?? null;
@@ -50,13 +53,18 @@ function saveSnap(tab, map) {
   for (const [k, v] of map) sq.snapPut.run(tab, k, JSON.stringify(v));
 }
 
-/** Hapus semua data sesi tracker (hanya saat pertama kali sinkron aktif). */
+/** Hapus semua data sesi campaign Sheet (hanya saat pertama kali sinkron aktif). Campaign lain tidak tersentuh. */
 function wipeSessionData() {
-  db.exec(`
-    DELETE FROM sessions; DELETE FROM access; DELETE FROM status_active;
-    DELETE FROM inventory; DELETE FROM enemies; DELETE FROM characters;
-    DELETE FROM log; DELETE FROM sync_snapshot;
-  `);
+  const c = SC();
+  db.prepare("DELETE FROM sessions WHERE code IN (SELECT code FROM access WHERE campaign_id = ?)").run(c);
+  db.prepare('DELETE FROM access WHERE campaign_id = ?').run(c);
+  db.prepare("DELETE FROM status_active WHERE (target_type = 'char' AND target_id IN (SELECT id FROM characters WHERE campaign_id = ?)) OR (target_type = 'enemy' AND target_id IN (SELECT CAST(id AS TEXT) FROM enemies WHERE campaign_id = ?))").run(c, c);
+  db.prepare('DELETE FROM inventory WHERE char_id IN (SELECT id FROM characters WHERE campaign_id = ?)').run(c);
+  db.prepare("DELETE FROM encounter_participants WHERE encounter_id IN (SELECT id FROM encounters WHERE campaign_id = ?)").run(c);
+  db.prepare('DELETE FROM enemies WHERE campaign_id = ?').run(c);
+  db.prepare('DELETE FROM characters WHERE campaign_id = ?').run(c);
+  db.prepare('DELETE FROM log WHERE campaign_id = ?').run(c);
+  db.exec('DELETE FROM sync_snapshot');
   setMeta('logLastId', 0);
 }
 
@@ -246,7 +254,7 @@ function createSync({ client, onChange = () => {}, onCycle = () => {}, timeZone 
     if (!logTab) { warn('Log', 0, 'tab tidak ditemukan'); return; }
     const col = headerIndex(logTab.values);
     if (LOG_HEADERS.some((h) => !(h in col))) { warn('Log', 0, 'kolom kurang'); return; }
-    const rows = sq.logAfter.all(Number(getMeta('logLastId') || 0));
+    const rows = sq.logAfter.all(Number(getMeta('logLastId') || 0), SC());
     if (!rows.length) return;
     const width = Math.max(...Object.values(col)) + 1;
     await client.append('Log', rows.map((r) => {
@@ -272,7 +280,7 @@ function createSync({ client, onChange = () => {}, onCycle = () => {}, timeZone 
     };
     const logConflict = (spec, key, h, appVal, sheetVal) => {
       const charId = spec.tab === 'Karakter' ? key : null;
-      stmt.insertLog.run(charId, 'Sinkron', `Konflik ${spec.tab} ${key} (${h})`, `tracker "${appVal}" → Sheet "${sheetVal}" (Sheet menang)`);
+      stmt.insertLog.run(SC(), charId, 'Sinkron', `Konflik ${spec.tab} ${key} (${h})`, `tracker "${appVal}" → Sheet "${sheetVal}" (Sheet menang)`);
     };
     let changed = false;
     try {

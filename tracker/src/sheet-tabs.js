@@ -7,7 +7,11 @@
 // Kolom dikenali dari JUDUL di baris 1, jadi urutan kolom di Sheet boleh diubah DM.
 // Nilai yang tidak valid dari Sheet tidak dipakai; nilai lama dari tracker ditulis ulang ke Sheet.
 const rules = require('./rules');
-const { db, stmt, newUniqueCode, nextCharId, ensureDefaultEncounter } = require('./db');
+const { db, stmt, newUniqueCode, codeFitsRole, nextCharId, ensureDefaultEncounter, firstCampaignId } = require('./db');
+
+// Sheet hanya untuk SATU campaign (yang pertama, "DnD S0"). Data campaign lain tidak pernah dibaca/ditulis ke Sheet.
+// TODO(campaign): tahap 2 — Sheet jadi ekspor satu arah per campaign.
+const SC = () => firstCampaignId();
 
 // ===== Alat bantu =====
 
@@ -54,36 +58,43 @@ const toRow = (headers, values) => Object.fromEntries(headers.map((h, i) => [h, 
 
 // Log perubahan dari Sheet (supaya pemain & DM tahu HP/item berubah).
 const SHEET_ACTOR = 'DM (Sheet)';
-const logSheet = (charId, action, change) => stmt.insertLog.run(charId, SHEET_ACTOR, action, change);
+const logSheet = (charId, action, change) => stmt.insertLog.run(SC(), charId, SHEET_ACTOR, action, change);
 
 // ===== Pernyataan SQL khusus sinkron =====
 const q = {
   charUpsert: db.prepare(`
-    INSERT INTO characters (id, player_name, char_name, class, level, hp, hp_max, mp, mp_max)
-    VALUES (@id, @player_name, @char_name, @class, @level, @hp, @hp_max, @mp, @mp_max)
+    INSERT INTO characters (id, campaign_id, player_name, char_name, class, level, hp, hp_max, mp, mp_max)
+    VALUES (@id, @campaign_id, @player_name, @char_name, @class, @level, @hp, @hp_max, @mp, @mp_max)
     ON CONFLICT (id) DO UPDATE SET player_name = excluded.player_name, char_name = excluded.char_name,
       class = excluded.class, level = excluded.level, hp = excluded.hp, hp_max = excluded.hp_max,
       mp = excluded.mp, mp_max = excluded.mp_max, updated_at = datetime('now')`),
   enemyUpsert: db.prepare(`
-    INSERT INTO enemies (id, name, hp, hp_max, mp, mp_max, ac, notes, encounter_id)
-    VALUES (@id, @name, @hp, @hp_max, @mp, @mp_max, @ac, @notes, @encounter_id)
+    INSERT INTO enemies (id, campaign_id, name, hp, hp_max, mp, mp_max, ac, notes, encounter_id)
+    VALUES (@id, @campaign_id, @name, @hp, @hp_max, @mp, @mp_max, @ac, @notes, @encounter_id)
     ON CONFLICT (id) DO UPDATE SET name = excluded.name, hp = excluded.hp, hp_max = excluded.hp_max,
       mp = excluded.mp, mp_max = excluded.mp_max, ac = excluded.ac, notes = excluded.notes,
       encounter_id = excluded.encounter_id`),
   enemyParts: db.prepare("SELECT * FROM encounter_participants WHERE kind = 'enemy' AND ref_id = ?"),
-  accessAll: db.prepare('SELECT * FROM access ORDER BY id'),
+  accessAll: db.prepare('SELECT * FROM access WHERE campaign_id = ? ORDER BY id'),
   accessById: db.prepare('SELECT * FROM access WHERE id = ?'),
   accessUpsert: db.prepare(`
-    INSERT INTO access (id, code, role, char_id, name) VALUES (@id, @code, @role, @char_id, @name)
+    INSERT INTO access (id, code, role, campaign_id, char_id, name) VALUES (@id, @code, @role, @campaign_id, @char_id, @name)
     ON CONFLICT (id) DO UPDATE SET code = excluded.code, role = excluded.role,
       char_id = excluded.char_id, name = excluded.name`),
-  statusAll: db.prepare('SELECT * FROM status_active ORDER BY id'),
   statusUpsert: db.prepare(`
     INSERT INTO status_active (id, target_type, target_id, status, stack, turns, note)
     VALUES (@id, @target_type, @target_id, @status, @stack, @turns, @note)
     ON CONFLICT (id) DO UPDATE SET target_type = excluded.target_type, target_id = excluded.target_id,
       status = excluded.status, stack = excluded.stack, turns = excluded.turns, note = excluded.note`),
 };
+
+/** Karakter / musuh / akses campaign Sheet (yang di campaign lain dianggap tidak ada). */
+const scChar = (id) => { const c = stmt.getChar.get(String(id)); return c && c.campaign_id === SC() ? c : null; };
+const scEnemy = (id) => { const e = stmt.enemyGet.get(Number(id)); return e && e.campaign_id === SC() ? e : null; };
+const scAccess = (id) => { const a = q.accessById.get(Number(id)); return a && a.campaign_id === SC() ? a : null; };
+const scEnc = (id) => { const e = stmt.encGet.get(Number(id)); return e && e.campaign_id === SC() ? e : null; };
+/** Status aktif campaign Sheet (karakter + musuh), urut ID. */
+const scStatuses = () => [...stmt.statusCharsOf.all(SC()), ...stmt.statusEnemiesOf.all(SC())].sort((a, b) => a.id - b.id);
 
 // ===== Tab data sesi (dua arah) =====
 //
@@ -109,14 +120,15 @@ const karakter = {
   keyOf: (o) => o.ID,
   autoKey: true,
   appCanDelete: true, // karakter dihapus permanen di dashboard DM → barisnya ikut dihapus
-  all: () => new Map(stmt.allChars.all().map((c) => [c.id, charRow(c)])),
-  one: (key) => { const c = stmt.getChar.get(key); return c ? charRow(c) : null; },
+  all: () => new Map(stmt.allChars.all(SC()).map((c) => [c.id, charRow(c)])),
+  one: (key) => { const c = scChar(key); return c ? charRow(c) : null; },
   save(ctx) {
-    const cur = ctx.exists ? stmt.getChar.get(ctx.key) : null;
+    const cur = ctx.exists ? scChar(ctx.key) : null;
     let id = ctx.key;
     if (!cur) {
       if (!id) id = nextCharId();
       else if (!/^[A-Za-z0-9_-]{1,20}$/.test(id)) return rejected(`ID "${id}" tidak valid (huruf/angka saja)`);
+      else if (stmt.getChar.get(id)) return rejected(`ID "${id}" sudah dipakai campaign lain`);
     }
     const clsName = field(ctx, 'Class', (s) => (rules.getClass(s) ? s : undefined), cur?.class);
     if (!clsName) return rejected('Class kosong atau tidak ada di tab Class');
@@ -130,7 +142,7 @@ const karakter = {
     const mp = Math.min(field(ctx, 'MP', intIn(0, 99999, mpMax), cur?.mp ?? mpMax), mpMax);
 
     q.charUpsert.run({
-      id,
+      id, campaign_id: SC(),
       player_name: field(ctx, 'Nama Pemain', text(60, false), cur?.player_name ?? ''),
       char_name: field(ctx, 'Nama Karakter', text(60, false), cur?.char_name ?? ''),
       class: clsName, level, hp, hp_max: hpMax, mp, mp_max: mpMax,
@@ -138,7 +150,7 @@ const karakter = {
     const archived = field(ctx, 'Arsip', yesNo, !!cur?.archived);
     const dmPlayed = field(ctx, 'Dimainkan DM', yesNo, !!cur?.dm_played);
     stmt.setDmPlayed.run(dmPlayed ? 1 : 0, id);
-    if (!cur && !archived) stmt.partAdd.run(ensureDefaultEncounter(), 'char', id, null); // ikut giliran "Penjelajahan"
+    if (!cur && !archived) stmt.partAdd.run(ensureDefaultEncounter(SC()), 'char', id, null); // ikut giliran "Penjelajahan"
     if (!cur && archived) stmt.setArchived.run(1, id);
     if (cur && archived !== !!cur.archived) {
       require('./actions').applyArchive(stmt.getChar.get(id), archived, SHEET_ACTOR); // keluar/masuk giliran dll.
@@ -163,11 +175,12 @@ const musuh = {
   keyOf: (o) => o.ID,
   autoKey: true,
   appCanDelete: true,
-  all: () => new Map(stmt.enemyAll.all().map((e) => [String(e.id), enemyRow(e)])),
-  one: (key) => { const e = stmt.enemyGet.get(Number(key)); return e ? enemyRow(e) : null; },
+  all: () => new Map(stmt.enemyAll.all(SC()).map((e) => [String(e.id), enemyRow(e)])),
+  one: (key) => { const e = scEnemy(key); return e ? enemyRow(e) : null; },
   save(ctx) {
-    const cur = ctx.exists ? stmt.enemyGet.get(Number(ctx.key)) : null;
+    const cur = ctx.exists ? scEnemy(ctx.key) : null;
     if (!cur && ctx.key && !/^\d{1,9}$/.test(ctx.key)) return rejected('ID musuh harus angka (atau kosongkan)');
+    if (!cur && ctx.key && stmt.enemyGet.get(Number(ctx.key))) return rejected(`ID musuh ${ctx.key} sudah dipakai campaign lain`);
     const name = field(ctx, 'Nama', text(40, true), cur?.name);
     if (!name) return rejected('Nama musuh kosong');
     const hpMax = field(ctx, 'HP Max', intIn(1, 99999), cur?.hp_max);
@@ -177,13 +190,14 @@ const musuh = {
     const mpMax = field(ctx, 'MP Max', intIn(0, 99999, null), cur ? cur.mp_max : null);
     const mp = mpMax == null ? null : Math.min(field(ctx, 'MP', intIn(0, 99999, mpMax), cur?.mp ?? mpMax) ?? mpMax, mpMax);
     let encId = field(ctx, 'Encounter', intIn(1, 1e9, null), cur ? cur.encounter_id : null);
-    if (encId != null && !stmt.encGet.get(encId)) {
+    if (encId != null && !scEnc(encId)) {
       ctx.warn(`Encounter ${encId} tidak ada, dipakai nilai lama`);
       encId = cur ? cur.encounter_id : null;
     }
-    if (encId == null) encId = ensureDefaultEncounter(); // kosong = "Penjelajahan"
+    if (encId == null) encId = ensureDefaultEncounter(SC()); // kosong = "Penjelajahan"
     const info = q.enemyUpsert.run({
       id: cur ? cur.id : ctx.key ? Number(ctx.key) : null,
+      campaign_id: SC(),
       name, hp, hp_max: hpMax, mp, mp_max: mpMax,
       ac: field(ctx, 'AC', intIn(0, 99, null), cur ? cur.ac : null),
       notes: field(ctx, 'Catatan', text(2000, false), cur?.notes ?? ''),
@@ -204,6 +218,7 @@ const ROLES = ['DM', 'Pemain'];
 const accessRow = (a) => toRow(AKSES_H, [a.id, a.code, a.role, a.char_id, a.name]);
 
 // DM-ONLY (tab merah). Kode kosong = tracker membuatkan kode acak.
+// Format kode: D + 5 huruf/angka untuk DM, P + 5 untuk Pemain (mis. P3XH9A). Admin tidak pernah ada di Sheet.
 const akses = {
   tab: 'Akses',
   headers: AKSES_H,
@@ -211,21 +226,25 @@ const akses = {
   keyOf: (o) => o.ID,
   autoKey: true,
   appCanDelete: true,
-  all: () => new Map(q.accessAll.all().map((a) => [String(a.id), accessRow(a)])),
-  one: (key) => { const a = q.accessById.get(Number(key)); return a ? accessRow(a) : null; },
+  all: () => new Map(q.accessAll.all(SC()).map((a) => [String(a.id), accessRow(a)])),
+  one: (key) => { const a = scAccess(key); return a ? accessRow(a) : null; },
   save(ctx) {
-    const cur = ctx.exists ? q.accessById.get(Number(ctx.key)) : null;
+    const cur = ctx.exists ? scAccess(ctx.key) : null;
     if (!cur && ctx.key && !/^\d{1,9}$/.test(ctx.key)) return rejected('ID akses harus angka (atau kosongkan)');
-    let code = field(ctx, 'Kode', (s) => (s === '' ? newUniqueCode() : /^[A-Za-z0-9]{4,32}$/.test(s) ? s.toUpperCase() : undefined), cur?.code);
+    if (!cur && ctx.key && q.accessById.get(Number(ctx.key))) return rejected(`ID akses ${ctx.key} sudah dipakai`);
+    const role = field(ctx, 'Peran', (s) => ROLES.find((r) => r.toLowerCase() === s.toLowerCase()), cur?.role);
+    const fits = (s) => !role || codeFitsRole(s, role);
+    let code = field(ctx, 'Kode', (s) => (s === '' ? (role ? newUniqueCode(role) : undefined) : fits(s.toUpperCase()) ? s.toUpperCase() : undefined), cur?.code);
+    // Peran diganti tapi kode lama tidak cocok formatnya → dibuatkan kode baru.
+    if (code && role && !codeFitsRole(code, role)) code = newUniqueCode(role);
     const other = code && stmt.getAccess.get(code);
     if (other && other.id !== cur?.id) {
       if (!cur) return rejected(`Kode ${code} sudah dipakai baris lain`);
       ctx.warn(`Kode ${code} sudah dipakai baris lain; kode lama dipakai`);
       code = cur.code;
     }
-    if (!code) return rejected('Kode tidak valid (4–32 huruf/angka, atau kosongkan agar dibuatkan)');
-    const role = field(ctx, 'Peran', (s) => ROLES.find((r) => r.toLowerCase() === s.toLowerCase()), cur?.role);
-    const charId = field(ctx, 'ID Karakter', (s) => (s === '' ? null : stmt.getChar.get(s) ? s : undefined), cur?.char_id ?? null);
+    if (!code && role) return rejected(`Kode tidak valid (${role === 'DM' ? 'D' : 'P'} + 5 huruf/angka, mis. ${role === 'DM' ? 'D7KQ2M' : 'P3XH9A'}; atau kosongkan agar dibuatkan)`);
+    const charId = field(ctx, 'ID Karakter', (s) => (s === '' ? null : scChar(s) ? s : undefined), cur?.char_id ?? null);
     const name = field(ctx, 'Nama', text(40, false), cur?.name ?? '');
     const problem = !role ? 'Peran harus DM atau Pemain'
       : role === 'Pemain' && !charId ? 'Pemain wajib punya ID Karakter yang ada di tab Karakter'
@@ -237,7 +256,7 @@ const akses = {
     }
     const info = q.accessUpsert.run({
       id: cur ? cur.id : ctx.key ? Number(ctx.key) : null,
-      code, role, char_id: role === 'Pemain' ? charId : null, name,
+      code, role, campaign_id: SC(), char_id: role === 'Pemain' ? charId : null, name,
     });
     // Kode diganti → sesi login lama dengan kode itu tidak berlaku lagi.
     if (cur && cur.code !== code) stmt.deleteOrphanSessions.run();
@@ -255,18 +274,18 @@ const inventori = {
   keyOf: (o) => (o['ID Karakter'] && o.Item ? `${o['ID Karakter']}|${o.Item}` : null),
   autoKey: false,
   appCanDelete: true,
-  all: () => new Map(stmt.invAll.all().map((r) => [`${r.char_id}|${r.item}`, toRow(INVENTORI_H, [r.char_id, r.item, r.qty])])),
+  all: () => new Map(stmt.invAll.all(SC()).map((r) => [`${r.char_id}|${r.item}`, toRow(INVENTORI_H, [r.char_id, r.item, r.qty])])),
   one(key) {
     const cut = key.indexOf('|'); // ID karakter tidak mungkin berisi '|', nama item boleh
     const charId = key.slice(0, cut);
     const item = key.slice(cut + 1);
-    const r = stmt.invGet.get(charId, item);
+    const r = scChar(charId) && stmt.invGet.get(charId, item);
     return r ? toRow(INVENTORI_H, [charId, item, r.qty]) : null;
   },
   save(ctx) {
     const charId = ctx.vals['ID Karakter'];
     const item = ctx.vals.Item;
-    if (!stmt.getChar.get(charId)) return rejected(`ID Karakter "${charId}" tidak ada di tab Karakter`);
+    if (!scChar(charId)) return rejected(`ID Karakter "${charId}" tidak ada di tab Karakter`);
     if (item.length > 60) return rejected('Nama item terlalu panjang');
     const old = stmt.invGet.get(charId, item)?.qty;
     const qty = field(ctx, 'Jumlah', intIn(0, 99999), old);
@@ -285,7 +304,9 @@ const STATUS_H = ['ID', 'Target', 'ID Target', 'Status', 'Stack', 'Sisa Turn', '
 const TARGET_OUT = { char: 'Karakter', enemy: 'Musuh' };
 const TARGET_IN = { karakter: 'char', musuh: 'enemy' };
 const statusRow = (r) => toRow(STATUS_H, [r.id, TARGET_OUT[r.target_type], r.target_id, r.status, r.stack, r.turns, r.note]);
-const targetExists = (type, id) => (type === 'char' ? !!stmt.getChar.get(id) : !!stmt.enemyGet.get(Number(id)));
+const targetExists = (type, id) => (type === 'char' ? !!scChar(id) : !!scEnemy(id));
+/** Baris status aktif campaign Sheet, atau null. */
+const scStatus = (id) => { const r = stmt.statusGet.get(Number(id)); return r && targetExists(r.target_type, r.target_id) ? r : null; };
 
 // Target Musuh = DM-only (tidak dikirim ke pemain). Stack 0 atau Sisa Turn ≤ 0 = status lepas.
 const statusAktif = {
@@ -295,11 +316,12 @@ const statusAktif = {
   keyOf: (o) => o.ID,
   autoKey: true,
   appCanDelete: true,
-  all: () => new Map(q.statusAll.all().map((r) => [String(r.id), statusRow(r)])),
-  one: (key) => { const r = stmt.statusGet.get(Number(key)); return r ? statusRow(r) : null; },
+  all: () => new Map(scStatuses().map((r) => [String(r.id), statusRow(r)])),
+  one: (key) => { const r = scStatus(key); return r ? statusRow(r) : null; },
   save(ctx) {
-    const cur = ctx.exists ? stmt.statusGet.get(Number(ctx.key)) : null;
+    const cur = ctx.exists ? scStatus(ctx.key) : null;
     if (!cur && ctx.key && !/^\d{1,9}$/.test(ctx.key)) return rejected('ID status harus angka (atau kosongkan)');
+    if (!cur && ctx.key && stmt.statusGet.get(Number(ctx.key))) return rejected(`ID status ${ctx.key} sudah dipakai`);
     let type = field(ctx, 'Target', (s) => TARGET_IN[s.toLowerCase()], cur?.target_type);
     let targetId = field(ctx, 'ID Target', text(20, true), cur?.target_id);
     if (!type || !targetId || !targetExists(type, targetId)) {

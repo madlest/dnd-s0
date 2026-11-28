@@ -79,7 +79,7 @@ function startServer(dataDir) {
     const timer = setTimeout(() => reject(new Error(`Server tidak menyala:\n${out}`)), 10000);
     const onData = (buf) => {
       out += buf;
-      for (const m of String(buf).matchAll(/^\s+(DM|K\d+)\s+:\s+(\w+)$/gm)) codes[m[1]] = m[2];
+      for (const m of String(buf).matchAll(/^\s+(Admin|DM|K\d+)\s+:\s+(\w+)$/gm)) codes[m[1]] = m[2];
       if (out.includes('Tracker jalan di')) { clearTimeout(timer); resolve({ child, codes }); }
     };
     child.stdout.on('data', onData);
