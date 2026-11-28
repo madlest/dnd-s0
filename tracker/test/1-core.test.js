@@ -11,7 +11,10 @@ module.exports = async (t) => {
 
   const st1 = JSON.stringify(p1.last());
   check('pemain TIDAK menerima Extra Skill', !st1.includes('Rahasia') && !st1.includes('extraSkills'));
-  check('pemain hanya menerima karakternya sendiri', p1.last().character.id === 'K1' && !st1.includes('Brakka'));
+  // Teman se-party hanya lewat `party` (tab Party: nama, class, HP/MP, status, deskripsi).
+  const { party, ...rest1 } = p1.last();
+  check('pemain hanya menerima karakternya sendiri (teman hanya di party)', p1.last().character.id === 'K1' && !JSON.stringify(rest1).includes('Brakka')
+    && party.some((m) => m.name === 'Brakka') && party.every((m) => Object.keys(m).every((k) => ['id', 'name', 'player', 'dmPlayed', 'class', 'level', 'descr', 'hp', 'hpMax', 'mp', 'mpMax', 'statuses'].includes(k))));
   check('DM menerima Extra Skill', JSON.stringify(dm.last()).includes('Rahasia'));
 
   const sid = (s, name) => s.last().rules.skills.find((x) => x.name === name)?.id;

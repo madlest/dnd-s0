@@ -1,4 +1,4 @@
-// data-tab.js — tab "Data" di dashboard DM: daftar item, status & skill MILIK DUNIA (dipakai semua campaign di dunia itu).
+// data-tab.js — tab "Data" di dashboard DM: daftar item, status, skill & stat MILIK DUNIA (dipakai semua campaign di dunia itu).
 // Skill dari Class Lists / Extra Skill: isinya hanya dibaca (ubah di HackMD / Sheet); kolom milik tracker bisa diubah.
 // Cari, saring, tambah, ubah, hapus, impor/ekspor CSV. Semua pemeriksaan isian tetap di server (defs.js).
 /* global el, toast */
@@ -99,6 +99,30 @@ const DATA_KINDS = {
     blank: { source: 'manual', slot: 'Cantrip 1', mp: 0, hp: 0, learnCost: 1 },
     canDelete: (s) => s.source === 'manual' || s.missing,
   },
+  // Stat karakter (atribut/substat): tampil di kanan atas kartu; nilainya diubah DM di kartu.
+  stat: {
+    label: 'Stat',
+    of: (st) => st.statDefs,
+    headers: ['Nama', 'Singkatan', 'Kelompok', 'Nilai Awal', 'Min', 'Maks', 'Urutan', 'Deskripsi'],
+    toCsv: (s) => [s.name, s.short, s.group, s.base, s.min ?? '', s.max ?? '', s.sort, s.desc],
+    search: (s) => [s.name, s.short, s.group, s.desc].join(' '),
+    cat: (s) => s.group,
+    catAll: 'Semua kelompok',
+    columns: ['Nama', 'Singkatan', 'Kelompok', 'Nilai awal', 'Batas', 'Urutan', 'Deskripsi'],
+    cells: (s) => [el('strong', {}, s.name), s.short || '—', s.group, String(s.base),
+      s.min == null && s.max == null ? '—' : `${s.min ?? '…'}–${s.max ?? '…'}`, String(s.sort), s.desc || '—'],
+    fields: [
+      ['name', 'Nama', 'text', { required: true, maxlength: 40, placeholder: 'mis. Strength, Perception' }],
+      ['short', 'Singkatan (di kartu)', 'text', { maxlength: 6, placeholder: 'mis. STR' }],
+      ['group', 'Kelompok', 'text', { maxlength: 30, placeholder: 'Atribut / Substat', list: ['Atribut', 'Substat'] }],
+      ['base', 'Nilai awal', 'number', { min: -999, max: 9999 }],
+      ['min', 'Min', 'number', { min: -999, max: 9999, placeholder: 'tanpa batas' }],
+      ['max', 'Maks', 'number', { min: -999, max: 9999, placeholder: 'tanpa batas' }],
+      ['sort', 'Urutan (kecil dulu)', 'number', { min: 0, max: 99999, placeholder: 'paling akhir' }],
+      ['desc', 'Deskripsi', 'textarea', { maxlength: 500, rows: 2 }],
+    ],
+    blank: { group: 'Substat', base: 0 },
+  },
 };
 
 const PAGE = 50;
@@ -167,6 +191,11 @@ function createDataTab(host, send) {
     fileIn, count);
   const formHost = el('div');
   const importHost = el('div');
+  // Stat: salin daftar dari dunia lain (yang namanya belum ada).
+  const worldPick = el('select', { 'aria-label': 'Dunia sumber' });
+  const worldBox = el('span', { class: 'data-unlock', hidden: true }, worldPick,
+    el('button', { type: 'button', onclick: () => { if (worldPick.value) send('statCopyWorld', { fromWorld: Number(worldPick.value) }); } }, 'Impor dari dunia lain'));
+  toolbar.insertBefore(worldBox, count);
   const table = el('table', { class: 'data-table' });
   const more = el('button', { type: 'button', class: 'ghost', hidden: true, onclick: () => { shown += PAGE; draw(true); } }, 'Tampilkan lebih banyak');
   host.replaceChildren(worldNote, toolbar, importHost, formHost, el('div', { class: 'data-scroll' }, table), more);
@@ -326,8 +355,17 @@ function createDataTab(host, send) {
     const w = state.campaign && state.campaign.world;
     worldNote.textContent = kind === 'skill'
       ? `Skill dunia "${w ? w.name : '?'}". Skill Class Lists dibaca dari HackMD (tiap 30 menit); Extra Skill dari tab ExtraSkill Sheet (hanya DM).`
-      : `Data dunia "${w ? w.name : '?'}" — dipakai semua campaign di dunia ini. Tab Item & Status di Google Sheet hanya salinan.`;
-    q.placeholder = kind === 'skill' ? 'Cari skill, class, deskripsi, tag…' : 'Cari nama, deskripsi, lore, tag…';
+      : kind === 'stat'
+        ? `Stat dunia "${w ? w.name : '?'}" — tampil di kanan atas kartu karakter semua campaign di dunia ini. Nilainya diubah DM di kartu (klik stat). Hapus stat = nilai semua karakter untuk stat itu ikut hilang.`
+        : `Data dunia "${w ? w.name : '?'}" — dipakai semua campaign di dunia ini. Tab Item & Status di Google Sheet hanya salinan.`;
+    q.placeholder = kind === 'skill' ? 'Cari skill, class, deskripsi, tag…' : kind === 'stat' ? 'Cari stat…' : 'Cari nama, deskripsi, lore, tag…';
+    const worlds = state.otherWorlds || [];
+    worldBox.hidden = kind !== 'stat' || !worlds.length;
+    const wsig = JSON.stringify(worlds);
+    if (worldPick.dataset.sig !== wsig) {
+      worldPick.dataset.sig = wsig;
+      worldPick.replaceChildren(...worlds.map((x) => el('option', { value: x.id }, x.name)));
+    }
     kindBtns.forEach((b, i) => b.setAttribute('aria-pressed', String(Object.keys(DATA_KINDS)[i] === kind)));
     const all = list();
     // Pilihan saring: kategori yang ada.

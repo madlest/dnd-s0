@@ -6,6 +6,7 @@ const { db, stmt, newUniqueCode, nextCharId, ensureDefaultEncounter, worldOf } =
 const skills = require('./skills');
 const skillEdit = require('./skill-edit');
 const charSkills = require('./char-skills');
+const sheet = require('./char-sheet');
 
 class ActionError extends Error {}
 
@@ -200,6 +201,10 @@ function useItem(user, p) {
         stmt.setHpMp.run({ id: ch.id, hp: fresh.hp, mp: fresh.mp, [e.type]: after });
         const label = e.type.toUpperCase();
         parts.push(`${after - before >= 0 ? '+' : ''}${after - before} ${label} (${before} → ${after})`);
+      } else if (e.type === 'money') {
+        const fresh = stmt.getChar.get(ch.id);
+        sheet.q.setWallet.run(fresh.wallet + e.amount, ch.id);
+        parts.push(`${e.amount > 0 ? '+' : ''}${e.amount} ${moneyShort(user)} (${fresh.wallet} → ${fresh.wallet + e.amount})`);
       } else if (e.type === 'status+') {
         statusAdd(user, { target: 'char', id: ch.id, status: e.status, turns: e.turns });
         parts.push(`+${e.status}${e.turns ? ` ${e.turns}t` : ''}`);
@@ -984,13 +989,16 @@ function viaDefs(fn) {
   }
 }
 
-const KIND_LABEL = { item: 'Item', status: 'Status', skill: 'Skill' };
+const KIND_LABEL = { item: 'Item', status: 'Status', skill: 'Skill', stat: 'Stat' };
+const DEF_SAVE = { skill: (w, v, id) => skillEdit.save(w, v, id), stat: (w, v, id) => sheet.saveStat(w, v, id) };
+const DEF_REMOVE = { skill: (w, id) => skillEdit.remove(w, id), stat: (w, id) => sheet.removeStat(w, id) };
+const DEF_IMPORT = { skill: (w, rows) => skillEdit.importRows(w, rows), stat: (w, rows) => sheet.importStats(w, rows) };
 
 /** Tambah / ubah satu item, status, atau skill. p = { kind: 'item'|'status'|'skill', id?, values } */
 function defSave(user, p) {
   requireDM(user);
   const w = wid(user);
-  const r = viaDefs(() => (p.kind === 'skill' ? skillEdit.save(w, p.values || {}, p.id) : defs.save(p.kind, w, p.values || {}, p.id)));
+  const r = viaDefs(() => (DEF_SAVE[p.kind] ? DEF_SAVE[p.kind](w, p.values || {}, p.id) : defs.save(p.kind, w, p.values || {}, p.id)));
   stmt.insertLog.run(cid(user), null, actorName(user), `Data ${KIND_LABEL[p.kind]} ${r.created ? 'ditambah' : 'diubah'}`, r.name);
   return { broadcast: ALL, world: w, message: `${KIND_LABEL[p.kind]} "${r.name}" ${r.created ? 'ditambahkan' : 'disimpan'}.`, data: { id: r.id } };
 }
@@ -999,7 +1007,7 @@ function defSave(user, p) {
 function defDelete(user, p) {
   requireDM(user);
   const w = wid(user);
-  const name = viaDefs(() => (p.kind === 'skill' ? skillEdit.remove(w, p.id) : defs.remove(p.kind, w, p.id)));
+  const name = viaDefs(() => (DEF_REMOVE[p.kind] ? DEF_REMOVE[p.kind](w, p.id) : defs.remove(p.kind, w, p.id)));
   stmt.insertLog.run(cid(user), null, actorName(user), `Data ${KIND_LABEL[p.kind]} dihapus`, name);
   return { broadcast: ALL, world: w, message: `${KIND_LABEL[p.kind]} "${name}" dihapus dari daftar.` };
 }
@@ -1008,7 +1016,7 @@ function defDelete(user, p) {
 function defImport(user, p) {
   requireDM(user);
   const w = wid(user);
-  const r = viaDefs(() => (p.kind === 'skill' ? skillEdit.importRows(w, p.rows) : defs.importRows(p.kind, w, p.rows)));
+  const r = viaDefs(() => (DEF_IMPORT[p.kind] ? DEF_IMPORT[p.kind](w, p.rows) : defs.importRows(p.kind, w, p.rows)));
   if (!r.added && !r.updated) throw new ActionError(`Tidak ada yang masuk. ${r.errors.slice(0, 5).join('; ')}`);
   stmt.insertLog.run(cid(user), null, actorName(user), `Impor ${KIND_LABEL[p.kind]}`, `${r.added} baru, ${r.updated} diperbarui${r.errors.length ? `, ${r.errors.length} dilewati` : ''}`);
   const more = r.errors.length ? ` Dilewati ${r.errors.length}: ${r.errors.slice(0, 5).join('; ')}${r.errors.length > 5 ? '; …' : ''}` : '';
@@ -1248,6 +1256,136 @@ function itemEvolve(user, p) {
 // ===== Campaign =====
 // Setiap DM boleh membuat campaign baru (dapat kode DM baru untuk campaign itu). Admin mengelola semua campaign.
 
+// ===== Lembar karakter (tahap 4): stat, deskripsi, catatan DM, dompet =====
+
+/** Singkatan mata uang campaign user (mis. "G"). */
+function moneyShort(user) {
+  const c = stmt.campGet.get(cid(user));
+  return (c && (c.currency_short || c.currency_name)) || 'G';
+}
+
+/** Salin daftar stat dari dunia lain (yang namanya belum ada). p = { fromWorld } */
+function statCopyWorld(user, p) {
+  requireDM(user);
+  const w = wid(user);
+  const from = stmt.worldGet.get(Number(p.fromWorld));
+  const r = viaDefs(() => sheet.copyStatsFrom(w, from ? from.id : -1));
+  stmt.insertLog.run(cid(user), null, actorName(user), 'Impor Stat', `dari dunia ${from.name}: ${r.added} baru${r.skipped ? `, ${r.skipped} sudah ada` : ''}`);
+  return { broadcast: ALL, world: w, message: `Dari "${from.name}": ${r.added} stat ditambahkan${r.skipped ? `, ${r.skipped} sudah ada (tidak diubah)` : ''}.` };
+}
+
+/** DM mengubah nilai stat karakter. p = { charId, statId, value, mode: 'delta'|'set' } */
+function statSet(user, p) {
+  requireDM(user);
+  const ch = charIn(user, p.charId);
+  const r = viaDefs(() => sheet.setStat(ch, p.statId, p.value, p.mode));
+  if (r.after === r.before) return ch.id;
+  const d = r.after - r.before;
+  stmt.insertLog.run(cid(user), ch.id, actorName(user), `Ubah ${r.stat.short || r.stat.name}`, `${d > 0 ? '+' : ''}${d} (${r.before} → ${r.after})`);
+  return ch.id;
+}
+
+/**
+ * Teks karakter. field 'descr' = deskripsi (pemain untuk karakternya sendiri, atau DM; terlihat party),
+ * 'dmNotes' = catatan DM (DM saja; tidak pernah dikirim ke pemain). p = { charId, field, text }
+ */
+function charText(user, p) {
+  const ch = charIn(user, p.charId);
+  const text = String(p.text ?? '').replace(/\r\n?/g, '\n').trim();
+  if (text.length > 2000) throw new ActionError('Teks terlalu panjang (maks. 2000 karakter).');
+  if (p.field === 'dmNotes') {
+    requireDM(user);
+    sheet.q.setDmNotes.run(text, ch.id);
+    return DM_ONLY;
+  }
+  if (p.field !== 'descr') throw new ActionError('Bagian tidak dikenal.');
+  if (!canEdit(user, ch.id)) throw new ActionError('Tidak boleh mengubah karakter ini.');
+  if (text === ch.descr) return ch.id;
+  sheet.q.setDescr.run(text, ch.id);
+  stmt.insertLog.run(cid(user), ch.id, actorName(user), 'Deskripsi diubah', charLabel(ch));
+  return ALL; // terlihat di tab Party pemain lain
+}
+
+/** DM mengubah isi dompet (boleh minus = utang). p = { charId, value, mode: 'delta'|'set' } */
+function walletAdjust(user, p) {
+  requireDM(user);
+  const ch = charIn(user, p.charId);
+  const v = parseIntIn(p.value, -9999999, 9999999, 'Jumlah');
+  const after = p.mode === 'set' ? v : ch.wallet + v;
+  if (Math.abs(after) > 99999999) throw new ActionError('Jumlah terlalu besar.');
+  if (after === ch.wallet) return ch.id;
+  sheet.q.setWallet.run(after, ch.id);
+  const d = after - ch.wallet;
+  stmt.insertLog.run(cid(user), ch.id, actorName(user), 'Dompet', `${d > 0 ? '+' : ''}${d} ${moneyShort(user)} (${ch.wallet} → ${after})`);
+  return ch.id;
+}
+
+const MAX_WALLET_PENDING = 5;
+
+/**
+ * Pemain mengajukan pemakaian uang → menunggu DM. kind 'bayar' (mis. beli di toko) atau 'kirim' (ke karakter lain).
+ * Boleh membuat saldo minus (utang) — DM yang memutuskan. p = { kind, amount, toChar?, note? }
+ */
+function walletRequest(user, p) {
+  if (user.role !== 'Pemain') throw new ActionError('Hanya pemain yang mengajukan (DM mengubah dompet langsung di kartu).');
+  const ch = charIn(user, user.char_id);
+  if (p.kind !== 'bayar' && p.kind !== 'kirim') throw new ActionError('Jenis tidak dikenal.');
+  const amount = parseIntIn(p.amount, 1, 9999999, 'Jumlah');
+  const note = String(p.note ?? '').trim().slice(0, 300);
+  let to = null;
+  if (p.kind === 'kirim') {
+    to = charIn(user, p.toChar);
+    if (to.id === ch.id) throw new ActionError('Pilih karakter lain.');
+    if (to.archived) throw new ActionError('Karakter itu diarsipkan.');
+  } else if (!note) throw new ActionError('Tulis untuk apa uangnya dipakai.');
+  if (sheet.q.reqPendingOf.all(ch.id).length >= MAX_WALLET_PENDING) throw new ActionError(`Masih ada ${MAX_WALLET_PENDING} pengajuan menunggu DM.`);
+  sheet.q.reqInsert.run(cid(user), ch.id, p.kind, to ? to.id : null, amount, note);
+  const what = to ? `Kirim ${amount} ${moneyShort(user)} ke ${charLabel(to)}` : `Bayar ${amount} ${moneyShort(user)}`;
+  stmt.insertLog.run(cid(user), ch.id, actorName(user), 'Ajukan pemakaian uang', `${what}${note ? ` — ${note}` : ''}`);
+  return { broadcast: ch.id, message: 'Pengajuan dikirim ke DM.' };
+}
+
+/** Pemain membatalkan pengajuannya (atau DM). p = { id } */
+function walletRequestCancel(user, p) {
+  const r = sheet.q.reqGet.get(Number(p.id));
+  if (!r || r.campaign_id !== cid(user) || r.state !== 'pending') throw new ActionError('Pengajuan tidak ditemukan.');
+  if (user.role === 'Pemain' && r.char_id !== user.char_id) throw new ActionError('Bukan pengajuanmu.');
+  sheet.q.reqResolve.run('cancelled', '', r.id);
+  return r.char_id;
+}
+
+/** DM menyetujui / menolak pengajuan uang. Disetujui: dompet berkurang (boleh minus); kirim → penerima bertambah. p = { id, approve, note? } */
+function walletRequestResolve(user, p) {
+  requireDM(user);
+  const r = sheet.q.reqGet.get(Number(p.id));
+  if (!r || r.campaign_id !== cid(user) || r.state !== 'pending') throw new ActionError('Pengajuan tidak ditemukan atau sudah diputuskan.');
+  const ch = charIn(user, r.char_id);
+  const dmNote = String(p.note ?? '').trim().slice(0, 300);
+  const cur = moneyShort(user);
+  const out = sheet.walletReqOut(r);
+  const what = r.kind === 'kirim' ? `Kirim ${r.amount} ${cur} ke ${out.toName}` : `Bayar ${r.amount} ${cur}${r.note ? ` (${r.note})` : ''}`;
+  if (!p.approve) {
+    sheet.q.reqResolve.run('rejected', dmNote, r.id);
+    stmt.insertLog.run(cid(user), ch.id, actorName(user), 'Pengajuan uang ditolak', `${what}${dmNote ? ` — ${dmNote}` : ''}`);
+    return ch.id;
+  }
+  let to = null;
+  if (r.kind === 'kirim') {
+    to = stmt.getChar.get(r.to_char);
+    if (!to || to.campaign_id !== ch.campaign_id || to.archived) throw new ActionError('Penerima sudah tidak ada / diarsipkan. Tolak pengajuan ini.');
+  }
+  db.transaction(() => {
+    sheet.q.setWallet.run(ch.wallet - r.amount, ch.id);
+    sheet.q.reqResolve.run('approved', dmNote, r.id);
+    stmt.insertLog.run(cid(user), ch.id, actorName(user), 'Uang keluar', `${what}: −${r.amount} ${cur} (${ch.wallet} → ${ch.wallet - r.amount})${dmNote ? ` — ${dmNote}` : ''}`);
+    if (to) {
+      sheet.q.setWallet.run(to.wallet + r.amount, to.id);
+      stmt.insertLog.run(cid(user), to.id, actorName(user), 'Uang masuk', `dari ${charLabel(ch)}: +${r.amount} ${cur} (${to.wallet} → ${to.wallet + r.amount})${r.note ? ` — ${r.note}` : ''}`);
+    }
+  })();
+  return to ? ALL : ch.id;
+}
+
 // Penanda: perubahan hanya perlu dikirim ke halaman Admin.
 const ADMIN = Symbol('admin');
 
@@ -1339,5 +1477,6 @@ module.exports = {
   campaignCreate, campaignEdit, dmCodeAdd, dmCodeRemove,
   defSave, defDelete, defImport, skillLink, skillCopy, skillGrant, skillRevoke, skillLock, charLevel,
   skillOrder, skillPoints, skillRequest, skillRequestCancel, skillRequestResolve, skillRespec, loreUnlock, itemEvolve,
+  statCopyWorld, statSet, charText, walletAdjust, walletRequest, walletRequestCancel, walletRequestResolve,
   canEdit, statusClassProblem, ActionError, DM_ONLY, ALL, ADMIN,
 };

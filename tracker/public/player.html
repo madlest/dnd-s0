@@ -21,6 +21,20 @@
     </div>
   </header>
   <main class="player-main">
+    <!-- Tab: Karakter (milikku) · Party (teman se-campaign: HP/MP/status/deskripsi saja). Tab terakhir di localStorage p.tab. -->
+    <nav class="work-nav player-tabs" aria-label="Bagian halaman">
+      <button type="button" id="tabChar" aria-pressed="true">Karakter</button>
+      <button type="button" id="tabParty" aria-pressed="false">Party <span id="partyCount" class="muted small"></span></button>
+      <span class="tab-links" id="tabLinks">
+        <a href="#invHost">Inventori</a>
+        <a href="#walletHost">Dompet</a>
+        <a href="#history">Riwayat</a>
+      </span>
+    </nav>
+    <section id="partyView" class="party-view" hidden>
+      <p class="muted small">Teman se-party: HP, MP, status, dan deskripsi. Skill, inventori, stat, dan dompet hanya terlihat pemiliknya.</p>
+      <div id="partyGrid" class="party-grid"></div>
+    </section>
     <div class="p-left">
     <div id="viewBanner" class="card dm-play-banner view-banner" hidden>
       <span class="chip">👁 Lihat sebagai pemain</span>
@@ -32,11 +46,6 @@
       <span class="grow small">Kamu (DM) memainkan karakter ini. Cast &amp; aksi langsung berlaku tanpa persetujuan.</span>
       <a class="button ghost small" href="/dm">← Dashboard DM</a>
     </div>
-    <nav class="player-links" aria-label="Bagian karakter">
-      <a href="#char">Karakter &amp; skill</a>
-      <a href="#invHost">Inventori</a>
-      <a href="#history">Riwayat</a>
-    </nav>
     <div id="turn" class="card turn-banner" hidden></div>
       <section id="foes" class="card" aria-labelledby="foesTitle" hidden>
         <h2 class="compact-title" id="foesTitle">Musuh di encounter</h2>
@@ -79,6 +88,7 @@
     </div>
     <div class="p-right">
       <div id="invHost"></div>
+      <div id="walletHost"></div>
       <div id="myReports" class="my-reports" hidden></div>
       <details id="history" class="card history-panel">
         <summary>Riwayat karakter</summary>
@@ -117,6 +127,7 @@
       document.getElementById('repSubmit').textContent = 'Terapkan';
       document.getElementById('repTypeInter').hidden = true; // DM menceritakan interaksi langsung di meja
     }
+    const moneyOf = (st) => (st.campaign && (st.campaign.currencyShort || st.campaign.currencyName)) || 'G';
     const inEncounter = () => last && last.encounter && last.encounter.order.some((x) => x.me);
 
     // Jenis aksi: Serang (damage) · Bantu (heal) · Interaksi (catatan + dadu, tanpa angka).
@@ -233,6 +244,108 @@
       if (!enc.order.some((x) => x.me)) repForm.hidden = true;
     }
 
+
+    // ===== Tab Karakter / Party =====
+    function showPlayerTab(party) {
+      document.getElementById('tabChar').setAttribute('aria-pressed', String(!party));
+      document.getElementById('tabParty').setAttribute('aria-pressed', String(party));
+      document.getElementById('partyView').hidden = !party;
+      document.querySelector('.p-left').hidden = party;
+      document.querySelector('.p-right').hidden = party;
+      document.getElementById('tabLinks').hidden = party;
+      try { localStorage.setItem('p.tab', party ? 'party' : 'char'); } catch { /* abaikan */ }
+    }
+    document.getElementById('tabChar').addEventListener('click', () => showPlayerTab(false));
+    document.getElementById('tabParty').addEventListener('click', () => showPlayerTab(true));
+    try { if (localStorage.getItem('p.tab') === 'party') showPlayerTab(true); } catch { /* abaikan */ }
+    for (const a of document.querySelectorAll('#tabLinks a')) a.addEventListener('click', () => showPlayerTab(false));
+
+    /** Meter kecil hanya-baca (tab Party). */
+    function miniMeter(label, kind, v, max) {
+      return el('div', { class: 'mini-meter' },
+        el('div', { class: 'label' }, el('span', {}, label), el('span', { class: 'v' }, `${v} / ${max}`)),
+        el('div', { class: `bar ${kind}` }, el('div', { style: `width:${max ? Math.round((v / max) * 100) : 0}%` })));
+    }
+    let partySig = '';
+    function renderParty(state) {
+      const party = state.party || [];
+      document.getElementById('partyCount').textContent = party.length ? `(${party.length})` : '';
+      const sig = JSON.stringify(party);
+      if (sig === partySig) return;
+      partySig = sig;
+      const defs = new Map((state.rules.statuses || []).map((d) => [d.name, d]));
+      document.getElementById('partyGrid').replaceChildren(...(party.length ? party.map((m) => el('article', { class: 'card party-card' },
+        el('h3', {}, m.name),
+        el('div', { class: 'chips' },
+          el('span', { class: 'chip' }, m.class), el('span', { class: 'chip' }, `Level ${m.level}`),
+          m.dmPlayed ? el('span', { class: 'chip chip-dm' }, '🎲 DM') : m.player ? el('span', { class: 'chip' }, m.player) : ''),
+        miniMeter('HP', 'hp', m.hp, m.hpMax),
+        miniMeter('MP', 'mp', m.mp, m.mpMax),
+        m.statuses.length ? el('div', { class: 'st-list' }, m.statuses.map((r) => {
+          const d = defs.get(r.status);
+          const g = statusGroupOf(d);
+          return el('span', { class: `st ${g.cls}`, title: [d ? d.category || g.label : '', d && d.desc].filter(Boolean).join(' — ') },
+            el('b', {}, r.status), (d && d.maxStack > 1) ? el('span', { class: 'st-n' }, `×${r.stack}`) : '',
+            r.turns != null ? el('span', { class: 'st-t' }, `${r.turns} turn`) : '');
+        })) : '',
+        m.descr ? el('p', { class: 'party-desc' }, m.descr) : el('p', { class: 'party-desc muted small' }, 'Belum ada deskripsi.')))
+        : [el('p', { class: 'muted' }, 'Belum ada teman se-party.')]));
+    }
+
+    // ===== Dompet: pengajuan Bayar / Kirim ke teman (DM menyetujui) =====
+    const WREQ_STATE = { pending: 'menunggu DM', approved: 'disetujui', rejected: 'ditolak', cancelled: 'dibatalkan' };
+    const WREQ_CLS = { pending: 'rep-menunggu', approved: 'rep-diterapkan', rejected: 'rep-ditolak', cancelled: 'muted' };
+    const wallet = (() => {
+      const amountIn = el('input', { type: 'number', min: 1, max: 9999999, inputmode: 'numeric', class: 'qty', required: true, 'aria-label': 'Jumlah' });
+      const kindSel = el('select', { 'aria-label': 'Jenis' });
+      const noteIn = el('input', { maxlength: 300, placeholder: 'untuk apa? (mis. beli pedang)', 'aria-label': 'Keterangan' });
+      const head = el('div', { class: 'wallet-head' });
+      const list = el('ul');
+      const form = el('form', { class: 'wallet-form', onsubmit: async (e) => {
+        e.preventDefault();
+        const v = kindSel.value;
+        const ok = await send('walletRequest', v === 'bayar'
+          ? { kind: 'bayar', amount: amountIn.value, note: noteIn.value }
+          : { kind: 'kirim', toChar: v, amount: amountIn.value, note: noteIn.value });
+        if (ok) { amountIn.value = ''; noteIn.value = ''; }
+      } },
+      el('label', {}, 'Jenis', kindSel),
+      el('label', {}, 'Jumlah', amountIn),
+      el('label', { class: 'grow' }, 'Keterangan', noteIn),
+      el('button', { type: 'submit', class: 'primary' }, 'Ajukan ke DM'));
+      const hint = el('p', { class: 'muted small' }, 'Pemakaian uang diajukan ke DM dulu. Boleh sampai minus (utang) kalau DM setuju.');
+      const node = el('div', {}, el('div', { class: 'section-title' }, 'Dompet'), el('div', { class: 'card wallet-box' }, head, form, hint, list));
+      let optSig = '';
+      return {
+        node,
+        render(state) {
+          const c = state.campaign || {};
+          const cur = c.currencyShort || c.currencyName || 'G';
+          const w = state.character.wallet || 0;
+          head.replaceChildren(el('span', { class: 'muted small' }, c.currencyName || 'Uang'), el('strong', { class: w < 0 ? 'neg' : '' }, `${w} ${cur}${w < 0 ? ' (utang)' : ''}`));
+          form.hidden = !!state.asDM; hint.hidden = !!state.asDM; // DM mengubah dompet langsung di dashboard
+          const opts = [['bayar', 'Bayar / beli'], ...(state.party || []).map((m) => [m.id, `Kirim ke ${m.name}`])];
+          const sig = JSON.stringify(opts);
+          if (sig !== optSig) {
+            optSig = sig;
+            const keep = kindSel.value;
+            kindSel.replaceChildren(...opts.map(([v, t]) => el('option', { value: v }, t)));
+            if (opts.some(([v]) => v === keep)) kindSel.value = keep;
+          }
+          noteIn.required = kindSel.value === 'bayar';
+          list.replaceChildren(...(state.walletRequests || []).map((r) => el('li', {},
+            el('span', { class: 'grow' }, r.kind === 'kirim' ? `Kirim ${r.amount} ${cur} ke ${r.toName}` : `Bayar ${r.amount} ${cur}`,
+              r.note ? el('span', { class: 'muted' }, ` — ${r.note}`) : '', r.dmNote ? el('span', { class: 'muted' }, ` · DM: “${r.dmNote}”`) : ''),
+            el('span', { class: `chip ${WREQ_CLS[r.state]}` }, WREQ_STATE[r.state]),
+            r.state === 'pending' && !state.asDM ? el('button', { type: 'button', class: 'ghost small', onclick: () => send('walletRequestCancel', { id: r.id }) }, 'Batalkan') : '')));
+          list.hidden = !(state.walletRequests || []).length;
+        },
+        kindSel, noteIn,
+      };
+    })();
+    wallet.kindSel.addEventListener('change', () => { wallet.noteIn.required = wallet.kindSel.value === 'bayar'; });
+    document.getElementById('walletHost').append(wallet.node);
+
     const { send } = connect((state) => {
       if (state.error) { toast(state.error, 'error'); return; }
       if (state.role !== 'Pemain') { location.replace('/dm'); return; }
@@ -245,14 +358,16 @@
         rulesKey = key;
         document.getElementById('invHost').replaceChildren(); // kartu dibuat ulang → inventory lama dibuang dulu
         card = createCharCard(state.character, state.rules, send, {
-          inventory: state.inventory, statuses: state.statuses,
+          inventory: state.inventory, statuses: state.statuses, stats: state.stats, currency: moneyOf(state),
           inventoryHost: document.getElementById('invHost'), // kolom kanan (atau di bawah skill di HP)
           onCast: (skill) => openReport(skill.name, /\bheal/i.test(skill.desc || '') ? 'heal' : 'damage'),
         });
         document.getElementById('char').replaceChildren(card.root);
       } else {
-        card.update(state.character, state.inventory, state.statuses);
+        card.update(state.character, state.inventory, state.statuses, { stats: state.stats, currency: moneyOf(state) });
       }
+      renderParty(state);
+      wallet.render(state);
       const campName = state.campaign ? state.campaign.name : 'Tracker';
       if (!learnBox) { learnBox = createLearnBox(send); document.getElementById('learnHost').append(learnBox.node); }
       learnBox.render(state);

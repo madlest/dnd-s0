@@ -167,6 +167,61 @@ function createMeter(label, kind, onAdjust, opts = {}) {
   };
 }
 
+/**
+ * Kontrol angka "− [jumlah] + Set" (sama dengan HP/MP). onAdjust(value, mode 'delta'|'set') → Promise<boolean>.
+ * Kosong = 1 untuk − / +. Dipakai untuk stat & dompet.
+ */
+function amtControl(label, onAdjust) {
+  const input = el('input', { type: 'number', inputmode: 'numeric', placeholder: '1', class: 'amt', 'aria-label': `Jumlah ${label}` });
+  const amount = () => { const n = Number.parseInt(input.value, 10); return Number.isInteger(n) && n > 0 ? n : 1; };
+  const step = async (sign) => { if (await onAdjust(sign * amount(), 'delta')) input.value = ''; };
+  const doSet = async () => {
+    if (input.value === '') { input.focus(); toast(`Isi angka ${label} dulu, lalu tekan Set.`, 'error'); return; }
+    if (await onAdjust(input.value, 'set')) input.value = '';
+  };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doSet(); } });
+  const node = el('div', { class: 'adjust amt-row' },
+    el('button', { type: 'button', class: 'amt-btn', text: '−', 'aria-label': `Kurangi ${label}`, title: 'Kurangi sebanyak angka di kotak (kosong = 1)', onclick: () => step(-1) }),
+    input,
+    el('button', { type: 'button', class: 'amt-btn', text: '+', 'aria-label': `Tambah ${label}`, title: 'Tambah sebanyak angka di kotak (kosong = 1)', onclick: () => step(1) }),
+    el('button', { type: 'button', class: 'ghost small amt-set', text: 'Set', title: `Jadikan ${label} tepat angka di kotak`, onclick: doSet }));
+  return { node, input };
+}
+
+/**
+ * Modifier ala D&D dari skor (14 → +2). BELUM ditampilkan (keputusan 2026-11-29: angka saja dulu).
+ * TODO(rules): tampilkan kalau aturan DnD S0 memakai modifier (salinan di char-sheet.js: modifierOf).
+ */
+const statModifier = (score) => Math.floor((Number(score) - 10) / 2);
+
+/**
+ * Teks panjang yang bisa diubah (deskripsi karakter / catatan DM): tampilan + tombol Ubah → kotak teks + Simpan/Batal.
+ * Selama sedang diubah, teks baru dari server tidak menimpa ketikan.
+ * @returns {{ node, set(text), editing(): boolean }}
+ */
+function createTextBlock(label, { placeholder = '', empty = 'Belum ada.', canEdit = true, onSave }) {
+  let text = '';
+  let edit = false;
+  const node = el('div', { class: 'text-block' });
+  function draw() {
+    if (edit) {
+      const ta = el('textarea', { rows: 4, maxlength: 2000, placeholder, 'aria-label': label }, text);
+      const save = el('button', { type: 'button', class: 'primary small', onclick: async () => {
+        if (await onSave(ta.value)) { edit = false; text = ta.value.trim(); draw(); }
+      } }, 'Simpan');
+      node.replaceChildren(ta, el('div', { class: 'text-block-actions' }, save,
+        el('button', { type: 'button', class: 'ghost small', onclick: () => { edit = false; draw(); } }, 'Batal')));
+      ta.focus();
+      return;
+    }
+    node.replaceChildren(
+      text ? el('p', { class: 'text-block-body' }, text) : el('p', { class: 'muted small text-block-body' }, empty),
+      canEdit ? el('div', { class: 'text-block-actions' }, el('button', { type: 'button', class: 'ghost small', onclick: () => { edit = true; draw(); } }, text ? 'Ubah' : '+ Tulis')) : '');
+  }
+  draw();
+  return { node, set(t) { const n = t || ''; if (n === text) return; text = n; if (!edit) draw(); }, editing: () => edit };
+}
+
 // Item inventori yang sedang terbuka, per karakter (bertahan walau kartu dibuat ulang).
 const INV_OPEN = new Map();
 
@@ -186,7 +241,54 @@ function createCharCard(initial, ruleset, send, opts = {}) {
   // --- Kepala ---
   const title = el('h2');
   const chips = el('div', { class: 'chips' });
-  statCard.append(el('div', { class: 'char-head' }, el('div', {}, title, chips)));
+  // Stat (atribut/substat) di kanan atas kartu. DM: klik stat / dompet → baris − [jumlah] + Set di bawah kepala kartu.
+  const attrBox = el('div', { class: 'attr-box' });
+  const pickRow = el('div', { class: 'attr-edit', hidden: true });
+  statCard.append(el('div', { class: 'char-head' }, el('div', { class: 'char-id' }, title, chips), attrBox), pickRow);
+  let statsNow = opts.stats || [];
+  let picked = null; // DM: 'wallet' atau id stat yang sedang diubah
+  let pickedSig = '';
+  const money = () => opts.currency || 'G';
+
+  function renderAttrs() {
+    const groups = [];
+    for (const s of statsNow) {
+      let g = groups.find((x) => x.name === s.group);
+      if (!g) groups.push(g = { name: s.group, list: [] });
+      g.list.push(s);
+    }
+    attrBox.hidden = !statsNow.length;
+    attrBox.replaceChildren(...groups.map((g, i) => el('div', { class: 'attr-group' },
+      i > 0 || g.name !== 'Atribut' ? el('div', { class: 'attr-group-name' }, g.name) : '',
+      el('div', { class: 'attr-grid' }, g.list.map((s) => {
+        const tip = [s.name, s.desc].filter(Boolean).join(' — ');
+        const inner = [el('span', { class: 'attr-k' }, s.short || s.name), el('span', { class: 'attr-v' }, String(s.value))];
+        return opts.dm
+          ? el('button', { type: 'button', class: 'attr-tile', title: `${tip} (klik untuk mengubah)`, 'aria-pressed': String(picked === s.id),
+            onclick: () => { picked = picked === s.id ? null : s.id; renderAttrs(); renderPick(); } }, inner)
+          : el('div', { class: 'attr-tile', title: tip }, inner);
+      })))));
+  }
+
+  /** Baris ubah angka untuk stat/dompet yang dipilih DM. */
+  function renderPick() {
+    if (!opts.dm) return;
+    const s = picked === 'wallet' ? null : statsNow.find((x) => x.id === picked);
+    if (picked !== 'wallet' && !s) picked = null;
+    pickRow.hidden = picked == null;
+    if (picked == null) { pickedSig = ''; return; }
+    const label = s ? s.short || s.name : 'Dompet';
+    const cur = s ? `${s.name}: ${s.value}${s.min != null || s.max != null ? ` (${s.min ?? '…'}–${s.max ?? '…'})` : ''}` : `Dompet: ${ch.wallet} ${money()}${ch.wallet < 0 ? ' (utang)' : ''}`;
+    const sig = String(picked);
+    if (pickedSig === sig) { pickRow.querySelector('.attr-edit-cur').textContent = cur; return; }
+    pickedSig = sig;
+    const ctl = amtControl(label, (value, mode) => (s
+      ? send('statSet', { charId: ch.id, statId: s.id, value, mode })
+      : send('walletAdjust', { charId: ch.id, value, mode })));
+    pickRow.replaceChildren(el('span', { class: 'attr-edit-cur' }, cur), ctl.node,
+      el('button', { type: 'button', class: 'ghost small', 'aria-label': 'Tutup', title: 'Tutup', onclick: () => { picked = null; renderAttrs(); renderPick(); } }, '✕'));
+    ctl.input.focus({ preventScroll: true });
+  }
 
   // --- Mekanik class (mis. Tenet Paladin, Crest Magician): penghitung khusus ---
   // Status dengan kolom "Class" hanya untuk class itu (server juga menolak class lain).
@@ -231,6 +333,21 @@ function createCharCard(initial, ruleset, send, opts = {}) {
       (value, mode) => send('adjust', { charId: ch.id, stat, value, mode }), { slider: opts.dm });
     statCard.append(meters[stat].node);
   }
+
+  // --- Deskripsi (pemain & DM; terlihat teman di tab Party) + catatan DM (DM saja) ---
+  const descBlock = createTextBlock('Deskripsi', {
+    placeholder: 'Penampilan, latar belakang, sifat… (terlihat teman se-party)', empty: 'Belum ada deskripsi.',
+    onSave: (text) => send('charText', { charId: ch.id, field: 'descr', text }),
+  });
+  const notesBlock = opts.dm ? createTextBlock('Catatan DM', {
+    placeholder: 'Rahasia, rencana plot… (tidak pernah terlihat pemain)', empty: 'Belum ada catatan.',
+    onSave: (text) => send('charText', { charId: ch.id, field: 'dmNotes', text }),
+  }) : null;
+  const descPeek = el('span', { class: 'muted small desc-peek' });
+  statCard.append(el('details', { class: 'fold desc-fold' },
+    el('summary', {}, opts.dm ? 'Deskripsi & catatan DM' : 'Deskripsi', descPeek),
+    descBlock.node,
+    notesBlock ? el('div', { class: 'dm-notes' }, el('div', { class: 'small-title muted small' }, '🔒 Catatan DM (hanya DM)'), notesBlock.node) : ''));
 
   // --- Inventory ---
   let invSection = null;
@@ -597,6 +714,19 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     }
     title.textContent = ch.char_name || ch.id;
     if (extra.skillView) view = extra.skillView;
+    if (extra.stats) statsNow = extra.stats;
+    if (extra.currency) opts.currency = extra.currency;
+    renderAttrs();
+    renderPick();
+    descBlock.set(ch.descr);
+    if (notesBlock) notesBlock.set(ch.dm_notes);
+    descPeek.textContent = ch.descr ? ` · ${ch.descr.length > 60 ? `${ch.descr.slice(0, 60)}…` : ch.descr}` : '';
+    const wallet = ch.wallet || 0;
+    const walletText = `💰 ${wallet} ${money()}`;
+    const walletChip = opts.dm
+      ? el('button', { type: 'button', class: `chip wallet-chip${wallet < 0 ? ' neg' : ''}`, 'aria-pressed': String(picked === 'wallet'), title: 'Dompet (klik untuk mengubah)',
+        onclick: () => { picked = picked === 'wallet' ? null : 'wallet'; renderAttrs(); renderPick(); update(ch); } }, walletText)
+      : el('span', { class: `chip wallet-chip${wallet < 0 ? ' neg' : ''}`, title: wallet < 0 ? 'Dompet (minus = utang)' : 'Dompet' }, walletText);
     const lvl = (d) => el('button', { type: 'button', class: 'lv-btn', 'aria-label': d > 0 ? 'Naik level' : 'Turun level', disabled: (d < 0 ? ch.level <= 1 : ch.level >= 99) || null,
       onclick: () => send('charLevel', { charId: ch.id, delta: d }) }, d > 0 ? '+' : '−');
     const sp = (d) => el('button', { type: 'button', class: 'lv-btn', 'aria-label': d > 0 ? 'Tambah skill point' : 'Kurangi skill point', disabled: (d < 0 && !ch.skill_points) || null,
@@ -606,6 +736,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
       opts.dm ? el('span', { class: 'chip lv-chip' }, lvl(-1), `Level ${ch.level}`, lvl(1)) : el('span', { class: 'chip', text: `Level ${ch.level}` }),
       opts.dm ? el('span', { class: 'chip lv-chip', title: 'Skill point (untuk "Pelajari skill")' }, sp(-1), `SP ${ch.skill_points || 0}`, sp(1))
         : ch.skill_points ? el('span', { class: 'chip sp-chip', text: `Skill point ${ch.skill_points}` }) : '',
+      walletChip,
       opts.showPlayer && ch.player_name ? el('span', { class: 'chip', text: ch.player_name }) : '',
     );
     meters.hp.set(ch.hp, ch.hp_max);

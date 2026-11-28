@@ -7,6 +7,7 @@ const { Server } = require('socket.io');
 const rules = require('./rules');
 const skillEdit = require('./skill-edit');
 const charSkills = require('./char-skills');
+const sheet = require('./char-sheet');
 const { db, stmt, login, whoIs, logout, seedIfEmpty, seedInventoryIfEmpty, ensureDefaultEncounter, firstCampaignId, worldOf, adminCodeJustCreated } = require('./db');
 const actions = require('./actions');
 const defs = require('./defs');
@@ -189,7 +190,10 @@ function playerState(charId) {
   return {
     role: 'Pemain',
     campaign: campaignInfo(camp),
-    character,
+    character: sheet.playerChar(character), // TANPA catatan DM
+    stats: sheet.statsOf(character), // stat (atribut/substat) karakter ini saja
+    party: sheet.partyOf(character), // tab Party: teman se-campaign (HP/MP/status/deskripsi saja)
+    walletRequests: sheet.q.reqOfChar.all(charId).map(sheet.walletReqOut),
     // Item & status dari dunia campaign. Item: lore DM-only/terkunci & syarat evolusi tidak dikirim.
     rules: { ...charSkills.viewFor(character), items: defs.playerItems(camp.world_id, camp.id, charId), statuses: defs.statuses(camp.world_id) },
     inventory: stmt.invFor.all(charId),
@@ -239,6 +243,13 @@ function dmState(cid) {
     // Skill milik tiap karakter (dihitung server: class + diberikan/dipelajari, kunci & syarat level).
     charSkills: Object.fromEntries(stmt.allChars.all(cid).filter((c) => !c.archived).map((c) => [c.id, charSkills.viewFor(c)])),
     skillDefs: skillEdit.list(worldOf(cid)), // DM-ONLY: tab Data bagian Skill (termasuk Extra Skill & yang hilang)
+    statDefs: sheet.stats(worldOf(cid)), // tab Data bagian Stat
+    charStats: Object.fromEntries(stmt.allChars.all(cid).filter((c) => !c.archived).map((c) => [c.id, sheet.statsOf(c)])),
+    otherWorlds: stmt.worldAll.all().filter((w) => w.id !== worldOf(cid)).map((w) => ({ id: w.id, name: w.name })), // impor stat dari dunia lain
+    walletRequests: sheet.q.reqPending.all(cid).map((r) => {
+      const c = stmt.getChar.get(r.char_id);
+      return { ...sheet.walletReqOut(r), charName: c ? c.char_name || c.id : r.char_id, wallet: c ? c.wallet : 0 };
+    }),
     unlocks: defs.unlocksOf(cid), // DM-ONLY: lore yang sudah dibuka (per karakter / seluruh campaign)
     log: stmt.recentLog.all(cid, 50),
     encounters: stmt.encAll.all(cid).map((enc) => ({ // DM-ONLY: termasuk catatan DM
@@ -299,10 +310,12 @@ function broadcastAll() {
   broadcastAdmin();
 }
 
-function broadcastChange(cid, charId) {
-  io.to(dmRoom(cid)).emit('state', dmState(cid));
-  const ch = stmt.getChar.get(charId);
-  if (ch && ch.campaign_id === cid) io.to(`char:${charId}`).emit('state', playerState(charId));
+/**
+ * Satu karakter berubah. Tetap dikirim ke SEMUA pemain campaign: tab Party menampilkan HP/MP/status teman.
+ * (Campaign kecil, jadi murah.) charId tetap dicatat untuk kejelasan pemanggil.
+ */
+function broadcastChange(cid, _charId) {
+  broadcastCampaign(cid);
 }
 
 function broadcastAdmin() {
@@ -402,7 +415,8 @@ io.on('connection', (socket) => {
   socket.on('reportResolve', handle(actions.reportResolve));
   socket.on('enemyMove', handle(actions.enemyMove));
   socket.on('logRemove', handle(actions.logRemove));
-  for (const ev of ['campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillOrder', 'skillPoints', 'skillRequest', 'skillRequestCancel', 'skillRequestResolve', 'skillRespec', 'loreUnlock', 'itemEvolve']) socket.on(ev, handle(actions[ev]));
+  for (const ev of ['campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillOrder', 'skillPoints', 'skillRequest', 'skillRequestCancel', 'skillRequestResolve', 'skillRespec', 'loreUnlock', 'itemEvolve',
+    'statCopyWorld', 'statSet', 'charText', 'walletAdjust', 'walletRequest', 'walletRequestCancel', 'walletRequestResolve']) socket.on(ev, handle(actions[ev]));
   for (const ev of ['encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encAddEnemy', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction']) {
     socket.on(ev, handle(actions[ev]));
   }

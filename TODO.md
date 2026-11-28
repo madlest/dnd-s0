@@ -1,6 +1,6 @@
 # TODO — Revisi Tracker
 
-Diperbarui 2026-11-29. Status: `[ ]` belum · `[~]` sebagian · `?` perlu diperjelas pemilik repo dulu.
+Diperbarui 2026-11-29 (nomor 3 selesai). Status: `[ ]` belum · `[~]` sebagian · `?` perlu diperjelas pemilik repo dulu.
 Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi). Rencana database: `docs/rencana-database.md`.
 
 ## Urutan kerja
@@ -25,10 +25,10 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 
 ### 3. Karakter (tahap 4)
 
-- [ ] **Atribut** STR, DEX, CON, INT, WIS, CHA (daftar per dunia) + **substat** ? (daftarnya belum ada) — **kanan atas** kartu, kontrol − [jumlah] + Set.
-- [ ] **Deskripsi / lore karakter**.
-- [ ] **Dompet** dalam mata uang campaign (Efek Pakai bisa `+5 Gold`).
-- [ ] **Revisi opsi edit** di halaman pemain & DM (siapa boleh mengubah apa).
+- [x] **Stat** per dunia (tab Data → Stat; isi awal STR–CHA nilai 10; kelompok Atribut/Substat; **Impor dari dunia lain**) — **kanan atas** kartu; DM klik stat → − [jumlah] + Set. Angka saja (fungsi modifier disiapkan, `TODO(rules)`).
+- [x] **Deskripsi** (pemain & DM) + **Catatan DM** (DM saja). Tab **Party** di halaman pemain: HP, MP, status, deskripsi teman (tanpa skill/inventori/stat/dompet).
+- [x] **Dompet** (boleh minus = utang): DM ubah langsung; pemain **Ajukan** Bayar / Kirim ke teman → DM setujui/tolak. Efek Pakai `+5 Gold`.
+- [x] **Revisi opsi edit**: tetap seperti sekarang (keputusan 2026-11-29).
 
 ### 4. Google Sheet jadi salinan saja
 
@@ -60,7 +60,7 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 
 ## Pertanyaan untuk pemilik repo
 
-- Substat DnD S0: apa saja?
+- Substat DnD S0: apa saja? (tracker siap: DM tambah di tab Data → Stat, kelompok "Substat")
 - Tag NPC: perlu jenis sendiri, atau cukup "Dimainkan DM" + musuh?
 
 ## Selesai

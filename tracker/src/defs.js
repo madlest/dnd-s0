@@ -97,10 +97,12 @@ class DefError extends Error {}
 //   +15 HP / -5 HP / +10 MP / -3 MP   → ubah HP/MP pemakai (dibatasi 0..maks)
 //   +Regen 2t / +Regen                → pasang status (turn opsional; status harus ada di daftar dunia)
 //   -Racun                            → lepas status
+//   +5 Gold / -3 G / +5 uang          → dompet pemakai (mata uang campaign; nama/singkatan mata uang campaign dunia ini, atau "uang")
 // TODO(rules): dadu (mis. "+1d6 HP") belum dihitung otomatis — tulis di Deskripsi, ubah HP manual.
 const RES_RE = /^([+-])\s*(\d{1,4})\s*(HP|MP)$/i;
 const ST_ADD_RE = /^\+\s*(.+?)(?:\s+(\d{1,2})\s*t(?:urn)?)?$/i;
 const ST_DEL_RE = /^-\s*(.+)$/;
+const MONEY_RE = /^([+-])\s*(\d{1,7})\s*([A-Za-z\u00C0-\u024F]+)$/;
 
 /** Urai teks Efek Pakai (tanpa memeriksa nama status). */
 function parseEffects(text) {
@@ -110,7 +112,9 @@ function parseEffects(text) {
     if (!part) continue;
     let m = RES_RE.exec(part);
     if (m) { out.push({ type: m[3].toLowerCase(), amount: Number(m[2]) * (m[1] === '-' ? -1 : 1) }); continue; }
-    // Angka + satuan selain HP/MP (mis. "+5 emas", "+1d6 HP") belum didukung.
+    // Angka + satu kata lain = mata uang (diperiksa saat disimpan: cleanUseEffect). Dadu ("+1d6 HP") belum didukung.
+    m = MONEY_RE.exec(part);
+    if (m) { out.push({ type: 'money', amount: Number(m[2]) * (m[1] === '-' ? -1 : 1), unit: m[3] }); continue; }
     if (/^[+-]\s*\d/.test(part)) { out.push({ type: 'bad', text: part }); continue; }
     m = ST_ADD_RE.exec(part);
     if (m) { out.push({ type: 'status+', status: m[1].trim(), turns: m[2] ? Number(m[2]) : null }); continue; }
@@ -124,6 +128,7 @@ function parseEffects(text) {
 /** Teks rapi dari efek: "+15 HP; +Regen 2t". */
 function effectsText(list) {
   return list.map((e) => (e.type === 'hp' || e.type === 'mp' ? `${e.amount > 0 ? '+' : ''}${e.amount} ${e.type.toUpperCase()}`
+    : e.type === 'money' ? `${e.amount > 0 ? '+' : ''}${e.amount} ${e.unit}`
     : e.type === 'status+' ? `+${e.status}${e.turns ? ` ${e.turns}t` : ''}` : `-${e.status}`)).join('; ');
 }
 
@@ -131,7 +136,13 @@ function effectsText(list) {
 function cleanUseEffect(worldId, text) {
   const list = parseEffects(txt(text, 300, 'Efek pakai'));
   for (const e of list) {
-    if (e.type === 'bad') throw new DefError(`Efek pakai "${e.text}" tidak dikenal (angka hanya untuk HP/MP; dadu belum didukung). Contoh: +15 HP; +10 MP; +Regen 2t; -Racun`);
+    if (e.type === 'bad') throw new DefError(`Efek pakai "${e.text}" tidak dikenal (dadu belum didukung). Contoh: +15 HP; +10 MP; +5 Gold; +Regen 2t; -Racun`);
+    if (e.type === 'money') {
+      const words = currencyWords(worldId);
+      const hit = words.find((w) => w.toLowerCase() === e.unit.toLowerCase());
+      if (!hit) throw new DefError(`Efek pakai "${e.amount > 0 ? '+' : ''}${e.amount} ${e.unit}": satuan tidak dikenal. Pakai HP, MP, atau mata uang (${words.join(' / ')}).`);
+      e.unit = hit;
+    }
     if (e.type === 'status+' || e.type === 'status-') {
       const st = q.statusByName.get(worldId, e.status);
       if (!st) throw new DefError(`Status "${e.status}" di efek pakai tidak ada di daftar status dunia ini.`);
@@ -139,6 +150,14 @@ function cleanUseEffect(worldId, text) {
     }
   }
   return { text: effectsText(list), hp: list.filter((e) => e.type === 'hp').reduce((a, e) => a + e.amount, 0) };
+}
+
+/** Kata mata uang yang dikenal di dunia ini: nama & singkatan mata uang tiap campaign + "uang". */
+function currencyWords(worldId) {
+  const out = [];
+  for (const c of stmt.campOfWorld.all(worldId)) out.push(c.currency_name, c.currency_short);
+  out.push('uang');
+  return [...new Set(out.filter(Boolean))];
 }
 
 // ===== Bentuk data untuk aplikasi (sama dengan bentuk lama di rules.js, plus kolom baru) =====
