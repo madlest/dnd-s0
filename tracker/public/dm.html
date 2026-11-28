@@ -625,11 +625,13 @@
       box.dataset.sig = sig;
       box.replaceChildren(...reports.map((r) => {
         const inter = r.kind === 'interaksi';
-        const amount = inter ? null : el('input', { type: 'number', min: 0, max: 9999, class: 'qty', value: r.amount, placeholder: '0', 'aria-label': 'Jumlah' });
-        const status = el('input', { value: r.status, maxlength: 40, placeholder: 'status', 'aria-label': 'Status' });
+        const amount = inter ? null : el('input', { type: 'number', min: 0, max: 9999, value: r.amount, placeholder: '0', 'aria-label': r.kind === 'heal' ? 'Heal' : 'Damage' });
+        const status = el('input', { value: r.status, maxlength: 40, placeholder: inter ? 'mis. Takut, Terpikat' : 'mis. Stun', 'aria-label': 'Status' });
         const statusBox = el('span', { class: 'st-name' }, status);
         attachStatusPicker(status, () => (last ? last.rules.statuses : []));
-        const turns = el('input', { type: 'number', min: 1, max: 99, class: 'qty', value: r.turns ?? '', placeholder: '∞', 'aria-label': 'Turn' });
+        const turns = el('input', { type: 'number', min: 1, max: 99, value: r.turns ?? '', placeholder: 'tanpa batas', 'aria-label': 'Lama status (turn); kosong = tanpa batas', title: 'Berapa turn status bertahan. Kosong = tanpa batas.' });
+        /** Kotak isian berlabel (label kecil di atas, seperti form pemain). */
+        const field = (label, input, cls = '') => el('label', { class: `rep-f ${cls}` }, el('span', {}, label), input);
         // Interaksi: tanpa damage/heal; DM boleh memasang status (kosong = diterima tanpa efek).
         const apply = el('button', { type: 'button', class: 'primary small' }, inter ? 'Terima' : r.hit ? 'Terapkan' : 'Oke (meleset)');
         apply.addEventListener('click', () => send('reportResolve', inter
@@ -644,10 +646,13 @@
             r.roll != null ? el('span', { class: 'chip small', title: 'Angka dadu dari meja' }, `🎲 ${r.roll}`) : '',
             el('span', { class: 'muted small' }, ` ${r.encounter}`),
             r.note ? el('div', { class: inter ? 'rep-note' : 'muted small' }, inter ? `“${r.note}”` : `Catatan: ${r.note}`) : ''),
-          inter || r.hit ? el('div', { class: 'report-edit' },
-            inter ? el('span', { class: 'small muted' }, 'Status (opsional)') : el('span', { class: 'small muted' }, r.kind === 'heal' ? 'Heal' : 'Damage'),
-            amount || '', statusBox, turns) : '',
-          el('div', { class: 'report-btns' }, apply, reject));
+          el('div', { class: 'report-edit' },
+            inter || r.hit ? [
+              amount ? field(r.kind === 'heal' ? 'Heal' : 'Damage', amount, 'num') : '',
+              field(inter ? 'Pasang status (opsional)' : 'Status (opsional)', statusBox, 'grow'),
+              field('Lama (turn)', turns, 'turns'),
+            ] : el('span', { class: 'muted small grow' }, 'Meleset — tidak ada perubahan.'),
+            el('div', { class: 'report-btns' }, apply, reject)));
       }));
     }
 
