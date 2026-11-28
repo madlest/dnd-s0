@@ -731,6 +731,10 @@ label.check { display: inline-flex; flex-direction: row; align-items: center; ga
 .bulk-targets label.check { min-height: 28px; align-self: auto; }
 /* Tab Musuh: pilihan encounter di judul */
 .enemy-enc { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-left: auto; }
+/* Baris judul Musuh: beri jarak ke form di bawahnya (di HP tombol "Hapus semua" turun ke baris sendiri). */
+.section-row:not(.log-head) { margin-bottom: 12px; }
+.section-row:not(.log-head) .section-title { margin-bottom: 0; }
+@media (max-width: 560px) { #clearEnemies { margin-left: auto; } }
 
 /* Campaign */
 .camp-chip { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
