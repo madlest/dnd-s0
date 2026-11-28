@@ -51,6 +51,7 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 - [ ] **Cap** status — `TODO(rules)`, menunggu aturan.
 - [ ] Tag karakter **NPC** ? — sementara cukup "Dimainkan DM" (party) / musuh.
 - [ ] Siapkan untuk **long campaign**; tunggu feedback playtest.
+- [ ] **Ekspor Class Lists dari database → markdown** (format note Class Lists, tanpa Extra Skill) untuk disalin-tempel ke HackMD. **Tanpa token API** (keputusan pemilik repo 2026-11-29).
 
 ### Perawatan kode
 
