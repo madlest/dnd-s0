@@ -1,0 +1,358 @@
+// defs.js — data master MILIK DUNIA: item & status (tahap 2 docs/rencana-database.md).
+// Diedit di tab "Data" dashboard DM (+ impor/ekspor CSV). Google Sheet hanya salinan satu arah.
+// Semua campaign di dunia yang sama memakai daftar yang sama. Isi sesi (inventori, status aktif) tetap per campaign.
+const { db, stmt, worldOf } = require('./db');
+const rules = require('./rules');
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS item_defs (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    world_id        INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+    name            TEXT NOT NULL,
+    category        TEXT NOT NULL DEFAULT '',
+    effect          TEXT NOT NULL DEFAULT '',
+    heal_hp         INTEGER NOT NULL DEFAULT 0,
+    usable          INTEGER NOT NULL DEFAULT 1,  -- bisa ditekan "Pakai"
+    consumable      INTEGER NOT NULL DEFAULT 1,  -- habis dipakai (jumlah −1)
+    price           INTEGER,                     -- harga dalam mata uang campaign (kosong = tidak dijual)
+    lore            TEXT NOT NULL DEFAULT '',    -- kutipan/keterangan tambahan (bisa dilipat)
+    lore_visibility TEXT NOT NULL DEFAULT 'semua' CHECK (lore_visibility IN ('semua', 'dm', 'terkunci')),
+    contributor     TEXT NOT NULL DEFAULT '',    -- "Dititipkan oleh" (item titipan developer/viewer)
+    evolves_to      TEXT NOT NULL DEFAULT '',    -- item evolving: berubah jadi item ini saat DM memicu (nama item)
+    evolve_note     TEXT NOT NULL DEFAULT '',    -- DM-ONLY: syarat/pemicu evolusi
+    tags            TEXT NOT NULL DEFAULT '',
+    UNIQUE (world_id, name COLLATE NOCASE)
+  );
+  CREATE TABLE IF NOT EXISTS status_defs (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    world_id  INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+    name      TEXT NOT NULL,
+    category  TEXT NOT NULL DEFAULT '',   -- Buff / Debuff / DoT / Mekanik Class / lainnya
+    descr     TEXT NOT NULL DEFAULT '',
+    max_stack INTEGER,                    -- kosong = tidak bertumpuk
+    classes   TEXT NOT NULL DEFAULT '',   -- status khusus class (pisah koma); kosong = semua
+    UNIQUE (world_id, name COLLATE NOCASE)
+  );
+  CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+`);
+
+const q = {
+  items: db.prepare('SELECT * FROM item_defs WHERE world_id = ? ORDER BY name COLLATE NOCASE'),
+  item: db.prepare('SELECT * FROM item_defs WHERE id = ?'),
+  itemByName: db.prepare('SELECT * FROM item_defs WHERE world_id = ? AND name = ? COLLATE NOCASE'),
+  itemInsert: db.prepare(`INSERT INTO item_defs (world_id, name, category, effect, heal_hp, usable, consumable, price, lore, lore_visibility, contributor, evolves_to, evolve_note, tags)
+    VALUES (@world_id, @name, @category, @effect, @heal_hp, @usable, @consumable, @price, @lore, @lore_visibility, @contributor, @evolves_to, @evolve_note, @tags)`),
+  itemUpdate: db.prepare(`UPDATE item_defs SET name = @name, category = @category, effect = @effect, heal_hp = @heal_hp, usable = @usable,
+    consumable = @consumable, price = @price, lore = @lore, lore_visibility = @lore_visibility, contributor = @contributor,
+    evolves_to = @evolves_to, evolve_note = @evolve_note, tags = @tags WHERE id = @id`),
+  itemDelete: db.prepare('DELETE FROM item_defs WHERE id = ?'),
+  statuses: db.prepare('SELECT * FROM status_defs WHERE world_id = ? ORDER BY name COLLATE NOCASE'),
+  status: db.prepare('SELECT * FROM status_defs WHERE id = ?'),
+  statusByName: db.prepare('SELECT * FROM status_defs WHERE world_id = ? AND name = ? COLLATE NOCASE'),
+  statusInsert: db.prepare(`INSERT INTO status_defs (world_id, name, category, descr, max_stack, classes)
+    VALUES (@world_id, @name, @category, @descr, @max_stack, @classes)`),
+  statusUpdate: db.prepare(`UPDATE status_defs SET name = @name, category = @category, descr = @descr, max_stack = @max_stack,
+    classes = @classes WHERE id = @id`),
+  statusDelete: db.prepare('DELETE FROM status_defs WHERE id = ?'),
+  kvGet: db.prepare('SELECT value FROM kv WHERE key = ?'),
+  kvSet: db.prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value'),
+  // Ganti nama → isi sesi semua campaign di dunia itu ikut diganti.
+  invRename: db.prepare(`UPDATE OR REPLACE inventory SET item = ? WHERE item = ? AND char_id IN
+    (SELECT c.id FROM characters c JOIN campaigns k ON k.id = c.campaign_id WHERE k.world_id = ?)`),
+  statusRenameChar: db.prepare(`UPDATE OR IGNORE status_active SET status = ? WHERE status = ? AND target_type = 'char' AND target_id IN
+    (SELECT c.id FROM characters c JOIN campaigns k ON k.id = c.campaign_id WHERE k.world_id = ?)`),
+  statusRenameEnemy: db.prepare(`UPDATE OR IGNORE status_active SET status = ? WHERE status = ? AND target_type = 'enemy' AND target_id IN
+    (SELECT CAST(e.id AS TEXT) FROM enemies e JOIN campaigns k ON k.id = e.campaign_id WHERE k.world_id = ?)`),
+};
+
+class DefError extends Error {}
+
+// ===== Bentuk data untuk aplikasi (sama dengan bentuk lama di rules.js, plus kolom baru) =====
+
+const splitList = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
+
+function itemOut(r) {
+  return {
+    id: r.id, name: r.name, category: r.category, effect: r.effect, healHp: r.heal_hp,
+    usable: !!r.usable, notUsable: !r.usable, consumable: !!r.consumable, price: r.price,
+    lore: r.lore, loreVisibility: r.lore_visibility, contributor: r.contributor,
+    evolvesTo: r.evolves_to, evolveNote: r.evolve_note, tags: splitList(r.tags),
+  };
+}
+
+function statusOut(r) {
+  return { id: r.id, name: r.name, category: r.category, desc: r.descr, maxStack: r.max_stack, classes: splitList(r.classes) };
+}
+
+/** Semua item dunia (untuk DM: lengkap, termasuk lore DM-only & syarat evolusi). */
+function items(worldId) {
+  importLegacy(worldId);
+  return q.items.all(worldId).map(itemOut);
+}
+
+/**
+ * Item untuk PEMAIN. Lore "dm" tidak dikirim; lore "terkunci" diganti tanda terkunci (tampil "???").
+ * Syarat evolusi (DM-ONLY) & tujuan evolusi tidak pernah dikirim.
+ * TODO(unlock): lore terkunci yang sudah dibuka DM (revamp inventori) dikirim apa adanya.
+ */
+function playerItems(worldId) {
+  return items(worldId).map(({ evolveNote, evolvesTo, ...it }) => {
+    if (it.loreVisibility === 'dm') return { ...it, lore: '', loreVisibility: 'semua' };
+    if (it.loreVisibility === 'terkunci') return { ...it, lore: '', loreLocked: true, loreVisibility: 'semua' };
+    return it;
+  });
+}
+
+function statuses(worldId) {
+  importLegacy(worldId);
+  return q.statuses.all(worldId).map(statusOut);
+}
+
+function getItem(worldId, name) {
+  importLegacy(worldId);
+  const r = q.itemByName.get(worldId, String(name ?? '').trim());
+  return r ? itemOut(r) : null;
+}
+
+function getStatus(worldId, name) {
+  importLegacy(worldId);
+  const r = q.statusByName.get(worldId, String(name ?? '').trim());
+  return r ? statusOut(r) : null;
+}
+
+/** Dunia dari campaign. */
+const worldOfCampaign = (campaignId) => worldOf(campaignId);
+
+// ===== Isi awal: daftar lama (Sheet tab Item/Status atau data contoh) → dunia, SEKALI per dunia =====
+
+function importLegacy(worldId) {
+  if (worldId == null) return;
+  const key = `defs:imported:${worldId}`;
+  if (q.kvGet.get(key)) return;
+  // Hanya dunia pertama yang mewarisi daftar lama; dunia baru mulai kosong (diisi DM / impor CSV).
+  const first = stmt.worldAll.all()[0];
+  db.transaction(() => {
+    q.kvSet.run(key, new Date().toISOString());
+    if (!first || first.id !== worldId) return;
+    const raw = rules.getRaw() || {};
+    for (const it of raw.items || []) {
+      if (q.itemByName.get(worldId, it.name)) continue;
+      q.itemInsert.run({
+        world_id: worldId, name: it.name, category: '', effect: it.effect || '', heal_hp: it.healHp || 0,
+        usable: it.notUsable ? 0 : 1, consumable: it.notUsable ? 0 : 1, price: null, lore: '', lore_visibility: 'semua',
+        contributor: '', evolves_to: '', evolve_note: '', tags: '',
+      });
+    }
+    for (const st of raw.statuses || []) {
+      if (q.statusByName.get(worldId, st.name)) continue;
+      q.statusInsert.run({
+        world_id: worldId, name: st.name, category: st.category || '', descr: st.desc || '',
+        max_stack: st.maxStack && st.maxStack > 1 ? st.maxStack : null, classes: (st.classes || []).join(', '),
+      });
+    }
+  })();
+}
+
+// ===== Pemeriksaan isian (dipakai form Data, impor CSV) =====
+
+const isYes = (s) => /^(ya|y|true|1|iya|yes)$/i.test(s);
+const isNo = (s) => /^(tidak|no|n|false|0|t)$/i.test(s);
+
+function txt(v, max, what, required = false) {
+  const s = String(v ?? '').replace(/\r\n?/g, '\n').trim();
+  if (required && !s) throw new DefError(`${what} wajib diisi.`);
+  if (s.length > max) throw new DefError(`${what} terlalu panjang (maks. ${max} karakter).`);
+  return s;
+}
+function int(v, min, max, what, blank) {
+  const s = String(v ?? '').trim();
+  if (s === '') return blank;
+  if (!/^-?\d+$/.test(s)) throw new DefError(`${what} harus angka bulat.`);
+  const n = Number(s);
+  if (n < min || n > max) throw new DefError(`${what} harus ${min}–${max}.`);
+  return n;
+}
+function bool(v, what, blank) {
+  if (typeof v === 'boolean') return v;
+  const s = String(v ?? '').trim();
+  if (s === '') return blank;
+  if (isYes(s)) return true;
+  if (isNo(s)) return false;
+  throw new DefError(`${what} harus Ya atau Tidak.`);
+}
+const VIS = { semua: 'semua', '': 'semua', dm: 'dm', 'dm saja': 'dm', terkunci: 'terkunci', kunci: 'terkunci', locked: 'terkunci' };
+function visibility(v) {
+  const s = String(v ?? '').trim().toLowerCase();
+  if (!(s in VIS)) throw new DefError('Visibilitas lore harus semua, DM, atau terkunci.');
+  return VIS[s];
+}
+const cleanTags = (v) => splitList(txt(v, 200, 'Tag')).map((t) => t.replace(/^#/, '').toLowerCase()).filter((t, i, a) => a.indexOf(t) === i).join(', ');
+
+/**
+ * Nilai item dari form/CSV. Kunci boleh nama kolom (CSV: "Nama", "Pulih HP", …) atau nama field (name, healHp, …).
+ * Kolom yang tidak ada → nilai lama (cur) atau bawaan.
+ */
+const ITEM_COLS = {
+  name: ['name', 'Nama'], category: ['category', 'Kategori'], effect: ['effect', 'Efek'], healHp: ['healHp', 'Pulih HP'],
+  usable: ['usable', 'Bisa Dipakai'], consumable: ['consumable', 'Habis Dipakai'], price: ['price', 'Harga'],
+  lore: ['lore', 'Lore'], loreVisibility: ['loreVisibility', 'Visibilitas Lore'], contributor: ['contributor', 'Dititipkan Oleh'],
+  evolvesTo: ['evolvesTo', 'Berevolusi Jadi'], evolveNote: ['evolveNote', 'Syarat Evolusi'], tags: ['tags', 'Tag'],
+};
+const STATUS_COLS = {
+  name: ['name', 'Nama'], category: ['category', 'Kategori'], desc: ['desc', 'Deskripsi'], maxStack: ['maxStack', 'Maks Stack'], classes: ['classes', 'Class'],
+};
+function pickCols(values, cols) {
+  const out = {};
+  for (const [k, names] of Object.entries(cols)) {
+    for (const n of names) if (values && Object.prototype.hasOwnProperty.call(values, n)) { out[k] = values[n]; break; }
+  }
+  return out;
+}
+
+function itemRow(worldId, values, cur) {
+  const v = pickCols(values, ITEM_COLS);
+  const has = (k) => k in v;
+  const tagIn = Array.isArray(v.tags) ? v.tags.join(', ') : v.tags;
+  return {
+    world_id: worldId,
+    name: has('name') || !cur ? txt(v.name, 60, 'Nama item', true) : cur.name,
+    category: has('category') ? txt(v.category, 40, 'Kategori') : cur?.category ?? '',
+    effect: has('effect') ? txt(v.effect, 300, 'Efek') : cur?.effect ?? '',
+    heal_hp: has('healHp') ? int(v.healHp, 0, 9999, 'Pulih HP', 0) : cur?.heal_hp ?? 0,
+    usable: (has('usable') ? bool(v.usable, 'Bisa Dipakai', true) : cur ? !!cur.usable : true) ? 1 : 0,
+    consumable: (has('consumable') ? bool(v.consumable, 'Habis Dipakai', true) : cur ? !!cur.consumable : true) ? 1 : 0,
+    price: has('price') ? int(v.price, 0, 9999999, 'Harga', null) : cur?.price ?? null,
+    lore: has('lore') ? txt(v.lore, 2000, 'Lore') : cur?.lore ?? '',
+    lore_visibility: has('loreVisibility') ? visibility(v.loreVisibility) : cur?.lore_visibility ?? 'semua',
+    contributor: has('contributor') ? txt(v.contributor, 60, 'Dititipkan oleh') : cur?.contributor ?? '',
+    evolves_to: has('evolvesTo') ? txt(v.evolvesTo, 60, 'Berevolusi jadi') : cur?.evolves_to ?? '',
+    evolve_note: has('evolveNote') ? txt(v.evolveNote, 300, 'Syarat evolusi') : cur?.evolve_note ?? '',
+    tags: has('tags') ? cleanTags(tagIn) : cur?.tags ?? '',
+  };
+}
+
+function statusRow(worldId, values, cur) {
+  const v = pickCols(values, STATUS_COLS);
+  const has = (k) => k in v;
+  let classes = cur?.classes ?? '';
+  if (has('classes')) {
+    const list = Array.isArray(v.classes) ? v.classes : splitList(txt(v.classes, 200, 'Class'));
+    const known = Object.keys(rules.dmRules().classes);
+    const fixed = list.map((c) => known.find((k) => k.toLowerCase() === String(c).trim().toLowerCase()) || null);
+    const bad = list.filter((c, i) => !fixed[i]);
+    if (bad.length) throw new DefError(`Class tidak dikenal: ${bad.join(', ')}.`);
+    classes = [...new Set(fixed)].join(', ');
+  }
+  const max = has('maxStack') ? int(v.maxStack, 1, 999, 'Maks stack', null) : cur?.max_stack ?? null;
+  return {
+    world_id: worldId,
+    name: has('name') || !cur ? txt(v.name, 40, 'Nama status', true) : cur.name,
+    category: has('category') ? txt(v.category, 40, 'Kategori') : cur?.category ?? '',
+    descr: has('desc') ? txt(v.desc, 500, 'Deskripsi') : cur?.descr ?? '',
+    max_stack: max && max > 1 ? max : null,
+    classes,
+  };
+}
+
+const KIND = {
+  item: { one: q.item, byName: q.itemByName, insert: q.itemInsert, update: q.itemUpdate, del: q.itemDelete, row: itemRow, label: 'Item' },
+  status: { one: q.status, byName: q.statusByName, insert: q.statusInsert, update: q.statusUpdate, del: q.statusDelete, row: statusRow, label: 'Status' },
+};
+
+function kindOf(kind) {
+  const k = KIND[kind];
+  if (!k) throw new DefError('Jenis data tidak dikenal.');
+  return k;
+}
+
+/** Ganti nama di isi sesi semua campaign dunia itu (inventori / status aktif). */
+function renameUses(kind, worldId, from, to) {
+  if (from === to) return;
+  if (kind === 'item') q.invRename.run(to, from, worldId);
+  else { q.statusRenameChar.run(to, from, worldId); q.statusRenameEnemy.run(to, from, worldId); }
+}
+
+/**
+ * Simpan satu data (baru kalau id kosong). Nama tidak boleh dobel (huruf besar/kecil diabaikan).
+ * @returns {{ id, created: boolean, name }}
+ */
+function save(kind, worldId, values, id) {
+  importLegacy(worldId);
+  const k = kindOf(kind);
+  const cur = id != null && id !== '' ? k.one.get(Number(id)) : null;
+  if (id != null && id !== '' && (!cur || cur.world_id !== worldId)) throw new DefError(`${k.label} tidak ditemukan.`);
+  const row = k.row(worldId, values, cur);
+  const dup = k.byName.get(worldId, row.name);
+  if (dup && dup.id !== cur?.id) throw new DefError(`${k.label} "${row.name}" sudah ada.`);
+  return db.transaction(() => {
+    if (cur) {
+      k.update.run({ ...row, id: cur.id });
+      renameUses(kind, worldId, cur.name, row.name);
+      return { id: cur.id, created: false, name: row.name };
+    }
+    return { id: k.insert.run(row).lastInsertRowid, created: true, name: row.name };
+  })();
+}
+
+/** Hapus satu data. Isi sesi (item di inventori, status aktif) tetap ada sebagai "item/status khusus". */
+function remove(kind, worldId, id) {
+  const k = kindOf(kind);
+  const cur = k.one.get(Number(id));
+  if (!cur || cur.world_id !== worldId) throw new DefError(`${k.label} tidak ditemukan.`);
+  k.del.run(cur.id);
+  return cur.name;
+}
+
+/**
+ * Impor banyak baris (CSV). Baris dicocokkan dengan NAMA: sudah ada → diperbarui (kolom yang ada & terisi saja;
+ * sel kosong = tidak diubah), belum ada → ditambah. Baris yang salah dilewati dan dilaporkan; baris lain tetap masuk.
+ * @returns {{ added, updated, errors: string[] }}
+ */
+function importRows(kind, worldId, rows) {
+  importLegacy(worldId);
+  const k = kindOf(kind);
+  if (!Array.isArray(rows) || !rows.length) throw new DefError('Tidak ada baris untuk diimpor.');
+  if (rows.length > 2000) throw new DefError('Terlalu banyak baris (maks. 2000 sekali impor).');
+  const res = { added: 0, updated: 0, errors: [] };
+  const seen = new Set();
+  db.transaction(() => {
+    rows.forEach((values, i) => {
+      const line = i + 2; // baris 1 = judul kolom
+      try {
+        const name = String(pickCols(values, { n: ['name', 'Nama'] }).n ?? '').trim();
+        if (!name) throw new DefError('Nama kosong.');
+        if (seen.has(name.toLowerCase())) throw new DefError(`"${name}" dobel di file.`);
+        seen.add(name.toLowerCase());
+        const cur = k.byName.get(worldId, name);
+        // Data yang sudah ada: sel KOSONG = tidak diubah (supaya file sebagian tidak menghapus isi lama).
+        const vals = cur ? Object.fromEntries(Object.entries(values).filter(([, v]) => String(v ?? '').trim() !== '')) : values;
+        const r = save(kind, worldId, vals, cur ? cur.id : null);
+        if (r.created) res.added += 1; else res.updated += 1;
+      } catch (err) {
+        if (!(err instanceof DefError)) throw err;
+        res.errors.push(`baris ${line}: ${err.message}`);
+      }
+    });
+  })();
+  return res;
+}
+
+// ===== Salinan ke Google Sheet / CSV: judul kolom & baris =====
+
+const ITEM_HEADERS = ['Nama', 'Kategori', 'Efek', 'Pulih HP', 'Bisa Dipakai', 'Habis Dipakai', 'Harga', 'Lore', 'Visibilitas Lore', 'Dititipkan Oleh', 'Berevolusi Jadi', 'Syarat Evolusi', 'Tag'];
+const STATUS_HEADERS = ['Nama', 'Kategori', 'Deskripsi', 'Maks Stack', 'Class'];
+const yaTidak = (b) => (b ? 'Ya' : 'Tidak');
+const VIS_OUT = { semua: 'Semua', dm: 'DM', terkunci: 'Terkunci' };
+
+function exportRows(kind, worldId) {
+  if (kind === 'item') {
+    return items(worldId).map((i) => [i.name, i.category, i.effect, i.healHp || '', yaTidak(i.usable), yaTidak(i.consumable),
+      i.price ?? '', i.lore, VIS_OUT[i.loreVisibility], i.contributor, i.evolvesTo, i.evolveNote, i.tags.join(', ')]);
+  }
+  return statuses(worldId).map((s) => [s.name, s.category, s.desc, s.maxStack ?? '', s.classes.join(', ')]);
+}
+
+module.exports = {
+  items, playerItems, statuses, getItem, getStatus, worldOfCampaign, importLegacy,
+  save, remove, importRows, exportRows, ITEM_HEADERS, STATUS_HEADERS, DefError,
+};

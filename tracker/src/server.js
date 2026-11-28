@@ -5,8 +5,9 @@ const express = require('express');
 const { Server } = require('socket.io');
 
 const rules = require('./rules');
-const { db, stmt, login, whoIs, logout, seedIfEmpty, seedInventoryIfEmpty, ensureDefaultEncounter, firstCampaignId, adminCodeJustCreated } = require('./db');
+const { db, stmt, login, whoIs, logout, seedIfEmpty, seedInventoryIfEmpty, ensureDefaultEncounter, firstCampaignId, worldOf, adminCodeJustCreated } = require('./db');
 const actions = require('./actions');
+const defs = require('./defs');
 const wiki = require('./wiki');
 
 // Sinkron Google Sheets: aktif kalau SHEET_ID & file kunci service account diisi.
@@ -60,9 +61,10 @@ function tooManyAttempts(ip) {
 const TRACKER_ROLES = new Set(['DM', 'Pemain']);
 const SOCKET_ROLES = new Set(['Admin', 'DM', 'Pemain']);
 
-// Wiki & sinkron Sheet sekarang hanya untuk campaign pertama ("DnD S0").
-// TODO(campaign): tahap 2 & 5 — daftar wiki dan data master per campaign.
+// Sinkron Sheet hanya untuk campaign pertama ("DnD S0"); wiki untuk semua campaign di DUNIA campaign itu.
+// TODO(campaign): tahap 5 — daftar wiki per dunia.
 const wikiCampaign = () => firstCampaignId();
+const wikiWorld = () => defs.worldOfCampaign(firstCampaignId());
 
 // ===== API =====
 app.post('/api/login', (req, res) => {
@@ -95,7 +97,7 @@ function trackerUser(req, res) {
   return user;
 }
 /** Campaign ini punya wiki? (sementara hanya campaign pertama) */
-const hasWiki = (user) => user.campaign_id === wikiCampaign();
+const hasWiki = (user) => user.campaign_id != null && defs.worldOfCampaign(user.campaign_id) === wikiWorld();
 
 app.get('/api/wiki', async (req, res) => {
   const user = trackerUser(req, res);
@@ -178,7 +180,8 @@ function playerState(charId) {
     role: 'Pemain',
     campaign: campaignInfo(camp),
     character,
-    rules: rules.playerRulesFor(character.class),
+    // Item & status dari dunia campaign. Item: lore DM-only/terkunci & syarat evolusi tidak dikirim.
+    rules: { ...rules.playerRulesFor(character.class), items: defs.playerItems(camp.world_id), statuses: defs.statuses(camp.world_id) },
     inventory: stmt.invFor.all(charId),
     statuses: stmt.statusFor.all('char', charId),
     log: stmt.recentLogFor.all(charId, 20),
@@ -198,7 +201,12 @@ function groupStatus(rows) {
 
 /** Info campaign yang boleh dilihat semua anggotanya (bukan rahasia). */
 function campaignInfo(c) {
-  return c ? { id: c.id, name: c.name, currencyName: c.currency_name, currencyShort: c.currency_short, hasWiki: c.id === wikiCampaign() } : null;
+  if (!c) return null;
+  const w = stmt.worldGet.get(c.world_id);
+  return {
+    id: c.id, name: c.name, currencyName: c.currency_name, currencyShort: c.currency_short,
+    world: w ? { id: w.id, name: w.name } : null, hasWiki: c.world_id === wikiWorld(),
+  };
 }
 
 /** Data untuk DM satu campaign: karakter + inventory + musuh + aturan lengkap. */
@@ -214,7 +222,8 @@ function dmState(cid) {
     inventory,
     enemies: stmt.enemyAll.all(cid), // DM-ONLY
     statuses: { char: groupStatus(stmt.statusCharsOf.all(cid)), enemy: groupStatus(stmt.statusEnemiesOf.all(cid)) }, // status musuh = DM-ONLY
-    rules: rules.dmRules(),
+    // Item & status dunia campaign ini (lengkap untuk DM, termasuk lore DM-only & syarat evolusi).
+    rules: { ...rules.dmRules(), items: defs.items(worldOf(cid)), statuses: defs.statuses(worldOf(cid)) },
     log: stmt.recentLog.all(cid, 50),
     encounters: stmt.encAll.all(cid).map((enc) => ({ // DM-ONLY: termasuk catatan DM
       ...enc,
@@ -238,6 +247,7 @@ function adminState() {
   const count = (sql, id) => db.prepare(sql).get(id).n;
   return {
     role: 'Admin',
+    worlds: stmt.worldAll.all().map((w) => ({ id: w.id, name: w.name })),
     campaigns: stmt.campAll.all().map((c) => ({
       ...campaignInfo(c),
       archived: !!c.archived,
@@ -255,6 +265,11 @@ const dmRoom = (cid) => `dm:${cid}`;
 function broadcastCampaign(cid) {
   io.to(dmRoom(cid)).emit('state', dmState(cid));
   for (const c of stmt.allChars.all(cid)) io.to(`char:${c.id}`).emit('state', playerState(c.id));
+}
+
+/** Kirim ulang ke semua campaign di satu dunia (data master dunia berubah). */
+function broadcastWorld(worldId) {
+  for (const c of stmt.campOfWorld.all(worldId)) broadcastCampaign(c.id);
 }
 
 /** Kirim ulang ke semua campaign (dipakai setelah aturan berubah, mis. Class Lists). */
@@ -320,13 +335,16 @@ io.on('connection', (socket) => {
         let message;
         let data;
         let cid = current.campaign_id;
+        let world = null;
         if (result && typeof result === 'object' && 'broadcast' in result) {
           ({ message, data } = result);
           if (result.campaign != null) cid = result.campaign;
+          if (result.world != null) world = result.world;
           result = result.broadcast;
         }
         reply({ ok: true, ...(message ? { message } : {}), ...(data ? { data } : {}) });
         if (result === actions.ADMIN) broadcastAdmin();
+        else if (world != null) broadcastWorld(world);
         else if (cid == null) { /* Admin tanpa campaign: cukup halaman Admin */ }
         else if (result === actions.DM_ONLY) io.to(dmRoom(cid)).emit('state', dmState(cid));
         else if (result === actions.ALL) broadcastCampaign(cid);
@@ -360,7 +378,7 @@ io.on('connection', (socket) => {
   socket.on('reportResolve', handle(actions.reportResolve));
   socket.on('enemyMove', handle(actions.enemyMove));
   socket.on('logRemove', handle(actions.logRemove));
-  for (const ev of ['campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove']) socket.on(ev, handle(actions[ev]));
+  for (const ev of ['campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport']) socket.on(ev, handle(actions[ev]));
   for (const ev of ['encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction']) {
     socket.on(ev, handle(actions[ev]));
   }
@@ -402,6 +420,9 @@ if (SHEET_ID) {
   codes = seedIfEmpty(rules);
   seedInventoryIfEmpty();
 }
+// Isi awal data master dunia pertama dari daftar lama (Sheet tab Item/Status yang tersimpan, atau data contoh).
+// HARUS setelah loadCachedRules() di atas, supaya yang diimpor daftar asli dari Sheet, bukan data contoh.
+for (const w of stmt.worldAll.all()) defs.importLegacy(w.id);
 // Giliran "Penjelajahan" selalu ada di setiap campaign (setelah data contoh dibuat).
 for (const c of stmt.campAll.all()) ensureDefaultEncounter(c.id);
 if (adminCodeJustCreated()) {

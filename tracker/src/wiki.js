@@ -156,7 +156,12 @@ const STATUS_FIELDS = { maksstack: 'maxStack', maxstack: 'maxStack', kategori: '
 
 /** Nilai satu penanda, atau undefined kalau tidak dikenal. */
 function resolve(inner) {
-  const all = rules.dmRules(); // hanya bagian umum yang dipakai (class, skill, boost, item, status)
+  // Hanya bagian umum yang dipakai (class, skill, boost, item, status). Item & status: dunia wiki (dunia pertama).
+  // TODO(campaign): tahap 5 — dunia dari note yang dibuka.
+  const { firstCampaignId } = require('./db');
+  const defs = require('./defs');
+  const w = defs.worldOfCampaign(firstCampaignId());
+  const all = { ...rules.dmRules(), items: defs.items(w), statuses: defs.statuses(w) };
   const parts = inner.split('.').map((p) => p.trim());
   const pick = (obj, fields, f) => (obj && key(f) in fields ? obj[fields[key(f)]] ?? '—' : undefined);
 

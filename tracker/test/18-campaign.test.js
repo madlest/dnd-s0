@@ -23,7 +23,7 @@ module.exports = async (t) => {
   const dm1 = await t.as(codes.DM);
   const p1 = await t.as(codes.K1);
   check('pemain tidak bisa membuat campaign', !!(await p1.emit2('campaignCreate', { name: 'Iseng' })).error);
-  const made = await dm1.emit2('campaignCreate', { name: 'Kampanye B' });
+  const made = await dm1.emit2('campaignCreate', { name: 'Kampanye B', world: 'new', worldName: 'Dunia B' });
   const codeB = made.data && made.data.code;
   check('DM membuat campaign → kode DM baru', made.ok && /^D[A-Z0-9]{5}$/.test(codeB || ''));
   await new Promise((r) => setTimeout(r, 100));
@@ -68,6 +68,16 @@ module.exports = async (t) => {
   check('campaign B belum punya wiki (wiki DnD S0 tidak bocor)', !tree.tree[0].children.length);
   check('note wiki A tidak bisa dibuka dari B', (await get('/api/wiki/contoh-aturan', lb.cookie)).status === 404);
   check('/api/me menyebut campaign', (await (await get('/api/me', lb.cookie)).json()).campaign === 'Kampanye B');
+  check('dunia baru: daftar item & status kosong (tidak mewarisi dunia A)', !pb.last().rules.items.length && !D2().rules.statuses.length);
+
+  // Campaign lanjutan di dunia yang SAMA: berbagi wiki & data master, data sesi tetap terpisah.
+  const madeC = await dm1.emit2('campaignCreate', { name: 'One-shot A2' });
+  const dm3 = await t.as(madeC.data.code);
+  check('campaign baru bawaan = dunia DM pembuatnya', dm3.last().campaign.world.id === dm1.last().campaign.world.id);
+  check('dunia sama → item sama', dm3.last().rules.items.length === dm1.last().rules.items.length && dm3.last().rules.items.length > 0);
+  check('dunia sama → wiki sama', (await (await get('/api/wiki', (await t.login(madeC.data.code)).cookie)).json()).tree[0].children.length > 0);
+  check('dunia sama, data sesi tetap terpisah', !dm3.last().characters.length);
+  check('DM tidak bisa memilih dunia lain', !!(await dm2.emit2('campaignCreate', { name: 'Nyusup', world: dm1.last().campaign.world.id })).error);
 
   // ===== Ubah campaign =====
   await dm2.emit2('campaignEdit', { name: 'Kampanye Bulan', currencyName: 'Koin', currencyShort: 'K' });

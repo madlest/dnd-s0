@@ -25,6 +25,8 @@
     <div class="section-title">Buat campaign</div>
     <form class="card enemy-add" id="newForm">
       <label class="grow">Nama campaign <input name="name" required maxlength="60" placeholder="mis. Kampanye Bulan"></label>
+      <label>Dunia <select name="world" id="worldSel"><option value="new">Dunia baru…</option></select></label>
+      <label id="worldNameBox">Nama dunia baru <input name="worldName" maxlength="60" placeholder="(bawaan: nama campaign)"></label>
       <button type="submit" class="primary">Buat</button>
     </form>
 
@@ -60,7 +62,8 @@
         el('div', { class: 'admin-head' },
           name,
           c.archived ? el('span', { class: 'chip' }, 'Diarsipkan') : '',
-          c.hasWiki ? el('span', { class: 'chip', title: 'Wiki & sinkron Sheet saat ini' }, 'Wiki + Sheet') : ''),
+          c.world ? el('span', { class: 'chip', title: 'Dunia (berbagi item, status, wiki)' }, `🌍 ${c.world.name}`) : '',
+          c.hasWiki ? el('span', { class: 'chip', title: 'Dunia ini punya wiki' }, 'Wiki') : ''),
         el('p', { class: 'small muted' },
           `${c.characters} karakter aktif · ${c.enemies} musuh · mata uang ${c.currencyName} (${c.currencyShort}) · dibuat ${c.createdAt.slice(0, 10)}`),
         el('div', { class: 'small' }, 'Kode DM:'), codes,
@@ -79,13 +82,19 @@
       if (k === key) return;
       key = k;
       $('count').textContent = `(${state.campaigns.length})`;
+      const ws = $('worldSel');
+      const keep = ws.value;
+      ws.replaceChildren(...state.worlds.map((w) => el('option', { value: String(w.id) }, w.name)), el('option', { value: 'new' }, 'Dunia baru…'));
+      ws.value = [...ws.options].some((o) => o.value === keep) ? keep : 'new';
+      $('worldNameBox').hidden = ws.value !== 'new';
       $('list').replaceChildren(...state.campaigns.map(campaignCard));
     });
 
+    $('worldSel').addEventListener('change', (e) => { $('worldNameBox').hidden = e.target.value !== 'new'; });
     $('newForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = e.target;
-      const res = await send('campaignCreate', { name: f.elements.name.value });
+      const res = await send('campaignCreate', { name: f.elements.name.value, world: f.elements.world.value, worldName: f.elements.worldName.value });
       if (res && res.data) { toast(`Campaign dibuat. Kode DM: ${res.data.code}`); f.reset(); }
     });
   </script>

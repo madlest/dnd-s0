@@ -35,6 +35,7 @@
           <button type="button" aria-controls="partyWorkspace" aria-pressed="true">Pemain</button>
           <button type="button" aria-controls="enemyWorkspace" aria-pressed="false">Musuh</button>
           <button type="button" aria-controls="encWorkspace" aria-pressed="false">Encounter</button>
+          <button type="button" aria-controls="dataWorkspace" aria-pressed="false" title="Daftar item & status milik dunia">Data</button>
           <a class="mobile-side-link" href="#turnCard">Giliran &amp; log ↓</a>
         </nav>
         <!-- ===== Laporan aksi dari pemain ===== -->
@@ -164,6 +165,10 @@
           </form>
           <div class="dm-grid" id="enemies"></div>
         </section>
+        <section id="dataWorkspace" hidden>
+          <div class="section-row"><div class="section-title" style="margin-top:0">Data dunia</div></div>
+          <div id="dataHost"></div>
+        </section>
         <section id="partyWorkspace">
           <!-- ===== Pemain ===== -->
           <div class="section-row">
@@ -194,12 +199,15 @@
             <div class="section-title small-title">Buat campaign baru</div>
             <form class="enemy-add" id="campNewForm">
               <label class="grow">Nama <input name="name" required maxlength="60" placeholder="mis. Kampanye Bulan"></label>
+              <label>Dunia <select name="world" id="campNewWorld"><option value="">Dunia yang sama</option><option value="new">Dunia baru…</option></select></label>
+              <label id="campNewWorldNameBox" hidden>Nama dunia baru <input name="worldName" maxlength="60" placeholder="(bawaan: nama campaign)"></label>
               <button type="submit" class="primary">Buat</button>
             </form>
+            <p class="muted small">Dunia yang sama = berbagi item, status, dan wiki (cocok untuk campaign lanjutan / one-shot). Dunia baru = daftar kosong.</p>
             <div class="card camp-new" id="campNew" hidden>
               <p>Campaign <strong id="campNewName"></strong> dibuat. Kode DM-nya:</p>
               <p class="camp-code"><code id="campNewCode"></code></p>
-              <p class="muted small">Simpan kode ini. Campaign baru punya pemain, musuh, encounter, dan log sendiri (class, item, dan status sementara sama dengan campaign ini; wiki belum ada).</p>
+              <p class="muted small">Simpan kode ini. Campaign baru punya pemain, musuh, encounter, dan log sendiri.</p>
               <button type="button" class="primary" id="campOpen">Buka campaign itu</button>
             </div>
           </details>
@@ -255,6 +263,7 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/common.js"></script>
+  <script src="/data-tab.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     // Tab dashboard: Pemain · Musuh · Encounter. Tab terakhir diingat per browser (hanya tampilan).
@@ -278,6 +287,7 @@
     const enemyCards = new Map(); // id musuh -> kartu
     let rulesKey = '';
     let last = null; // state terbaru
+    let dataTab = null; // tab Data (data-tab.js), dibuat setelah socket siap
 
     // Encounter yang sedang dibuka di layar (kenyamanan per browser; data tetap di server).
     const NO_ENC = 'none';
@@ -496,6 +506,7 @@
     function render(state) {
       last = state;
       renderCampaign(state);
+      if (dataTab) dataTab.render(state);
       const grid = $('chars');
       const key = JSON.stringify(state.rules);
       if (key !== rulesKey) {
@@ -635,6 +646,8 @@
       $('sheetLink').hidden = !state.sheetUrl;
       render(state);
     });
+    dataTab = createDataTab($('dataHost'), send);
+    if (last) dataTab.render(last);
 
     socket.on('sync', renderSync);
     $('refreshSources').addEventListener('click', async (e) => {
@@ -786,6 +799,7 @@
         f.elements.currencyName.value = c.currencyName;
         f.elements.currencyShort.value = c.currencyShort;
       }
+      if (c.world) $('campNewWorld').options[0].textContent = `Dunia yang sama (${c.world.name})`;
       $('dmCodes').replaceChildren(...(state.dmCodes || []).flatMap((code, i) => [i ? ', ' : '', el('code', {}, code)]));
     }
     $('campForm').addEventListener('submit', (e) => {
@@ -796,13 +810,15 @@
     $('campNewForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = e.target;
-      const res = await send('campaignCreate', { name: f.elements.name.value });
+      const res = await send('campaignCreate', { name: f.elements.name.value, world: f.elements.world.value, worldName: f.elements.worldName.value });
       if (!res || !res.data) return;
       $('campNewName').textContent = f.elements.name.value.trim();
       $('campNewCode').textContent = res.data.code;
       $('campNew').hidden = false;
       f.reset();
+      $('campNewWorldNameBox').hidden = true;
     });
+    $('campNewWorld').addEventListener('change', (e) => { $('campNewWorldNameBox').hidden = e.target.value !== 'new'; });
     $('campOpen').addEventListener('click', () => switchCode($('campNewCode').textContent));
 
     function twoClick(btn, label, confirmLabel, action) {

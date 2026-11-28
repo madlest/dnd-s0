@@ -178,7 +178,7 @@ let adminCodeCreated = null;
 if (!db.prepare("SELECT sql FROM sqlite_master WHERE name = 'access'").get().sql.includes("'Admin'")) {
   db.transaction(() => {
     let first = db.prepare('SELECT id FROM campaigns ORDER BY id LIMIT 1').get();
-    if (!first) first = { id: db.prepare("INSERT INTO campaigns (name) VALUES ('DnD S0')").run().lastInsertRowid };
+    if (!first) first = { id: db.prepare("INSERT INTO campaigns (name) VALUES ('DnD S0')").run().lastInsertRowid }; // dunia: lihat bagian Dunia
     for (const t of ['characters', 'enemies', 'encounters', 'log']) db.prepare(`UPDATE ${t} SET campaign_id = ? WHERE campaign_id IS NULL`).run(first.id);
     db.exec(`
       ALTER TABLE access RENAME TO access_old;
@@ -203,6 +203,27 @@ if (!db.prepare("SELECT sql FROM sqlite_master WHERE name = 'access'").get().sql
   })();
 }
 
+// ===== Dunia (2026-11-29) =====
+// Campaign milik satu dunia. Data master (item, status, nanti bestiary/class/wiki) milik dunia dan dipakai
+// bersama semua campaign di dunia itu. Campaign lama tanpa dunia → dunia pertama "DnD S0".
+db.exec(`
+  CREATE TABLE IF NOT EXISTS worlds (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+`);
+addColumnIfMissing('campaigns', 'world_id', 'INTEGER');
+db.transaction(() => {
+  if (!db.prepare('SELECT 1 FROM campaigns WHERE world_id IS NULL').get()) return;
+  let w = db.prepare('SELECT id FROM worlds ORDER BY id LIMIT 1').get();
+  if (!w) {
+    const firstName = db.prepare('SELECT name FROM campaigns ORDER BY id LIMIT 1').get()?.name || 'Dunia 1';
+    w = { id: db.prepare('INSERT INTO worlds (name) VALUES (?)').run(firstName).lastInsertRowid };
+  }
+  db.prepare('UPDATE campaigns SET world_id = ? WHERE world_id IS NULL').run(w.id);
+})();
+
 // ===== Karakter =====
 const stmt = {
   allChars: db.prepare('SELECT * FROM characters WHERE campaign_id = ? ORDER BY id'),
@@ -221,7 +242,12 @@ const stmt = {
   // Campaign
   campAll: db.prepare('SELECT * FROM campaigns ORDER BY id'),
   campGet: db.prepare('SELECT * FROM campaigns WHERE id = ?'),
-  campInsert: db.prepare('INSERT INTO campaigns (name) VALUES (?)'),
+  campInsert: db.prepare('INSERT INTO campaigns (name, world_id) VALUES (?, ?)'),
+  campOfWorld: db.prepare('SELECT * FROM campaigns WHERE world_id = ? ORDER BY id'),
+  worldAll: db.prepare('SELECT * FROM worlds ORDER BY id'),
+  worldGet: db.prepare('SELECT * FROM worlds WHERE id = ?'),
+  worldInsert: db.prepare('INSERT INTO worlds (name) VALUES (?)'),
+  worldRename: db.prepare('UPDATE worlds SET name = ? WHERE id = ?'),
   campSet: db.prepare('UPDATE campaigns SET name = @name, currency_name = @currency_name, currency_short = @currency_short, archived = @archived WHERE id = @id'),
   deleteOrphanSessions: db.prepare('DELETE FROM sessions WHERE code NOT IN (SELECT code FROM access)'),
   insertSession: db.prepare('INSERT INTO sessions (token, code) VALUES (?, ?)'),
@@ -316,9 +342,14 @@ function ensureDefaultEncounter(campaignId) {
   })();
 }
 
-/** Campaign pertama (data lama, sinkron Sheet, wiki sekarang). */
+/** Campaign pertama (data lama, sinkron Sheet sekarang). */
 function firstCampaignId() {
   return stmt.campAll.all()[0]?.id ?? null;
+}
+
+/** Dunia milik campaign (null kalau campaign tidak ada). */
+function worldOf(campaignId) {
+  return stmt.campGet.get(campaignId)?.world_id ?? null;
 }
 
 /** ID karakter baru: K1, K2, ... (lanjut dari angka terbesar). */
@@ -429,5 +460,5 @@ const adminCodeJustCreated = () => adminCodeCreated;
 
 module.exports = {
   db, stmt, login, whoIs, logout, findAccess, newUniqueCode, codeFitsRole, nextCharId,
-  ensureDefaultEncounter, firstCampaignId, seedIfEmpty, seedInventoryIfEmpty, adminCodeJustCreated,
+  ensureDefaultEncounter, firstCampaignId, worldOf, seedIfEmpty, seedInventoryIfEmpty, adminCodeJustCreated,
 };

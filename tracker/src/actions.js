@@ -1,6 +1,7 @@
 // actions.js — aksi yang mengubah data karakter (Cast, ubah HP/MP).
 // Semua aturan game untuk aksi ada di sini, supaya mudah diubah.
 const rules = require('./rules');
+const defs = require('./defs');
 const { db, stmt, newUniqueCode, nextCharId, ensureDefaultEncounter } = require('./db');
 
 class ActionError extends Error {}
@@ -25,6 +26,15 @@ function enemyIn(user, id) {
   const e = stmt.enemyGet.get(Number(id));
   if (!e || e.campaign_id !== cid(user)) throw new ActionError('Musuh tidak ditemukan.');
   return e;
+}
+
+/** Dunia campaign user (data master: item, status). */
+const wid = (user) => defs.worldOfCampaign(cid(user));
+
+/** Dunia pemilik target status (karakter/musuh), dari campaign target itu sendiri. */
+function worldOfTarget(type, key) {
+  const t = type === 'char' ? stmt.getChar.get(String(key)) : stmt.enemyGet.get(Number(key));
+  return t ? defs.worldOfCampaign(t.campaign_id) : null;
 }
 
 /** Peserta encounter di campaign user, atau error. */
@@ -157,21 +167,25 @@ const ALL = Symbol('all');
 
 // ===== Inventory =====
 
-/** Pakai 1 item. Pemain (miliknya) atau DM. Item dengan healHp langsung menambah HP. */
+/**
+ * Pakai 1 item. Pemain (miliknya) atau DM. Item dengan healHp langsung menambah HP.
+ * Item "Habis Dipakai" = Tidak (mis. alat) tidak berkurang jumlahnya.
+ */
 function useItem(user, p) {
   const ch = charIn(user, p.charId);
   if (!canEdit(user, ch.id)) throw new ActionError('Tidak boleh mengubah karakter ini.');
   const name = cleanText(p.item, 60, 'Item');
-  const def = rules.getItem(name);
+  const def = defs.getItem(wid(user), name);
   if (def && def.notUsable) throw new ActionError(`${name} tidak bisa dipakai.`);
+  const consume = !def || def.consumable;
 
   return db.transaction(() => {
     const row = stmt.invGet.get(ch.id, name);
     if (!row || row.qty < 1) throw new ActionError(`${name} habis.`);
-    if (row.qty === 1) stmt.invDelete.run(ch.id, name);
-    else stmt.invSet.run(ch.id, name, row.qty - 1);
+    if (consume && row.qty === 1) stmt.invDelete.run(ch.id, name);
+    else if (consume) stmt.invSet.run(ch.id, name, row.qty - 1);
 
-    let change = `${name} -1`;
+    let change = consume ? `${name} -1` : `${name} (tidak habis)`;
     if (def && def.healHp) {
       const fresh = stmt.getChar.get(ch.id);
       const hp = Math.min(fresh.hp_max, fresh.hp + def.healHp);
@@ -305,7 +319,7 @@ function statusTarget(user, type, id) {
  * Data dari kolom "Class" di tab Status. Musuh tidak bisa mendapatkannya.
  */
 function statusClassProblem(name, targetType, targetKey) {
-  const classes = rules.getStatus(name)?.classes || [];
+  const classes = defs.getStatus(worldOfTarget(targetType, targetKey), name)?.classes || [];
   if (!classes.length) return null;
   const ch = targetType === 'char' ? stmt.getChar.get(String(targetKey)) : null;
   if (ch && classes.includes(ch.class)) return null;
@@ -318,8 +332,8 @@ function checkStatusClass(name, targetType, targetKey) {
 }
 
 /** Batas stack: dari data status; status yang tidak dikenal/tidak bertumpuk = 1. */
-function maxStackOf(name) {
-  const def = rules.getStatus(name);
+function maxStackOf(worldId, name) {
+  const def = defs.getStatus(worldId, name);
   return (def && def.maxStack) || 1;
 }
 
@@ -336,7 +350,7 @@ function statusAdd(user, p) {
   const name = cleanText(p.status, 40, 'Nama status');
   checkStatusClass(name, p.target, t.key);
   const turns = optionalInt(p.turns, 1, 99, 'Jumlah turn');
-  const max = maxStackOf(name);
+  const max = maxStackOf(wid(user), name);
 
   return db.transaction(() => {
     const row = stmt.statusFind.get(p.target, t.key, name);
@@ -363,7 +377,7 @@ function statusUpdate(user, p) {
     let { stack, turns } = row;
     if (p.stackDelta != null) stack += parseIntIn(p.stackDelta, -99, 99, 'Stack');
     if (p.turnsDelta != null && turns != null) turns = Math.min(99, turns + parseIntIn(p.turnsDelta, -99, 99, 'Turn'));
-    stack = Math.min(stack, maxStackOf(row.status));
+    stack = Math.min(stack, maxStackOf(wid(user), row.status));
 
     if (stack <= 0 || (turns != null && turns <= 0)) {
       stmt.statusDelete.run(row.id);
@@ -419,7 +433,7 @@ function statusBulk(user, p) {
   if (op === 'add') optionalInt(p.turns, 1, 99, 'Jumlah turn'); // cek sekali di depan
 
   const lower = name.toLowerCase();
-  const isClassMech = (st) => (rules.getStatus(st)?.classes || []).length > 0;
+  const isClassMech = (st) => (defs.getStatus(wid(user), st)?.classes || []).length > 0;
   const done = [];
   const skipped = [];
   db.transaction(() => {
@@ -905,6 +919,48 @@ function encEnd(user, p) {
   return ALL;
 }
 
+// ===== Data master milik dunia (tab "Data" DM): item & status =====
+// DM campaign mana pun di dunia itu boleh mengubah; perubahan berlaku untuk SEMUA campaign di dunia itu.
+
+/** Jalankan fungsi defs.js; DefError → ActionError (pesan untuk DM). */
+function viaDefs(fn) {
+  try { return fn(); } catch (err) {
+    if (err instanceof defs.DefError) throw new ActionError(err.message);
+    throw err;
+  }
+}
+
+const KIND_LABEL = { item: 'Item', status: 'Status' };
+
+/** Tambah / ubah satu item atau status. p = { kind: 'item'|'status', id?, values } */
+function defSave(user, p) {
+  requireDM(user);
+  const w = wid(user);
+  const r = viaDefs(() => defs.save(p.kind, w, p.values || {}, p.id));
+  stmt.insertLog.run(cid(user), null, actorName(user), `Data ${KIND_LABEL[p.kind]} ${r.created ? 'ditambah' : 'diubah'}`, r.name);
+  return { broadcast: ALL, world: w, message: `${KIND_LABEL[p.kind]} "${r.name}" ${r.created ? 'ditambahkan' : 'disimpan'}.`, data: { id: r.id } };
+}
+
+/** Hapus satu item atau status dari daftar dunia (isi inventori/status aktif tetap ada). */
+function defDelete(user, p) {
+  requireDM(user);
+  const w = wid(user);
+  const name = viaDefs(() => defs.remove(p.kind, w, p.id));
+  stmt.insertLog.run(cid(user), null, actorName(user), `Data ${KIND_LABEL[p.kind]} dihapus`, name);
+  return { broadcast: ALL, world: w, message: `${KIND_LABEL[p.kind]} "${name}" dihapus dari daftar.` };
+}
+
+/** Impor banyak baris (dari CSV, sudah diurai di browser). p = { kind, rows: [{ Nama, Efek, … }] } */
+function defImport(user, p) {
+  requireDM(user);
+  const w = wid(user);
+  const r = viaDefs(() => defs.importRows(p.kind, w, p.rows));
+  if (!r.added && !r.updated) throw new ActionError(`Tidak ada yang masuk. ${r.errors.slice(0, 5).join('; ')}`);
+  stmt.insertLog.run(cid(user), null, actorName(user), `Impor ${KIND_LABEL[p.kind]}`, `${r.added} baru, ${r.updated} diperbarui${r.errors.length ? `, ${r.errors.length} dilewati` : ''}`);
+  const more = r.errors.length ? ` Dilewati ${r.errors.length}: ${r.errors.slice(0, 5).join('; ')}${r.errors.length > 5 ? '; …' : ''}` : '';
+  return { broadcast: ALL, world: w, message: `Impor selesai: ${r.added} baru, ${r.updated} diperbarui.${more}`, data: r };
+}
+
 // ===== Campaign =====
 // Setiap DM boleh membuat campaign baru (dapat kode DM baru untuk campaign itu). Admin mengelola semua campaign.
 
@@ -920,7 +976,17 @@ function campaignCreate(user, p) {
   if (user.role !== 'DM' && user.role !== 'Admin') throw new ActionError('Hanya DM atau Admin yang boleh membuat campaign.');
   const name = cleanText(p.name, 60, 'Nama campaign');
   return db.transaction(() => {
-    const id = stmt.campInsert.run(name).lastInsertRowid;
+    // Dunia: "new" = dunia baru (nama dari worldName, bawaan = nama campaign); id dunia; kosong = dunia campaign DM ini.
+    let worldId;
+    if (p.world === 'new') worldId = stmt.worldInsert.run(cleanText(p.worldName || name, 60, 'Nama dunia')).lastInsertRowid;
+    else if (p.world != null && p.world !== '') {
+      const w = stmt.worldGet.get(Number(p.world));
+      // DM hanya boleh memilih dunianya sendiri (atau dunia baru); Admin boleh dunia mana pun.
+      if (!w || (user.role !== 'Admin' && w.id !== wid(user))) throw new ActionError('Dunia tidak ditemukan.');
+      worldId = w.id;
+    } else if (user.role === 'Admin') throw new ActionError('Pilih dunia untuk campaign ini.');
+    else worldId = wid(user);
+    const id = stmt.campInsert.run(name, worldId).lastInsertRowid;
     const code = newUniqueCode('DM');
     stmt.insertAccess.run(code, 'DM', id, null);
     ensureDefaultEncounter(id);
@@ -987,5 +1053,6 @@ module.exports = {
   enemyAdd, enemyAdjust, enemyEdit, enemyRemove,
   statusAdd, statusUpdate, statusRemove, statusBulk,
   campaignCreate, campaignEdit, dmCodeAdd, dmCodeRemove,
+  defSave, defDelete, defImport,
   canEdit, statusClassProblem, ActionError, DM_ONLY, ALL, ADMIN,
 };

@@ -9,6 +9,7 @@
 //     tracker (barisnya ditulis ulang). Data yang dihapus di tracker → barisnya dihapus di Sheet.
 //   - Nilai tidak valid di Sheet → tidak dipakai, nilai tracker ditulis ulang ke Sheet.
 // Tab aturan: Sheet → tracker saja. Log: tracker → Sheet (ditambah di bawah).
+// Tab salinan (Item, Status): tracker → Sheet saja, seluruh isi tab ditulis ulang kalau berbeda.
 //
 // Pertama kali aktif ("mulai dari Sheet"): data sesi di tracker DIHAPUS lalu diisi dari Sheet.
 const { db, stmt, firstCampaignId } = require('./db');
@@ -16,7 +17,7 @@ const { db, stmt, firstCampaignId } = require('./db');
 // Sheet = campaign pertama saja (lihat sheet-tabs.js).
 const SC = () => firstCampaignId();
 const rules = require('./rules');
-const { SESSION_TABS, RULE_HEADERS, LOG_HEADERS, NEW_COLUMN_DEFAULTS, norm, parseRules } = require('./sheet-tabs');
+const { SESSION_TABS, RULE_HEADERS, LOG_HEADERS, EXPORT_TABS, NEW_COLUMN_DEFAULTS, norm, parseRules } = require('./sheet-tabs');
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS sync_snapshot (
@@ -246,9 +247,40 @@ function createSync({ client, onChange = () => {}, onCycle = () => {}, timeZone 
   const localTime = (utc) => timeFmt.format(new Date(`${utc.replace(' ', 'T')}Z`));
 
   const ranges = {};
-  for (const t of [...Object.keys(RULE_HEADERS), ...SESSION_TABS.map((s) => s.tab)]) ranges[t] = 'A1:Z';
+  for (const t of [...Object.keys(RULE_HEADERS), ...SESSION_TABS.map((s) => s.tab), ...Object.keys(EXPORT_TABS)]) ranges[t] = 'A1:Z';
   ranges.Log = 'A1:Z1';
   const expectedHeaders = { ...RULE_HEADERS, ...Object.fromEntries(SESSION_TABS.map((s) => [s.tab, s.headers])), Log: LOG_HEADERS };
+  const allTabs = [...Object.keys(expectedHeaders), ...Object.keys(EXPORT_TABS)];
+
+  /**
+   * Tab salinan: tulis ulang seluruh isi (judul + baris) kalau berbeda dengan data tracker.
+   * Kalau isinya juga berbeda dengan salinan terakhir, berarti ada yang mengedit di Sheet → diberi peringatan.
+   */
+  function exportPlan(data, warn) {
+    const writes = [];
+    for (const [tab, spec] of Object.entries(EXPORT_TABS)) {
+      const t = data[tab];
+      if (!t) continue;
+      const want = [spec.headers, ...spec.rows()].map((r) => r.map((v) => norm(v)));
+      const have = t.values.map((r) => (r || []).map(norm));
+      const width = Math.max(spec.headers.length, ...have.map((r) => r.length));
+      const rowKey = (r) => JSON.stringify([...r, ...Array(Math.max(0, width - r.length)).fill('')].slice(0, width));
+      const trimmed = have.filter((r, i) => i === 0 || r.some((v) => v !== ''));
+      if (trimmed.length === want.length && trimmed.every((r, i) => rowKey(r) === rowKey(want[i]))) continue;
+      const last = getMeta(`export:${tab}`);
+      if (last && last !== JSON.stringify(trimmed.map(rowKey))) {
+        warn(tab, 0, 'isi tab ini salinan dari tracker; editan di Sheet ditimpa. Ubah data di tab "Data" dashboard DM');
+      }
+      const n = Math.max(want.length, have.length);
+      for (let i = 0; i < n; i++) {
+        const row = want[i] || [];
+        writes.push({ tab, row: i + 1, col: 1, values: [...row, ...Array(Math.max(0, width - row.length)).fill('')] });
+      }
+      writes.meta = writes.meta || [];
+      writes.meta.push([tab, JSON.stringify(want.map(rowKey))]);
+    }
+    return writes;
+  }
 
   async function pushLog(logTab, warn) {
     if (!logTab) { warn('Log', 0, 'tab tidak ditemukan'); return; }
@@ -286,7 +318,7 @@ function createSync({ client, onChange = () => {}, onCycle = () => {}, timeZone 
     try {
       let data = await client.read(ranges);
       // Tab yang belum ada (mis. tab baru "Wiki") dibuat otomatis.
-      const missingTabs = Object.keys(expectedHeaders).filter((t) => !data[t]);
+      const missingTabs = allTabs.filter((t) => !data[t]);
       if (missingTabs.length) {
         await client.addTabs(missingTabs);
         data = await client.read(ranges);
@@ -321,7 +353,14 @@ function createSync({ client, onChange = () => {}, onCycle = () => {}, timeZone 
         setMeta('initialized', 'sheet');
       })();
 
-      // 4. Log (tracker → Sheet)
+      // 4. Tab salinan Item & Status (tracker → Sheet)
+      const exp = exportPlan(data, warn);
+      if (exp.length) {
+        await client.write(exp);
+        for (const [tab, val] of exp.meta || []) setMeta(`export:${tab}`, val);
+      }
+
+      // 5. Log (tracker → Sheet)
       await pushLog(data.Log, warn);
 
       status.lastOk = new Date().toISOString();

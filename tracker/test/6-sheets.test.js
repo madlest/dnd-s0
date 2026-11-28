@@ -113,11 +113,16 @@ module.exports = async (t) => {
     check('data lama tracker dihapus (mulai dari Sheet)', !stmt.getChar.get('X9'));
     const head = (tab) => sheet.data[tab].values[0];
     check('kolom baru ditambahkan', head('Akses').includes('ID') && head('Akses').includes('Nama') &&
-      head('Status').includes('Maks Stack') && head('Item').includes('Bisa Dipakai') && head('Log').includes('Pelaku'));
+      head('Log').includes('Pelaku'));
     check('tab kosong StatusAktif dapat judul baru', head('StatusAktif').join() === 'ID,Target,ID Target,Status,Stack,Sisa Turn,Catatan');
-    check('kolom Class status terisi (Tenet → Paladin)', sheet.rows('Status').find((r) => r.Nama === 'Tenet').Class === 'Paladin' && rules.getStatus('Tenet').classes.join() === 'Paladin');
-    check('Maks Stack Tenet = 3, Gold tidak bisa dipakai', sheet.rows('Status').find((r) => r.Nama === 'Tenet')['Maks Stack'] === 3 &&
-      sheet.rows('Item').find((r) => r.Nama === 'Gold')['Bisa Dipakai'] === 'FALSE');
+    // Tab Item & Status = SALINAN dari tracker (data master dunia; diedit di tab "Data").
+    const defs = require('../src/defs');
+    const W1 = defs.worldOfCampaign(C1);
+    check('tab Item & Status ditulis ulang dari tracker', head('Item').join() === defs.ITEM_HEADERS.join() && head('Status').join() === defs.STATUS_HEADERS.join());
+    check('salinan Status: Tenet → Paladin, maks 3', sheet.rows('Status').find((r) => r.Nama === 'Tenet').Class === 'Paladin' &&
+      String(sheet.rows('Status').find((r) => r.Nama === 'Tenet')['Maks Stack']) === '3');
+    check('salinan Item: Gold tidak bisa dipakai', sheet.rows('Item').find((r) => r.Nama === 'Gold')['Bisa Dipakai'] === 'Tidak');
+    check('isi tab Item lama di Sheet tidak dibaca lagi', !sheet.rows('Item').some((r) => r.Efek === 'Uang'));
 
     const k1 = stmt.getChar.get('K1');
     check('karakter dari Sheet masuk, kolom kosong diisi dari Class', k1 && k1.hp === 50 && k1.hp_max === 50 && k1.mp === 45 && k1.level === 1);
@@ -125,7 +130,14 @@ module.exports = async (t) => {
     check('aturan dari Sheet dipakai', rules.getSkill('Warrior/Shield Slam')?.mp === 20 && !rules.getSkill('Warrior/Battlecry'));
     check('Extra Skill hanya di aturan DM', rules.dmRules().extraSkills.some((e) => e.name === 'Jurus Spoiler') &&
       !JSON.stringify(rules.playerRulesFor('Warrior')).includes('Jurus Spoiler'));
-    check('Gold tidak bisa dipakai', rules.getItem('Gold').notUsable === true);
+    check('Gold tidak bisa dipakai', defs.getItem(W1, 'Gold').notUsable === true);
+    sheet.set('Item', { Nama: 'Gold' }, 'Efek', 'diubah di Sheet');
+    st = await run();
+    check('editan tab Item di Sheet ditimpa + peringatan', sheet.rows('Item').find((r) => r.Nama === 'Gold').Efek !== 'diubah di Sheet' &&
+      st.warnings.some((w) => w.includes('salinan dari tracker')));
+    defs.save('item', W1, { name: 'Ramuan Uji', healHp: 5 });
+    await run();
+    check('item baru di tracker → muncul di tab Item', sheet.rows('Item').some((r) => r.Nama === 'Ramuan Uji'));
 
     const akses = sheet.rows('Akses');
     const pemain = akses.find((r) => r.Peran === 'Pemain');

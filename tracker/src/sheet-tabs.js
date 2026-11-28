@@ -7,6 +7,7 @@
 // Kolom dikenali dari JUDUL di baris 1, jadi urutan kolom di Sheet boleh diubah DM.
 // Nilai yang tidak valid dari Sheet tidak dipakai; nilai lama dari tracker ditulis ulang ke Sheet.
 const rules = require('./rules');
+const defs = require('./defs');
 const { db, stmt, newUniqueCode, codeFitsRole, nextCharId, ensureDefaultEncounter, firstCampaignId } = require('./db');
 
 // Sheet hanya untuk SATU campaign (yang pertama, "DnD S0"). Data campaign lain tidak pernah dibaca/ditulis ke Sheet.
@@ -339,7 +340,7 @@ const statusAktif = {
       ctx.warn(`${classProblem} Data lama dipakai.`);
       return { key: String(cur.id) };
     }
-    const max = rules.getStatus(name)?.maxStack || 1;
+    const max = defs.getStatus(defs.worldOfCampaign(SC()), name)?.maxStack || 1;
     let stack = field(ctx, 'Stack', intIn(0, 999, 1), cur?.stack ?? 1);
     const turns = field(ctx, 'Sisa Turn', intIn(-999, 999, null), cur ? cur.turns : null);
 
@@ -378,9 +379,6 @@ const RULE_HEADERS = {
   Feat: ['Class', 'Skill', 'Level Buka', 'Efek'],
   // DM-ONLY: Extra Skill = spoiler. Hanya masuk dmRules(), tidak pernah ke pemain.
   ExtraSkill: ['Class', 'Level Buka', 'Nama', 'Biaya MP', 'Deskripsi'],
-  Item: ['Nama', 'Efek', 'Pulih HP', 'Bisa Dipakai'],
-  // Class = status khusus class itu saja (mis. Tenet → Paladin); kosong = semua. Boleh beberapa, pisah koma.
-  Status: ['Nama', 'Kategori', 'Deskripsi', 'Maks Stack', 'Class'],
   // Catatan wiki yang tampil di tracker. Link = alamat note (HackMD/HedgeDoc); boleh beberapa alamat
   // (dipisah spasi/baris baru) untuk note yang sama. Folder = menu bertingkat, mis. "DnD S0/Aturan".
   Wiki: ['Judul', 'Link', 'Urutan', 'Folder'],
@@ -388,23 +386,16 @@ const RULE_HEADERS = {
 
 const LOG_HEADERS = ['Waktu', 'ID Karakter', 'Pelaku', 'Aksi', 'Perubahan'];
 
+/** Isi kolom BARU untuk baris yang sudah ada (saat kolom ditambahkan otomatis). Saat ini tidak ada. */
+const NEW_COLUMN_DEFAULTS = {};
+
 /**
- * Isi kolom BARU untuk baris yang sudah ada (saat kolom ditambahkan otomatis),
- * diambil dari aturan yang sedang dipakai tracker.
+ * Tab SALINAN (tracker → Sheet saja): item & status milik dunia campaign Sheet. Diedit di tab "Data" dashboard DM;
+ * editan langsung di Sheet ditimpa (dan diberi peringatan).
  */
-const NEW_COLUMN_DEFAULTS = {
-  Status: {
-    'Maks Stack': (o) => rules.getStatus(o.Nama)?.maxStack ?? '',
-    // Isi awal: dari aturan yang dipakai, atau nama class yang tertulis di Deskripsi status "Mekanik Class".
-    Class: (o) => {
-      const known = rules.getStatus(o.Nama)?.classes;
-      if (known && known.length) return known.join(', ');
-      if (!/mekanik/i.test(o.Kategori || '')) return '';
-      const names = Object.keys(rules.dmRules().classes);
-      return names.filter((n) => new RegExp(`\\b${n}\\b`, 'i').test(o.Deskripsi || '')).join(', ');
-    },
-  },
-  Item: { 'Bisa Dipakai': (o) => (rules.getItem(o.Nama)?.notUsable ? 'FALSE' : 'TRUE') },
+const EXPORT_TABS = {
+  Item: { headers: defs.ITEM_HEADERS, rows: () => defs.exportRows('item', defs.worldOfCampaign(SC())) },
+  Status: { headers: defs.STATUS_HEADERS, rows: () => defs.exportRows('status', defs.worldOfCampaign(SC())) },
 };
 
 /** Baca baris tab sebagai objek {judul: nilai}. Baris kosong dilewati. */
@@ -513,32 +504,9 @@ function parseRules(data, warn) {
     }
   }
 
-  let items = old.items;
-  const itemRows = rowsOf('Item');
-  if (itemRows) {
-    items = [];
-    for (const { row, o } of itemRows) {
-      const healHp = intIn(0, 99999, 0)(o['Pulih HP']);
-      if (!o.Nama || healHp === undefined) { warn('Item', row, 'Nama/Pulih HP tidak valid, baris dilewati'); continue; }
-      if (items.some((i) => i.name === o.Nama)) { warn('Item', row, `${o.Nama} dobel, baris dilewati`); continue; }
-      const it = { name: o.Nama, effect: o.Efek, healHp };
-      if (isFalse(o['Bisa Dipakai'])) it.notUsable = true;
-      items.push(it);
-    }
-  }
-
-  let statuses = old.statuses;
-  const statusRows = rowsOf('Status');
-  if (statusRows) {
-    statuses = [];
-    for (const { row, o } of statusRows) {
-      const maxStack = intIn(1, 999, null)(o['Maks Stack']);
-      if (!o.Nama || maxStack === undefined) { warn('Status', row, 'Nama/Maks Stack tidak valid, baris dilewati'); continue; }
-      if (statuses.some((s) => s.name === o.Nama)) { warn('Status', row, `${o.Nama} dobel, baris dilewati`); continue; }
-      const classes = String(o.Class || '').split(/[,;/]/).map((x) => x.trim()).filter(Boolean);
-      statuses.push({ name: o.Nama, category: o.Kategori, desc: o.Deskripsi, maxStack: maxStack > 1 ? maxStack : null, classes });
-    }
-  }
+  // Item & Status: sekarang milik dunia di database (tab "Data"); tab Sheet hanya salinan (lihat EXPORT_TABS).
+  const items = old.items;
+  const statuses = old.statuses;
 
   let wiki = old.wiki || [];
   const wikiRows = rowsOf('Wiki');
@@ -592,4 +560,5 @@ function noteIdFrom(link) {
   return /^[A-Za-z0-9_-]{1,100}$/.test(path) ? path : null;
 }
 
-module.exports = { SESSION_TABS, RULE_HEADERS, LOG_HEADERS, NEW_COLUMN_DEFAULTS, norm, readRows, parseRules, noteIdFrom, noteRef };
+module.exports = {
+  EXPORT_TABS, SESSION_TABS, RULE_HEADERS, LOG_HEADERS, NEW_COLUMN_DEFAULTS, norm, readRows, parseRules, noteIdFrom, noteRef };
