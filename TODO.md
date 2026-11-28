@@ -12,11 +12,9 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 - [x] **Log DM**: saring jenis (HP/MP · Aksi · Status · Item · Lainnya) + "Tampilkan lebih lama"; tombol **kembali ke atas** (↑).
 - [x] **Interaksi dengan musuh**: satu tombol **Aksi** (pilih ⚔ Serang · ✚ Bantu · 💬 Interaksi; interaksi = catatan + angka dadu) → DM "Terima" (tanpa damage/heal, status opsional) / Tolak. Laporan serangan juga bisa membawa **angka dadu**.
 
-### 1b. Masuk / keluar encounter dari kartu (diminta 2026-11-29, kerjakan sebelum nomor 2)
+### 1b. Masuk / keluar encounter dari kartu
 
-- [ ] Tombol **"Masuk giliran" / "Keluar giliran"** langsung di **kartu musuh** (tab Musuh) dan **kartu karakter** (tab Pemain), untuk encounter yang sedang dipilih/berjalan. Kasus: musuh sudah ada (mis. bersembunyi, belum ketahuan) tapi belum ikut giliran; karakter keluar sebentar.
-  - Sudah ada: ✕ di "Peserta & inisiatif" (keluar, data tetap) dan "+ Tambah ke giliran" (pemain & musuh milik encounter itu) — `encRemovePart`, `encAddChar`, `encAddEnemy`.
-  - Tambahan: tanda di kartu "tidak ikut giliran"; musuh di encounter lain bisa langsung dipindah + masuk (`enemyMove` sudah ada).
+- [x] Tombol **Masuk giliran / Keluar giliran** di kartu musuh & karakter + tanda "Tidak ikut giliran"; musuh dari encounter lain: **Pindah & masuk** ke encounter yang sedang berjalan.
 
 ### 2. Skill milik karakter (tahap 3 database)
 

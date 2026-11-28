@@ -674,6 +674,13 @@ span.tag { cursor: default; }
 .wiki-results mark { background: rgba(224, 172, 82, .28); color: inherit; border-radius: 3px; padding: 0 1px; }
 
 /* Kartu karakter (DM): bagian bawah — kode / karakter DM, Mainkan, Arsipkan */
+.turn-join { display: grid; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+.turn-join-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.turn-join-row span { min-width: 0; overflow-wrap: anywhere; }
+.turn-join-row button { flex: none; }
+.turn-join .turn-in { color: var(--muted); }
+.turn-join .turn-out { color: #e0b24c; font-weight: 600; }
+.turn-join .turn-move { justify-self: stretch; }
 .char-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
 .char-foot .code-chip { margin-top: 0; }
 .char-foot .grow { flex: 1; }

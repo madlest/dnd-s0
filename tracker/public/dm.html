@@ -307,6 +307,48 @@
     }
 
     /**
+     * Baris "ikut giliran / tidak ikut giliran" di kartu karakter & musuh, untuk satu encounter.
+     * Musuh yang dilihat bukan di encounter yang berjalan bisa langsung dipindah ke sana (sekaligus masuk giliran).
+     */
+    function turnJoin(card, kind, row, state) {
+      let box = card.root.querySelector('.turn-join');
+      if (!box) {
+        box = el('div', { class: 'turn-join' });
+        card.root.insertBefore(box, card.root.querySelector('.char-foot'));
+      }
+      const encs = state.encounters;
+      const running = encs.find((e) => e.state === 'berjalan');
+      const picked = encs.find((e) => String(e.id) === selected);
+      // Karakter: encounter yang berjalan (kalau ada). Musuh: encounter pemiliknya.
+      const enc = kind === 'char' ? running || picked : encs.find((e) => e.id === row.encounter_id);
+      const part = enc && enc.participants.find((p) => p.kind === kind && String(p.ref_id) === String(row.id));
+      const moveTo = kind === 'enemy' && running && (!enc || running.id !== enc.id) ? running : null;
+      const sig = JSON.stringify([enc && [enc.id, enc.name], part && part.id, moveTo && [moveTo.id, moveTo.name]]);
+      if (box.dataset.sig === sig) return;
+      box.dataset.sig = sig;
+      box.hidden = !enc && !moveTo;
+      const parts = [];
+      if (enc) {
+        const btn = el('button', { type: 'button', class: 'ghost small' }, part ? 'Keluar giliran' : 'Masuk giliran');
+        btn.addEventListener('click', () => {
+          if (part) send('encRemovePart', { partId: part.id });
+          else if (kind === 'char') send('encAddChar', { id: enc.id, charId: row.id });
+          else send('encAddEnemy', { id: enc.id, enemyId: row.id });
+        });
+        parts.push(el('div', { class: 'turn-join-row' },
+          el('span', { class: `small ${part ? 'turn-in' : 'turn-out'}` }, `${part ? 'Ikut giliran' : 'Tidak ikut giliran'} · ${enc.name}`), btn));
+      }
+      if (moveTo) {
+        const move = el('button', { type: 'button', class: 'ghost small turn-move', title: 'Musuh dipindahkan ke encounter ini dan ikut gilirannya' }, `Pindah & masuk ke ${moveTo.name}`);
+        move.addEventListener('click', async () => {
+          if (await send('enemyMove', { id: row.id, encounterId: moveTo.id })) toast(`${row.name} pindah ke ${moveTo.name}.`);
+        });
+        parts.push(move);
+      }
+      box.replaceChildren(...parts);
+    }
+
+    /**
      * Bagian bawah kartu karakter (DM saja): kode login atau tanda "Dimainkan DM",
      * tombol Mainkan (karakter DM), ubah pemain/DM, dan Arsipkan (klik dua kali).
      * Dibuat ulang hanya kalau isinya berubah (supaya klik dua kali tidak terputus).
@@ -532,6 +574,7 @@
       renderReports(state.reports || []);
       renderEncounterSelect(state);
       renderEncounterPanel(state);
+      for (const ch of state.characters) if (cards.has(ch.id)) turnJoin(cards.get(ch.id), 'char', ch, state);
 
       // Musuh milik encounter yang dipilih
       const encId = selected === NO_ENC ? null : Number(selected);
@@ -539,6 +582,7 @@
       syncCards($('enemies'), enemyCards, enemies,
         (en) => createEnemyCard(en, send, state.rules.statuses, stOf('enemy', en.id)),
         (card, en) => card.update(en, stOf('enemy', en.id)));
+      for (const en of enemies) turnJoin(enemyCards.get(en.id), 'enemy', en, state);
       const alive = enemies.filter((e) => e.hp > 0).length;
       $('enemyCount').textContent = enemies.length ? `(${alive}/${enemies.length} hidup)` : '';
       $('enemyEmpty').hidden = enemies.length > 0 || selected === '';

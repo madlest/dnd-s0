@@ -54,6 +54,16 @@ module.exports = async (t) => {
   const other = D().enemies.find((e) => e.name === 'Musuh Lain');
   check('musuh encounter lain tidak bisa dimasukkan begitu saja', /encounter lain/.test((await dm.emit2('encAddEnemy', { id: encId, enemyId: other.id })).error || ''));
 
+  // ===== Tombol di kartu: karakter keluar/masuk, musuh pindah & masuk =====
+  const k1Part = () => enc().participants.find((x) => x.kind === 'char' && x.ref_id === 'K1');
+  await dm.emit2('encRemovePart', { partId: k1Part().id });
+  check('karakter dikeluarkan dari giliran', !k1Part());
+  await dm.emit2('encAddChar', { id: encId, charId: 'K1' });
+  check('karakter dimasukkan lagi', !!k1Part());
+  await dm.emit2('enemyMove', { id: other.id, encounterId: encId });
+  check('musuh encounter lain dipindah dan langsung ikut giliran', enc().participants.some((x) => x.name === 'Musuh Lain') &&
+    D().enemies.find((e) => e.id === other.id).encounter_id === encId);
+
   // ===== Riwayat lebih lama =====
   for (let i = 0; i < 25; i++) await dm.emit2('adjust', { charId: 'K1', stat: 'mp', value: i % 2 ? 1 : -1 });
   const latest = p1.last().log;
