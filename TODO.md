@@ -55,7 +55,7 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 ### Perawatan kode
 
 - [ ] Pecah skrip `dm.html` (±850 baris) ke file terpisah seperti `data-tab.js`.
-- [ ] Simpan skrip screenshot (Brave headless) di repo, mis. `npm run shots`, untuk cek tampilan.
+- [x] Skrip demo & screenshot disimpan di repo: `tools/demo.js`, `tools/shot.js`.
 
 ## Pertanyaan untuk pemilik repo
 

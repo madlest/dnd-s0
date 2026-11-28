@@ -1,7 +1,7 @@
 # CLAUDE.md — DnD S0 Tracker
 
 Panduan untuk Claude saat bekerja di repo ini. Baca sampai habis sebelum mengubah kode. Gambaran umum untuk manusia ada di `README.md`.
-Keadaan terakhir: **2026-11-29** — TODO 1b selesai, **sudah di-deploy** (sampai commit `659ef61`) & di-push, **428 uji lulus**. Urutan kerja berikutnya: `TODO.md` (berikutnya **nomor 2: skill milik karakter / tahap 3** `docs/rencana-database.md`). Cadangan DB di VM: `~/dnd-s0/backups/` (backup **hanya saat perlu**, mis. sebelum deploy yang membawa migrasi — bukan harian; keputusan pemilik repo). Kode Admin produksi: `~/dnd-s0/admin-code.txt` di VM (jangan tampilkan di chat).
+Keadaan terakhir: **2026-11-29** — TODO 1b selesai, **sudah di-deploy** (sampai commit `659ef61`) & di-push, **428 uji lulus**, tidak ada perubahan tertunda. Nomor 2 mengubah skema database → **tanyakan keputusan rancangannya satu per satu dulu** sebelum menulis kode. Urutan kerja berikutnya: `TODO.md` (berikutnya **nomor 2: skill milik karakter / tahap 3** `docs/rencana-database.md`). Cadangan DB di VM: `~/dnd-s0/backups/` (backup **hanya saat perlu**, mis. sebelum deploy yang membawa migrasi — bukan harian; keputusan pemilik repo). Kode Admin produksi: `~/dnd-s0/admin-code.txt` di VM (jangan tampilkan di chat).
 
 ## Tentang proyek
 
@@ -21,7 +21,7 @@ Web app tracker karakter untuk campaign D&D homebrew **DnD S0**. Sistemnya memak
 - **Tanya dulu sebelum deploy / mengubah apa pun di VM** (nginx, firewall, service, container). Hapus data permanen hanya dengan "ya, hapus" yang jelas.
 - Commit & push ke GitHub boleh setelah fitur selesai dan uji lulus (selama ini selalu diminta/diizinkan).
 - Uji di browser: pakai **satu** alamat lokal `http://127.0.0.1:8792`, jangan ganti-ganti port/host.
-- **Cek tampilan dengan screenshot** setiap mengubah UI (pemilik repo menilai kerapian/kesejajaran secara visual). Claude in Chrome sering tidak tersedia → pakai **Brave headless** lewat skrip CDP di scratchpad (lihat memori `ui-screenshots-brave`), ukuran 1440×900 dan HP 390×844.
+- **Cek tampilan dengan screenshot** setiap mengubah UI (pemilik repo menilai kerapian/kesejajaran secara visual). Claude in Chrome sering tidak tersedia → pakai **Brave headless** lewat `tools/shot.js` dengan demo `tools/demo.js` (cara pakai di komentar atas tiap file), ukuran 1440×900 dan HP 390×844.
 - Server demo laptop WAJIB dijalankan dengan Node 26 (`export PATH="$HOME/.local/opt/node/bin:$PATH"`); dengan Node 18 bawaan, demo langsung mati (better-sqlite3).
 
 ## Sumber data aturan (HackMD)
@@ -148,7 +148,7 @@ ssh -i ~/.ssh/oracle_vm_key -o IdentitiesOnly=yes ubuntu@129.225.0.217 'cd ~/dnd
 ## Pengujian
 
 - `cd tracker && npm test` — server sendiri + DB sementara di port 8792 (+ 8794–8796 untuk server palsu). **Menolak jalan kalau server demo hidup**: hentikan dulu dengan `pkill -f "^node src/server.js"` (pola `^` wajib, kalau tidak shell sendiri ikut terbunuh), jalankan uji, nyalakan lagi demo.
-- Server demo laptop: `DATA_DIR=<scratchpad>/testdata PORT=8792 node src/server.js` (tanpa SHEET_ID → data contoh K1 Aldric Warrior, K2 Brakka Barbarian, K3 Cyra Magician).
+- Server demo laptop: `DATA_DIR=<scratchpad>/testdata PORT=8792 node tools/demo.js` (dari akar repo; tanpa sinkron Sheet → data contoh K1 Aldric Warrior, K2 Brakka Barbarian, K3 Cyra Magician; wiki dari HackMD). Matikan: `pkill -f '[t]ools/demo.js'`.
 - **Uji tampilan**: pemilik repo mengizinkan memakai Chrome-nya (Claude in Chrome). Buka tab baru ke `http://127.0.0.1:8792` (server demo), login lewat `fetch('/api/login')` dengan kode DM demo (lihat `DATA_DIR=<scratchpad>/testdata node src/show-codes.js`), siapkan data uji (encounter, status) lewat skrip socket.io-client lokal, ambil screenshot, lalu tutup tab. Jangan mengutak-atik tab milik pemilik repo.
 - Jangan menguji terhadap server yang sedang dipakai orang. Uji Sheet/HackMD memakai versi palsu di memori.
 
