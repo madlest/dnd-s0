@@ -1306,6 +1306,16 @@ function charText(user, p) {
   return ALL; // terlihat di tab Party pemain lain
 }
 
+/** DM menampilkan / menyembunyikan halaman karakter di wiki dunia. p = { charId, hidden } */
+function charWikiHidden(user, p) {
+  requireDM(user);
+  const ch = charIn(user, p.charId);
+  const hidden = p.hidden === true;
+  sheet.q.setWikiHidden.run(hidden ? 1 : 0, ch.id);
+  stmt.insertLog.run(cid(user), null, actorName(user), hidden ? 'Disembunyikan dari wiki' : 'Ditampilkan di wiki', charLabel(ch));
+  return DM_ONLY;
+}
+
 /** DM mengubah isi dompet (boleh minus = utang). p = { charId, value, mode: 'delta'|'set' } */
 function walletAdjust(user, p) {
   requireDM(user);
@@ -1477,6 +1487,6 @@ module.exports = {
   campaignCreate, campaignEdit, dmCodeAdd, dmCodeRemove,
   defSave, defDelete, defImport, skillLink, skillCopy, skillGrant, skillRevoke, skillLock, charLevel,
   skillOrder, skillPoints, skillRequest, skillRequestCancel, skillRequestResolve, skillRespec, loreUnlock, itemEvolve,
-  statCopyWorld, statSet, charText, walletAdjust, walletRequest, walletRequestCancel, walletRequestResolve,
+  statCopyWorld, statSet, charText, charWikiHidden, walletAdjust, walletRequest, walletRequestCancel, walletRequestResolve,
   canEdit, statusClassProblem, ActionError, DM_ONLY, ALL, ADMIN,
 };

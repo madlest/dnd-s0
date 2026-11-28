@@ -416,7 +416,7 @@ io.on('connection', (socket) => {
   socket.on('enemyMove', handle(actions.enemyMove));
   socket.on('logRemove', handle(actions.logRemove));
   for (const ev of ['campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillOrder', 'skillPoints', 'skillRequest', 'skillRequestCancel', 'skillRequestResolve', 'skillRespec', 'loreUnlock', 'itemEvolve',
-    'statCopyWorld', 'statSet', 'charText', 'walletAdjust', 'walletRequest', 'walletRequestCancel', 'walletRequestResolve']) socket.on(ev, handle(actions[ev]));
+    'statCopyWorld', 'statSet', 'charText', 'charWikiHidden', 'walletAdjust', 'walletRequest', 'walletRequestCancel', 'walletRequestResolve']) socket.on(ev, handle(actions[ev]));
   for (const ev of ['encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encAddEnemy', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction']) {
     socket.on(ev, handle(actions[ev]));
   }

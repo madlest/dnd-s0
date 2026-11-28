@@ -28,6 +28,7 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 - [x] **Stat** per dunia (tab Data → Stat; isi awal STR–CHA nilai 10; kelompok Atribut/Substat; **Impor dari dunia lain**) — **kanan atas** kartu; DM klik stat → − [jumlah] + Set. Angka saja (fungsi modifier disiapkan, `TODO(rules)`).
 - [x] **Deskripsi** (pemain & DM) + **Catatan DM** (DM saja). Tab **Party** di halaman pemain: HP, MP, status, deskripsi teman (tanpa skill/inventori/stat/dompet).
 - [x] **Dompet** (boleh minus = utang): DM ubah langsung; pemain **Ajukan** Bayar / Kirim ke teman → DM setujui/tolak. Efek Pakai `+5 Gold`.
+- [x] **Halaman karakter di wiki** (profil + skill, semua campaign di dunia itu, DM bisa sembunyikan) + 📖 Wiki di tab Party.
 - [x] **Revisi opsi edit**: tetap seperti sekarang (keputusan 2026-11-29).
 
 ### 4. Google Sheet jadi salinan saja

@@ -351,7 +351,7 @@ function publicExtras(worldId) {
   const w = ruleWorld(worldId);
   if (w == null) return [];
   return q.skillsOf.all(w, 'extra').filter((r) => r.wiki_public && !r.missing)
-    .map((r) => ({ cls: r.cls, name: r.name, mp: r.mp, level: r.level_req ?? r.level, desc: r.descr }));
+    .map((r) => ({ id: r.id, cls: r.cls, name: r.name, mp: r.mp, level: r.level_req ?? r.level, desc: r.descr }));
 }
 
 /** Dunia ini sudah punya class/skill dari sumber? */

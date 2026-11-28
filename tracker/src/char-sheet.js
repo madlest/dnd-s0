@@ -43,7 +43,7 @@ db.exec(`
     resolved_at TEXT
   );
 `);
-for (const [col, def] of [['descr', "TEXT NOT NULL DEFAULT ''"], ['dm_notes', "TEXT NOT NULL DEFAULT ''"], ['wallet', 'INTEGER NOT NULL DEFAULT 0']]) {
+for (const [col, def] of [['wiki_hidden', 'INTEGER NOT NULL DEFAULT 0'], ['descr', "TEXT NOT NULL DEFAULT ''"], ['dm_notes', "TEXT NOT NULL DEFAULT ''"], ['wallet', 'INTEGER NOT NULL DEFAULT 0']]) {
   if (!db.prepare('PRAGMA table_info(characters)').all().some((c) => c.name === col)) db.exec(`ALTER TABLE characters ADD COLUMN ${col} ${def}`);
 }
 
@@ -63,6 +63,9 @@ const q = {
   kvSet: db.prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value'),
   setDescr: db.prepare(`UPDATE characters SET descr = ?, updated_at = datetime('now') WHERE id = ?`),
   setDmNotes: db.prepare(`UPDATE characters SET dm_notes = ?, updated_at = datetime('now') WHERE id = ?`),
+  setWikiHidden: db.prepare(`UPDATE characters SET wiki_hidden = ? WHERE id = ?`),
+  wikiChars: db.prepare(`SELECT c.*, k.name AS campaign_name FROM characters c JOIN campaigns k ON k.id = c.campaign_id
+    WHERE k.world_id = ? AND k.archived = 0 AND c.archived = 0 AND c.wiki_hidden = 0 ORDER BY k.id, c.id`),
   setWallet: db.prepare(`UPDATE characters SET wallet = ?, updated_at = datetime('now') WHERE id = ?`),
   reqInsert: db.prepare('INSERT INTO wallet_requests (campaign_id, char_id, kind, to_char, amount, note) VALUES (?, ?, ?, ?, ?, ?)'),
   reqGet: db.prepare('SELECT * FROM wallet_requests WHERE id = ?'),
@@ -244,12 +247,31 @@ function playerChar(ch) {
 function partyOf(ch) {
   return stmt.activeChars.all(ch.campaign_id).filter((c) => c.id !== ch.id).map((c) => ({
     id: c.id, name: c.char_name || c.id, player: c.dm_played ? '' : c.player_name, dmPlayed: !!c.dm_played, class: c.class, level: c.level, descr: c.descr,
+    wiki: !c.wiki_hidden, // punya halaman di wiki dunia (kalau campaign ini punya wiki)
     hp: c.hp, hpMax: c.hp_max, mp: c.mp, mpMax: c.mp_max,
     statuses: stmt.statusFor.all('char', c.id).map((s) => ({ status: s.status, stack: s.stack, turns: s.turns })),
   }));
 }
 
+/**
+ * Karakter untuk wiki dunia ini (halaman buatan tracker, terlihat SEMUA campaign di dunia itu — keputusan 2026-11-29).
+ * Isi: profil (nama, class, level, pemain / dimainkan DM, campaign, deskripsi) + skill yang dimiliki & TERBUKA.
+ * TIDAK: stat, dompet, HP/MP, inventori, catatan DM, kode login. Extra Skill hanya yang DM tandai "Tampilkan di wiki".
+ */
+function wikiCharacters(worldId) {
+  const charSkills = require('./char-skills');
+  const skills = require('./skills');
+  const publicExtra = new Set(skills.publicExtras(worldId).map((x) => x.id));
+  return q.wikiChars.all(worldId).map((c) => ({
+    id: c.id, name: c.char_name || c.id, class: c.class, level: c.level, campaign: c.campaign_name,
+    player: c.dm_played ? '' : c.player_name, dmPlayed: !!c.dm_played, descr: c.descr,
+    skills: charSkills.viewFor(c).skills.filter((s) => !s.locked && (s.source !== 'extra' || publicExtra.has(s.id)))
+      .map((s) => ({ name: s.name, slot: s.source === 'extra' ? 'Extra Skill' : s.slot, mp: s.mp, hp: s.hp, desc: s.desc })),
+  }));
+}
+
 module.exports = {
+  wikiCharacters,
   q, stats, statsOf, setStat, saveStat, removeStat, importStats, copyStatsFrom, modifierOf, STAT_HEADERS,
   walletReqOut, playerChar, partyOf,
 };

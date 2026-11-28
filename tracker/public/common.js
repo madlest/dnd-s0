@@ -344,8 +344,25 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     onSave: (text) => send('charText', { charId: ch.id, field: 'dmNotes', text }),
   }) : null;
   const descPeek = el('span', { class: 'muted small desc-peek' });
+  // DM: halaman karakter di wiki dunia (profil + skill; terlihat semua campaign di dunia ini).
+  const wikiRow = el('div', { class: 'wiki-row small', hidden: true });
+  let wikiSig = '';
+  function renderWikiRow() {
+    const on = !!(opts.dm && opts.wiki);
+    wikiRow.hidden = !on;
+    const sig = JSON.stringify([on, ch.wiki_hidden]);
+    if (!on || sig === wikiSig) return;
+    wikiSig = sig;
+    wikiRow.replaceChildren(...(ch.wiki_hidden
+      ? [el('span', { class: 'muted grow' }, '📖 Disembunyikan dari wiki'),
+        el('button', { type: 'button', class: 'ghost small', onclick: () => send('charWikiHidden', { charId: ch.id, hidden: false }) }, 'Tampilkan di wiki')]
+      : [el('a', { class: 'button small ghost', href: `/wiki#karakter-${encodeURIComponent(ch.id)}`, target: '_blank', rel: 'noopener', title: 'Profil + skill; terlihat semua campaign di dunia ini' }, '📖 Lihat di wiki'),
+        el('span', { class: 'grow' }),
+        el('button', { type: 'button', class: 'ghost small', onclick: () => send('charWikiHidden', { charId: ch.id, hidden: true }) }, 'Sembunyikan dari wiki')]));
+  }
   statCard.append(el('details', { class: 'fold desc-fold' },
     el('summary', {}, opts.dm ? 'Deskripsi & catatan DM' : 'Deskripsi', descPeek),
+    wikiRow,
     descBlock.node,
     notesBlock ? el('div', { class: 'dm-notes' }, el('div', { class: 'small-title muted small' }, '🔒 Catatan DM (hanya DM)'), notesBlock.node) : ''));
 
@@ -716,6 +733,8 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     if (extra.skillView) view = extra.skillView;
     if (extra.stats) statsNow = extra.stats;
     if (extra.currency) opts.currency = extra.currency;
+    if ('wiki' in extra) opts.wiki = extra.wiki;
+    renderWikiRow();
     renderAttrs();
     renderPick();
     descBlock.set(ch.descr);

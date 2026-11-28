@@ -927,3 +927,6 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 .player-tabs .tab-links { display: flex; flex-wrap: wrap; gap: 2px; margin-left: auto; }
 .player-tabs .tab-links[hidden] { display: none; }
 .party-view { margin-bottom: 16px; }
+.party-card .party-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wiki-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px dashed var(--border); }
+.report-text .chip { white-space: nowrap; }

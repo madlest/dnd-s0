@@ -32,7 +32,7 @@
       </span>
     </nav>
     <section id="partyView" class="party-view" hidden>
-      <p class="muted small">Teman se-party: HP, MP, status, dan deskripsi. Skill, inventori, stat, dan dompet hanya terlihat pemiliknya.</p>
+      <p class="muted small">Teman se-party: HP, MP, status, dan deskripsi. Profil &amp; skill juga ada di 📖 Wiki. Inventori, stat, dan dompet hanya terlihat pemiliknya.</p>
       <div id="partyGrid" class="party-grid"></div>
     </section>
     <div class="p-left">
@@ -275,7 +275,8 @@
       partySig = sig;
       const defs = new Map((state.rules.statuses || []).map((d) => [d.name, d]));
       document.getElementById('partyGrid').replaceChildren(...(party.length ? party.map((m) => el('article', { class: 'card party-card' },
-        el('h3', {}, m.name),
+        el('div', { class: 'party-title' }, el('h3', {}, m.name),
+          m.wiki && state.campaign && state.campaign.hasWiki ? el('a', { class: 'button small ghost', href: `/wiki#karakter-${encodeURIComponent(m.id)}`, title: 'Halaman wiki karakter ini' }, '📖 Wiki') : ''),
         el('div', { class: 'chips' },
           el('span', { class: 'chip' }, m.class), el('span', { class: 'chip' }, `Level ${m.level}`),
           m.dmPlayed ? el('span', { class: 'chip chip-dm' }, '🎲 DM') : m.player ? el('span', { class: 'chip' }, m.player) : ''),

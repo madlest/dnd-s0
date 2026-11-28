@@ -309,6 +309,53 @@ function extraMarkdown(list) {
   return out.join('\n');
 }
 
+// ===== Halaman buatan tracker: karakter (profil + skill) =====
+// Satu halaman per karakter aktif di dunia wiki, folder "<folder wiki>/Karakter/<campaign>". DM bisa menyembunyikan
+// per karakter (tombol di kartu). Isi dari database (char-sheet.wikiCharacters): tanpa stat, dompet, catatan DM.
+const CHAR_PREFIX = 'karakter-';
+
+function charPages() {
+  try {
+    const skills = require('./skills');
+    const sheet = require('./char-sheet');
+    const folder = (rules.wikiPages()[0] || {}).folder || '';
+    return sheet.wikiCharacters(skills.firstWorldId()).map((c) => ({
+      id: `${CHAR_PREFIX}${c.id}`, title: c.name, folder: [folder, 'Karakter', String(c.campaign).replace(/\//g, '-')].filter(Boolean).join('/'), char: c,
+    }));
+  } catch (err) {
+    console.warn('[wiki] halaman karakter tidak terbaca:', err.message); // mis. database belum/tidak terbuka (uji)
+    return [];
+  }
+}
+
+/** Teks bebas dari pemain → markdown biasa (tanda baca di-escape: tidak bisa membuat judul, link, atau penanda {{…}}). */
+const mdText = (t) => String(t || '').replace(/([\\`*_{}[\]()#+\-.!<>|:~=])/g, '\\$1');
+
+function charMarkdown(c) {
+  const slug = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const out = ['---', `tags: karakter, ${slug(c.class)}`, '---',
+    `**${mdText(c.class)}** · Level ${c.level} · ${c.dmPlayed ? 'Dimainkan DM' : c.player ? `Pemain: ${mdText(c.player)}` : 'Pemain'} · Campaign: ${mdText(c.campaign)}`, '',
+    '## Deskripsi', '', c.descr ? mdText(c.descr) : '_Belum ada deskripsi._', '', '## Skill', ''];
+  if (!c.skills.length) out.push('_Belum ada skill._');
+  for (const s of c.skills) {
+    const cost = [s.mp && `${s.mp} MP`, s.hp && `${s.hp} HP`].filter(Boolean).join(' + ');
+    out.push(`**${mdText(s.name)}** — ${mdText(s.slot)}${cost ? ` · ${cost}` : ''}`, '', s.desc ? mdText(s.desc) : '', '');
+  }
+  out.push('', '_Halaman ini dibuat otomatis oleh tracker dari data karakter._');
+  return out.join('\n');
+}
+
+/** Tambah halaman ke pohon di folder "A/B/C" (folder dibuat kalau belum ada). */
+function addToTree(root, folder, leaf) {
+  let node = root;
+  for (const name of folder.split('/').filter(Boolean)) {
+    let f = node.children.find((x) => !x.id && x.title === name);
+    if (!f) { f = { title: name, children: [] }; node.children.push(f); }
+    node = f;
+  }
+  node.children.push(leaf);
+}
+
 // ===== Dipakai server.js =====
 
 const errMsg = (err) => (err.name === 'TimeoutError' ? 'Wiki tidak menjawab.' : err.message);
@@ -332,6 +379,7 @@ async function tree() {
     for (const name of ex.folder.split('/').filter(Boolean)) node = node.children.find((c) => !c.id && c.title === name) || node;
     node.children.push({ id: ex.id, title: ex.title, children: [] });
   }
+  for (const cp of charPages()) addToTree(root, cp.folder, { id: cp.id, title: cp.title, children: [] });
   return [{ title: null, children: root.children }];
 }
 
@@ -372,10 +420,10 @@ const plain = (html) => decode(html
  */
 async function index() {
   const ex = extraPage();
-  const pages = [...rules.wikiPages(), ...(ex ? [ex] : [])];
+  const pages = [...rules.wikiPages(), ...(ex ? [ex] : []), ...charPages()];
   return Promise.all(pages.map(async (meta) => {
     try {
-      const { text } = meta.id === EXTRA_PAGE.id ? { text: extraMarkdown(meta.list) } : await fetchPage(meta);
+      const { text } = meta.char ? { text: charMarkdown(meta.char) } : meta.id === EXTRA_PAGE.id ? { text: extraMarkdown(meta.list) } : await fetchPage(meta);
       const { html } = render(text, { self: meta.id });
       const sections = [];
       // Potong di setiap heading: teks sebelum heading pertama = bagian tanpa judul.
@@ -404,9 +452,10 @@ async function page(id, forDM = false) {
   try {
     const pages = rules.wikiPages();
     const ex = id === EXTRA_PAGE.id ? extraPage() : null;
-    const meta = ex || pages.find((p) => p.id === id);
+    const cp = String(id).startsWith(CHAR_PREFIX) ? charPages().find((p) => p.id === id) : null;
+    const meta = ex || cp || pages.find((p) => p.id === id);
     if (!meta) return { status: 404, error: 'Catatan ini tidak ada di daftar wiki.' };
-    const { text, stale } = ex ? { text: extraMarkdown(ex.list), stale: false } : await fetchPage(meta);
+    const { text, stale } = cp ? { text: charMarkdown(cp.char), stale: false } : ex ? { text: extraMarkdown(ex.list), stale: false } : await fetchPage(meta);
     const map = new Map();
     for (const p of pages) for (const a of p.aliases || []) map.set(a, p.id);
     const { html, unresolved, toc } = render(text, { map, self: id });
