@@ -22,6 +22,7 @@
       <button type="button" class="primary" id="tbNext" title="Giliran berikutnya"><span class="tb-long">Giliran berikutnya </span>▶</button>
     </div>
     <div class="top-actions">
+      <a class="button ghost" id="sheetLink" target="_blank" rel="noopener noreferrer" hidden>Buka spreadsheet</a>
       <a class="button ghost" href="/wiki">Wiki</a>
       <button class="ghost" type="button" onclick="logout()">Keluar</button>
     </div>
@@ -578,6 +579,8 @@
 
     const { send, socket } = connect((state) => {
       if (state.role !== 'DM') { location.replace('/pemain'); return; }
+      if (state.sheetUrl) $('sheetLink').href = state.sheetUrl;
+      $('sheetLink').hidden = !state.sheetUrl;
       render(state);
     });
 
