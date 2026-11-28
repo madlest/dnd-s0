@@ -1,67 +1,75 @@
-# TODO — Revisi Tracker (dari catatan 2026-11-28)
+# TODO — Revisi Tracker
 
-Status: `[ ]` belum · `[~]` sebagian sudah ada · `?` perlu diperjelas pemilik repo sebelum dikerjakan.
-Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
+Diperbarui 2026-11-29. Status: `[ ]` belum · `[~]` sebagian · `?` perlu diperjelas pemilik repo dulu.
+Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi). Rencana database: `docs/rencana-database.md`.
 
-## A. Perbaikan bug
+## Urutan kerja
 
-- [x] **Spoiler di wiki tracker tidak jalan** — penyebab: komentar HTML `<!-- :::spoiler … -->` di Class Lists tampil sebagai teks mentah. Sekarang komentar dibuang (`preprocess` di `src/wiki.js`).
-- [x] **Status tidak kelihatan di browser lain** (Edge) — pilihan status pakai `<datalist>` (tidak muncul di sebagian browser) → diganti daftar buatan sendiri; warna chip punya cadangan untuk browser tanpa `color-mix()`.
+### 1. Rapikan alur sesi (kecil, sebelum sesi main berikutnya)
 
-## B. Turn, status & interaksi
-
-- [x] Tombol **+1t** di chip status (maks. 99 turn).
-- [~] **Kategori status**: Buff, Debuff, DoT, Mekanik Class dikelompokkan di pilihan & warna chip (dari kolom Kategori tab Status). Tinggal isi "DoT" di Sheet untuk status yang memberi damage tiap turn.
-- [ ] **Cap** status (to be cooked → `TODO(rules)`; sudah ada Maks Stack, cap lain menunggu aturan).
-- [ ] **Interaksi dengan musuh** (bukan hanya Serang): pemain memilih musuh → aksi "Interaksi" berisi catatan/komentar + **angka hasil roll dadu**, dikirim ke DM.
-- [x] **Sisa turn di chip status** lebih jelas ("3 turn", warna emas) & bisa diubah (−1t / +1t).
-- [x] **Status massal (AoE / event)** di panel Encounter DM: pilih banyak target (Semua/Pemain/Musuh) → pasang, lepas, ±turn, ±stack sekaligus. Target yang tidak cocok dilewati + dilaporkan.
-- [x] Semua kotak pilihan (status di Aksi cepat, laporan pemain, tambah item) memakai daftar buatan sendiri — tidak ada lagi `<datalist>`.
-- [ ] **Tambahkan lagi peserta yang sudah dikeluarkan dari encounter**.
-- [ ] **Dice roll** (nanti saja).
-
-## C. Karakter & skill
-
-- [ ] **Skill tambahan yang menempel ke karakter**, bisa ditambah DM maupun pemain.
-- [ ] **Skill tree / unlock skill**, 2 opsi: (1) **ditugaskan DM**, (2) **permintaan pemain → disetujui DM**.
-- [ ] **Atur ulang skill** ? ("beberapa hal" — rincian menyusul dari pemilik repo)
-- [ ] **Deskripsi/lore + atribut** di data karakter; **UI atribut & substat di kanan atas** kartu.
-- [x] **Input angka kustom HP & MP**: − [jumlah] + (kosong = 1) dan Set (angka pasti). Nanti juga untuk atribut.
-- [ ] **HP, MP & atribut menempel ke karakter**, bukan diambil dari class lagi (class hanya nilai awal).
-- [ ] **Revisi opsi edit** di halaman pemain & DM (apa saja yang boleh diubah siapa).
-
-## D. Inventori & item
-
-- [x] **Item collapsible** + deskripsi, lore terlipat (kutipan), dititipkan oleh, tombol **Pakai** di baris item; Buka/Tutup semua.
-- [x] **Item berevolusi**: tombol DM "✨ Evolusi" di inventori (2× klik) → item berganti, jumlah tetap, lore bentuk baru terbuka untuk karakter itu, tercatat di riwayat.
-- [x] Lore item **terkunci** ("???") sampai DM membukanya: per karakter (tombol di inventori) atau seluruh campaign (tab Data); tanda **Baru** sampai dibuka; kolom **"Dititipkan oleh"**.
-- [x] **Database item** dengan UI yang mudah dicari (tab Data). Daftar survival siap impor: `wiki/item-survival.csv`.
-- [ ] **Shop** (nanti).
-
-## E. UI/UX umum
-
-- [~] Optimasi UI/UX (sudah mulai: tab Encounter/Pemain di DM, navigasi halaman pemain, riwayat dilipat).
-- [x] **Tab DM**: Pemain · Musuh · Encounter (Musuh punya tab sendiri + pilihan encounter; tab terakhir diingat).
-- [ ] Tag karakter **NPC** (selain Pemain / Musuh) ?
-- [ ] **Collapse all**, **kembali ke atas**, **pagination** (log/daftar panjang).
 - [ ] **"Laporanmu" di halaman pemain dibatasi 5 terakhir** + opsi **lihat riwayat semua kejadian**.
-- [ ] **Tambah musuh dari referensi** Wiki/Database (setup lebih cepat; terkait ide Bestiary).
+- [ ] **Tambahkan lagi peserta yang sudah dikeluarkan dari encounter**.
+- [ ] **Log DM**: saring jenis (HP / status / item / lainnya) + "tampilkan lebih banyak"; tombol **kembali ke atas**.
+- [ ] **Interaksi dengan musuh** (bukan hanya Serang): pemain memilih musuh → "Interaksi" berisi catatan + **angka hasil dadu dari meja**, dikirim ke DM seperti laporan aksi.
 
-## F. Multi-campaign (besar — butuh keputusan desain dulu)
+### 2. Skill milik karakter (tahap 3 database)
 
-- [~] **Bisa dipakai campaign lain**: data sesi terpisah per campaign (tahap 1 selesai: campaign, Admin, kode A/D/P + 5). Aturan, wiki & Sheet per campaign menyusul (tahap 2–5, `docs/rencana-database.md`).
-- [ ] **Wiki per dunia**: campaign milik satu "dunia"; campaign lanjutan / one-shot di dunia yang sama berbagi wiki & lore (tahap 5).
-- [ ] **Ekonomi terpisah** (mata uang per campaign) + **inventori ikut campaign**.
-- [ ] **Lore yang bisa dibuka (unlockable)** per pemain/campaign.
-- [ ] **Visibilitas per bagian** (lore, skill, wiki): semua / DM saja / terkunci — dicek di server, data tersembunyi tidak dikirim ke pemain.
-- [ ] Opsi campaign: **pemain hanya melihat class-nya sendiri** (class/skill lain tidak dikirim).
-- [x] **Halaman Data** (tahap 2, pilihan C): item & status, cari/saring/edit + impor/ekspor CSV. Bestiary menyusul.
-- [ ] **Database pusat yang proper di VM Oracle** (master item/skill/musuh/karakter, menggantikan peran Google Sheet). Pilihan DB & skema → tanya dulu (2–3 opsi).
-- [ ] **Metode sinkron yang lebih baik** antara Sheet, wiki & tracker.
+- [ ] Class/skill/boost/feat dari Class Lists disimpan di database (tetap dibaca otomatis tiap 5 menit) + skill buatan DM di tab Data.
+- [ ] **Skill yang menempel ke karakter**: **ditugaskan DM** langsung, atau **permintaan pemain → disetujui DM** (dasar skill tree / unlock skill).
+- [ ] **Visibilitas skill** (semua / DM / terkunci) + opsi campaign **pemain hanya melihat class-nya sendiri**.
+- [ ] **Atur ulang skill** ? — rincian "beberapa hal" dari pemilik repo.
+
+### 3. Karakter (tahap 4)
+
+- [ ] **Atribut** STR, DEX, CON, INT, WIS, CHA (daftar per dunia) + **substat** ? (daftarnya belum ada) — **kanan atas** kartu, kontrol − [jumlah] + Set.
+- [ ] **Deskripsi / lore karakter**.
+- [ ] **Dompet** dalam mata uang campaign (Efek Pakai bisa `+5 Gold`).
+- [ ] **Revisi opsi edit** di halaman pemain & DM (siapa boleh mengubah apa).
+
+### 4. Google Sheet jadi salinan saja
+
+- [ ] Tab Karakter, Akses, Inventori, StatusAktif juga jadi **salinan satu arah** (seperti Item & Status sekarang) → tidak ada lagi konflik dua arah. Sumber kebenaran = tracker.
+
+### 5. Bestiary
+
+- [ ] Daftar musuh milik dunia (HP, MP, AC, atribut, catatan, link wiki) di tab Data.
+- [ ] **Tambah musuh dari bestiary** (setup encounter lebih cepat).
+
+### 6. Wiki per dunia (tahap 5)
+
+- [ ] Daftar wiki di database per dunia (campaign lanjutan / one-shot di dunia yang sama berbagi wiki & lore).
+- [ ] **Visibilitas bagian wiki** (semua / DM / terkunci) + **lore wiki yang bisa dibuka** per karakter / campaign.
+
+### Nanti (setelah playtest / aturannya ada)
+
+- [ ] **Dice roll** di tracker (Efek Pakai `+1d6 HP`, angka dadu di laporan).
+- [ ] **Shop** (pakai harga item + dompet).
+- [ ] **Cap** status — `TODO(rules)`, menunggu aturan.
+- [ ] Tag karakter **NPC** ? — sementara cukup "Dimainkan DM" (party) / musuh.
 - [ ] Siapkan untuk **long campaign**; tunggu feedback playtest.
 
-## Sudah ada di kode (belum tercatat di CLAUDE.md, commit 2026-11-28)
+### Perawatan kode
 
-- `d8794ce`: DM dashboard dibagi tab Encounter/Pemain; pemain melihat daftar **musuh di encounter** + tombol Serang per musuh; navigasi halaman pemain; riwayat jadi `<details>`; `wiki/item-survival.md` baru.
-- `2d10812`, `f827b61`: tombol **Spreadsheet** di header DM (`sheetUrl` di `dmState`).
-- Belum di-commit: `wiki/item-survival.md` — efek +HP untuk makanan + 4 item baru (Kopi Kaleng, Tongkat Pendar, Baterai Radio Cadangan, Tablet Konsentrat Herba).
+- [ ] Pecah skrip `dm.html` (±850 baris) ke file terpisah seperti `data-tab.js`.
+- [ ] Simpan skrip screenshot (Brave headless) di repo, mis. `npm run shots`, untuk cek tampilan.
+
+## Pertanyaan untuk pemilik repo
+
+- "Atur ulang skill": apa saja yang perlu diubah?
+- Substat DnD S0: apa saja?
+- Tag NPC: perlu jenis sendiri, atau cukup "Dimainkan DM" + musuh?
+
+## Selesai
+
+- [x] Spoiler wiki: komentar HTML `<!-- … -->` dibuang.
+- [x] Status tidak terlihat di Edge: `<datalist>` diganti daftar pilihan buatan sendiri (semua kotak status/item); warna chip cadangan tanpa `color-mix()`.
+- [x] Status: tombol **+1t** (maks. 99), sisa turn jelas, kelompok Buff / Debuff / **DoT** / Mekanik Class (isi Kategori di tab Data).
+- [x] **Status massal (AoE / event)** di tab Encounter.
+- [x] Dashboard DM bertab: Pemain · Musuh · Encounter · Data; **👁 Lihat sebagai pemain**.
+- [x] HP/MP: − [jumlah] + dan Set; slider DM berwarna.
+- [x] **Multi-campaign** (tahap 1): campaign, Admin, kode A/D/P + 5, data per campaign.
+- [x] **Dunia + tab Data** (tahap 2): item & status milik dunia, cari/saring/form, impor/ekspor CSV; tab Item & Status di Sheet jadi salinan; `wiki/item-survival.csv`.
+- [x] Item: **Deskripsi**, **Efek Pakai** (`+15 HP; -5 MP; +Regen 2t; -Racun`), harga, tag, kontributor (DM saja).
+- [x] **Revamp inventori**: item bisa dilipat, lore kutipan miring ("???" kalau terkunci, tanda Baru), buka lore per karakter / semua, **✨ Evolusi** item.
+- [x] Batas login: hanya kode salah yang dihitung (30 / 10 menit per IP).
+- [x] Keputusan database: tetap SQLite, data diedit di tracker, Sheet = salinan; satu tracker banyak campaign; data master milik dunia.
