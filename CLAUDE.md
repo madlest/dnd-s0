@@ -1,7 +1,7 @@
 # CLAUDE.md — DnD S0 Tracker
 
 Panduan untuk Claude saat bekerja di repo ini. Baca sampai habis sebelum mengubah kode. Gambaran umum untuk manusia ada di `README.md`.
-Keadaan terakhir: **2026-11-29** — TODO 1b selesai, **sudah di-deploy** (sampai commit `659ef61`) & di-push, **428 uji lulus**, tidak ada perubahan tertunda. Nomor 2 mengubah skema database → **tanyakan keputusan rancangannya satu per satu dulu** sebelum menulis kode. Urutan kerja berikutnya: `TODO.md` (berikutnya **nomor 2: skill milik karakter / tahap 3** `docs/rencana-database.md`). Cadangan DB di VM: `~/dnd-s0/backups/` (backup **hanya saat perlu**, mis. sebelum deploy yang membawa migrasi — bukan harian; keputusan pemilik repo). Kode Admin produksi: `~/dnd-s0/admin-code.txt` di VM (jangan tampilkan di chat).
+Keadaan terakhir: **2026-11-29** — TODO 2 (tahap 3: class & skill di DB, skill milik karakter, skill point, Pelajari skill) selesai & **sudah di-deploy** (commit `701e3f5`, migrasi otomatis; cadangan `~/dnd-s0/backups/backup-pre-tahap3-20261128-2322.db`), **519 uji lulus**. Berikutnya: `TODO.md` **nomor 3: Karakter (tahap 4)** — mengubah skema → **tanyakan keputusan rancangannya satu per satu dulu**. Cadangan DB di VM: `~/dnd-s0/backups/` (backup **hanya saat perlu**, mis. sebelum deploy yang membawa migrasi; `sqlite3` tidak ada di VM → pakai `better-sqlite3 .backup()` di dalam container lalu `docker compose cp`). Kode Admin produksi: `~/dnd-s0/admin-code.txt` di VM (jangan tampilkan di chat).
 
 ## Tentang proyek
 
@@ -88,7 +88,7 @@ Tabel: `worlds`, `campaigns` (name, world_id, currency_name/short, archived), `i
 
 ### Class Lists (HackMD) = sumber class/skill/boost/feat (tanpa penanda)
 
-Format yang dibaca `classlist.js`: `# Melee|Ranged|Extra` → `## Nama // Alias` → `### Stats` (tabel HP 50/50, MP, AC, INIT, ATK Melee/Ranged, DEF, Gerakan (N Feet), Jangkauan) → `### Skills` → `#### Slot: Nama (X MP [+ Y HP])` / `#### Nama (Passive)` + paragraf deskripsi + `:::spoiler Boost` (`* (+N MP) efek` / `* (Per N MP) efek`) + `:::spoiler Feat (buka di Level N)` ("To be cooked" dilewati). `### Extra Skill` dilewati seluruhnya. Hasil saat ini: 13 class, 79 skill, 78 boost, 2 feat, 0 peringatan. Note rusak (skill turun > 50%) ditolak; versi lama dipakai.
+Format yang dibaca `classlist.js`: `# Melee|Ranged|Extra` → `## Nama // Alias` → `### Stats` (tabel HP 50/50, MP, AC, INIT, ATK Melee/Ranged, DEF, Gerakan (N Feet), Jangkauan) → `### Skills` → `#### Slot: Nama (X MP [+ Y HP])` / `#### Nama (Passive)` + paragraf deskripsi + `:::spoiler Boost` (`* (+N MP) efek` / `* (Per N MP) efek`) + `:::spoiler Feat (buka di Level N)` ("To be cooked" dilewati). `### Extra Skill` dilewati seluruhnya. Hasil saat ini: 13 class, 79 skill, 78 boost, 39 feat, 0 peringatan (+ 43 Extra Skill dari Sheet). Note rusak (skill turun > 50%) ditolak; versi lama dipakai.
 
 ### Wiki = HackMD
 
