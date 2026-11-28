@@ -93,12 +93,39 @@
                   <select name="kind"><option value="damage">Damage</option><option value="heal">Heal</option></select>
                 </label>
                 <label>Jumlah <input name="amount" type="number" min="0" max="9999" class="qty" inputmode="numeric" placeholder="0"></label>
-                <label class="grow">Status (opsional) <input name="status" list="actStatusList" maxlength="40" placeholder="—"></label>
+                <label class="grow">Status (opsional) <input name="status" maxlength="40" placeholder="—"></label>
                 <label>Turn <input name="turns" type="number" min="1" max="99" class="qty" inputmode="numeric" placeholder="∞" title="Kosong = tanpa batas"></label>
-                <datalist id="actStatusList"></datalist>
                 <button type="submit" class="primary">Terapkan</button>
               </form>
               <p class="muted small">Angka dari lemparan di meja. HP dibatasi 0 sampai maksimal. Tercatat di log (pemain yang terkena melihatnya di riwayat).</p>
+
+              <details class="bulk-status" id="bulkBox">
+                <summary class="section-title small-title">Status massal (AoE / event)</summary>
+                <form id="bulkForm" class="bulk-form">
+                  <div class="bulk-pick">
+                    <span class="small muted">Target:</span>
+                    <button type="button" class="ghost small" data-pick="all">Semua</button>
+                    <button type="button" class="ghost small" data-pick="char">Pemain</button>
+                    <button type="button" class="ghost small" data-pick="enemy">Musuh</button>
+                    <button type="button" class="ghost small" data-pick="none">Kosongkan</button>
+                  </div>
+                  <div class="bulk-targets" id="bulkTargets"></div>
+                  <div class="bulk-row">
+                    <label>Perubahan
+                      <select name="op" id="bulkOp">
+                        <option value="add">Pasang status</option>
+                        <option value="remove">Lepas status</option>
+                        <option value="turns">Ubah sisa turn</option>
+                        <option value="stack">Ubah stack</option>
+                      </select>
+                    </label>
+                    <label class="grow">Status <input name="status" maxlength="40" id="bulkStatus" placeholder="—"></label>
+                    <label id="bulkNumLabel"><span id="bulkNumText">Turn</span> <input name="num" type="number" min="-99" max="99" class="qty" inputmode="numeric" id="bulkNum"></label>
+                    <button type="submit" class="primary">Terapkan</button>
+                  </div>
+                  <p class="muted small" id="bulkHint"></p>
+                </form>
+              </details>
 
               <details class="enc-notes">
                 <summary class="section-title small-title">Catatan DM</summary>
@@ -419,6 +446,11 @@
         actorSel.replaceChildren(el('option', { value: '' }, '(DM)'), ...enc.participants.map(opt));
         targetSel.replaceChildren(...enc.participants.map(opt));
         actorSel.dataset.sig = sig;
+        // Status massal: kotak centang per peserta (pilihan lama dipertahankan).
+        const keep = new Set([...document.querySelectorAll('#bulkTargets input:checked')].map((i) => i.value));
+        $('bulkTargets').replaceChildren(...enc.participants.map((pt) => el('label', { class: `check bulk-t ${pt.kind}` },
+          el('input', { type: 'checkbox', value: String(pt.id), 'data-kind': pt.kind, checked: keep.has(String(pt.id)) || null }),
+          `${pt.name}${pt.kind === 'enemy' ? ' (musuh)' : ''}`)));
         // Pertahankan target sebelumnya kalau masih ada di encounter ini; kalau tidak, pilih peserta pertama.
         if ([...targetSel.options].some((o) => o.value === keepT)) targetSel.value = keepT;
         else if (targetSel.options.length) targetSel.selectedIndex = 0;
@@ -426,11 +458,6 @@
       if (actorSel.dataset.turn !== String(enc.current_participant) && document.activeElement !== actorSel) {
         actorSel.value = enc.current_participant ? String(enc.current_participant) : '';
         actorSel.dataset.turn = String(enc.current_participant);
-      }
-      const stList = $('actStatusList');
-      if (stList.dataset.n !== String(state.rules.statuses.length)) {
-        stList.replaceChildren(...state.rules.statuses.map((st) => el('option', { value: st.name })));
-        stList.dataset.n = String(state.rules.statuses.length);
       }
 
       // Pemain yang belum ikut
@@ -625,6 +652,7 @@
     $('encNext').addEventListener('click', () => send('encNext', { id: encId() }));
     $('encPrev').addEventListener('click', () => send('encPrev', { id: encId() }));
     $('encEnd').addEventListener('click', () => send('encEnd', { id: encId() }));
+    attachStatusPicker($('actForm').elements.status, () => (last ? last.rules.statuses : []));
     $('actForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = e.target;
@@ -637,6 +665,39 @@
         f.elements.status.value = '';
         f.elements.turns.value = '';
       }
+    });
+
+    // ===== Status massal =====
+    const BULK_HINT = {
+      add: ['Turn', 'min', 1, '∞', 'Pasang ke semua target. Turn kosong = tanpa batas. Status bertumpuk: +1 stack.'],
+      remove: [null, null, null, null, 'Status kosong = lepas SEMUA status target (kecuali mekanik class).'],
+      turns: ['± turn', 'min', -99, '+1 / −1', 'Angka positif menambah, negatif mengurangi (0 = lepas). Status kosong = semua status berdurasi.'],
+      stack: ['± stack', 'min', -99, '+1 / −1', 'Positif menambah stack (sampai batas), negatif mengurangi (0 = lepas).'],
+    };
+    function bulkMode() {
+      const [label, , min, ph, hint] = BULK_HINT[$('bulkOp').value];
+      $('bulkNumLabel').hidden = !label;
+      if (label) { $('bulkNumText').textContent = label; $('bulkNum').min = String(min); $('bulkNum').placeholder = ph; }
+      $('bulkStatus').placeholder = $('bulkOp').value === 'remove' || $('bulkOp').value === 'turns' ? 'semua status' : '—';
+      $('bulkHint').textContent = hint;
+    }
+    $('bulkOp').addEventListener('change', bulkMode);
+    bulkMode();
+    attachStatusPicker($('bulkStatus'), () => (last ? last.rules.statuses : []), { wrapClass: 'grow' });
+    document.querySelectorAll('#bulkForm [data-pick]').forEach((b) => b.addEventListener('click', () => {
+      const k = b.dataset.pick;
+      document.querySelectorAll('#bulkTargets input').forEach((i) => { i.checked = k === 'all' || i.dataset.kind === k; });
+    }));
+    $('bulkForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const op = $('bulkOp').value;
+      const targets = [...document.querySelectorAll('#bulkTargets input:checked')].map((i) => Number(i.value));
+      if (!targets.length) { toast('Pilih minimal satu target.', 'error'); return; }
+      const num = $('bulkNum').value;
+      const payload = { id: encId(), op, targets, status: $('bulkStatus').value };
+      if (op === 'add') payload.turns = num;
+      if (op === 'turns' || op === 'stack') payload.delta = num;
+      if (await send('statusBulk', payload)) { $('bulkStatus').value = ''; $('bulkNum').value = ''; }
     });
 
     $('initGuide').addEventListener('submit', async (e) => {

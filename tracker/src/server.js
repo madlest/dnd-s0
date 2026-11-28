@@ -287,8 +287,11 @@ io.on('connection', (socket) => {
         return socket.disconnect(true);
       }
       try {
-        const result = fn(current, payload || {});
-        reply({ ok: true });
+        let result = fn(current, payload || {});
+        // Aksi boleh mengembalikan { broadcast, message } → pesan ringkas untuk yang menekan tombol.
+        let message;
+        if (result && typeof result === 'object' && 'broadcast' in result) ({ broadcast: result, message } = result);
+        reply(message ? { ok: true, message } : { ok: true });
         if (result === actions.DM_ONLY) io.to('dm').emit('state', dmState());
         else if (result === actions.ALL) broadcastAll();
         else if (result) broadcastChange(result);
@@ -311,6 +314,7 @@ io.on('connection', (socket) => {
   socket.on('statusAdd', handle(actions.statusAdd));
   socket.on('statusUpdate', handle(actions.statusUpdate));
   socket.on('statusRemove', handle(actions.statusRemove));
+  socket.on('statusBulk', handle(actions.statusBulk));
   socket.on('wikiUserAdd', handle(actions.wikiUserAdd));
   socket.on('charAdd', handle(actions.charAdd));
   socket.on('charArchive', handle(actions.charArchive));

@@ -15,6 +15,8 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 - [ ] **Cap** status (to be cooked → `TODO(rules)`; sudah ada Maks Stack, cap lain menunggu aturan).
 - [ ] **Interaksi dengan musuh** (bukan hanya Serang): pemain memilih musuh → aksi "Interaksi" berisi catatan/komentar + **angka hasil roll dadu**, dikirim ke DM.
 - [x] **Sisa turn di chip status** lebih jelas ("3 turn", warna emas) & bisa diubah (−1t / +1t).
+- [x] **Status massal (AoE / event)** di panel Encounter DM: pilih banyak target (Semua/Pemain/Musuh) → pasang, lepas, ±turn, ±stack sekaligus. Target yang tidak cocok dilewati + dilaporkan.
+- [x] Semua kotak pilihan (status di Aksi cepat, laporan pemain, tambah item) memakai daftar buatan sendiri — tidak ada lagi `<datalist>`.
 - [ ] **Tambahkan lagi peserta yang sudah dikeluarkan dari encounter**.
 - [ ] **Dice roll** (nanti saja).
 

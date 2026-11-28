@@ -366,6 +366,78 @@ function statusRemove(user, p) {
   return t.broadcast;
 }
 
+/**
+ * Status massal (DM): satu perubahan status untuk banyak peserta encounter sekaligus — efek AoE atau event.
+ * p = { id: encounter, targets: [id peserta], op, status?, turns?, delta? }
+ *   op 'add'    → pasang `status` (turns kosong = tanpa batas; status bertumpuk → +1 stack)
+ *   op 'remove' → lepas `status`; status kosong = semua status (kecuali mekanik class)
+ *   op 'turns'  → sisa turn ±delta; status kosong = semua status yang punya durasi
+ *   op 'stack'  → stack ±delta (0 = lepas)
+ * Target yang tidak cocok (mis. status khusus class, tidak punya status itu) dilewati, bukan menggagalkan semuanya.
+ * Mengembalikan { broadcast, message } (ringkasan untuk DM).
+ */
+function statusBulk(user, p) {
+  requireDM(user);
+  const enc = getEncounter(p.id);
+  const ids = [...new Set((Array.isArray(p.targets) ? p.targets : []).map(Number))];
+  if (!ids.length) throw new ActionError('Pilih minimal satu target.');
+  if (ids.length > 200) throw new ActionError('Target terlalu banyak.');
+  const parts = ids.map((pid) => {
+    const pt = stmt.partGet.get(pid);
+    if (!pt || pt.encounter_id !== enc.id) throw new ActionError('Ada target yang tidak ada di encounter ini.');
+    return pt;
+  });
+  const op = String(p.op || '');
+  if (!['add', 'remove', 'turns', 'stack'].includes(op)) throw new ActionError('Jenis perubahan status tidak valid.');
+  const name = String(p.status ?? '').trim();
+  if (name.length > 40) throw new ActionError('Nama status tidak valid.');
+  if ((op === 'add' || op === 'stack') && !name) throw new ActionError('Pilih status.');
+  const delta = op === 'turns' || op === 'stack' ? parseIntIn(p.delta, -99, 99, 'Jumlah') : 0;
+  if ((op === 'turns' || op === 'stack') && !delta) throw new ActionError('Jumlah tidak boleh 0.');
+  if (op === 'add') optionalInt(p.turns, 1, 99, 'Jumlah turn'); // cek sekali di depan
+
+  const lower = name.toLowerCase();
+  const isClassMech = (st) => (rules.getStatus(st)?.classes || []).length > 0;
+  const done = [];
+  const skipped = [];
+  db.transaction(() => {
+    for (const pt of parts) {
+      const who = partName(pt);
+      try {
+        if (op === 'add') {
+          statusAdd(user, { target: pt.kind, id: pt.ref_id, status: name, turns: p.turns });
+          done.push(who);
+          continue;
+        }
+        const rows = stmt.statusFor.all(pt.kind, String(pt.ref_id))
+          .filter((r) => (name ? r.status.toLowerCase() === lower : !isClassMech(r.status)))
+          .filter((r) => op !== 'turns' || r.turns != null);
+        if (!rows.length) { skipped.push(`${who} (tidak punya ${name || (op === 'turns' ? 'status berdurasi' : 'status')})`); continue; }
+        for (const r of rows) {
+          if (op === 'remove') statusRemove(user, { statusId: r.id });
+          else if (op === 'turns') statusUpdate(user, { statusId: r.id, turnsDelta: delta });
+          else statusUpdate(user, { statusId: r.id, stackDelta: delta });
+        }
+        done.push(who);
+      } catch (err) {
+        if (!(err instanceof ActionError)) throw err;
+        skipped.push(`${who} (${err.message.replace(/\.$/, '')})`);
+      }
+    }
+    if (!done.length) throw new ActionError(`Tidak ada yang berubah: ${skipped.join('; ')}.`);
+    const sign = delta > 0 ? `+${delta}` : String(delta);
+    const what = {
+      add: `+${name}${optionalInt(p.turns, 1, 99, 'Jumlah turn') ? ` ${p.turns} turn` : ''}`,
+      remove: `−${name || 'semua status'}`,
+      turns: `${name || 'semua status'} ${sign} turn`,
+      stack: `${name} ${sign} stack`,
+    }[op];
+    // Ringkasan di log DM saja (tanpa ID karakter); tiap karakter tetap dapat lognya sendiri dari statusAdd/Update/Remove.
+    stmt.insertLog.run(null, actorName(user), 'Status massal', `${what} → ${done.join(', ')}`);
+  })();
+  return { broadcast: ALL, message: `Status diubah untuk ${done.length} target.${skipped.length ? ` Dilewati: ${skipped.join('; ')}.` : ''}` };
+}
+
 // ===== Kode khusus wiki (Kontributor) — DM saja =====
 
 /** Buat kode Kontributor baru: hanya bisa login ke wiki untuk mengedit. */
@@ -845,6 +917,6 @@ module.exports = {
   wikiUserAdd, wikiUserRemove,
   cast, adjust, useItem, setItemQty,
   enemyAdd, enemyAdjust, enemyEdit, enemyRemove,
-  statusAdd, statusUpdate, statusRemove,
+  statusAdd, statusUpdate, statusRemove, statusBulk,
   canEdit, statusClassProblem, ActionError, DM_ONLY, ALL,
 };

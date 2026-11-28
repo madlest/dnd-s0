@@ -53,11 +53,10 @@
           <select name="kind"><option value="damage">Damage</option><option value="heal">Heal</option></select>
         </label>
         <label>Jumlah <input name="amount" type="number" min="0" max="9999" class="qty" inputmode="numeric" placeholder="0"></label>
-        <label class="grow">Status (opsional) <input name="status" list="repStatusList" maxlength="40" placeholder="—"></label>
+        <label class="grow">Status (opsional) <input name="status" maxlength="40" placeholder="—"></label>
         <label>Turn <input name="turns" type="number" min="1" max="99" class="qty" inputmode="numeric" placeholder="∞"></label>
         <label class="grow wide">Catatan (opsional) <input name="note" maxlength="200" placeholder="mis. kritikal"></label>
       </div>
-      <datalist id="repStatusList"></datalist>
       <button type="submit" class="primary" id="repSubmit">Kirim ke DM</button>
     </form>
     <div id="char"></div>
@@ -86,6 +85,9 @@
     let rulesKey = '';
     let last = null;
     const repForm = document.getElementById('report');
+    // Pilihan status di laporan: status umum + status khusus class-ku.
+    attachStatusPicker(repForm.elements.status, () => (last ? last.rules.statuses || [] : [])
+      .filter((d) => !(d.classes || []).length || d.classes.includes(last.character.class)), { wrapClass: 'grow' });
     // DM memainkan karakter (karakter "Dimainkan DM"): /pemain?as=K5. Aksi langsung diterapkan.
     const asId = new URLSearchParams(location.search).get('as') || '';
     let dmMode = false;
@@ -110,10 +112,6 @@
       repForm.elements.kind.value = kind;
       repForm.elements.hit.value = '1';
       for (const n of ['amount', 'status', 'turns', 'note']) repForm.elements[n].value = '';
-      const myClass = last.character.class;
-      document.getElementById('repStatusList').replaceChildren(...(last.rules.statuses || [])
-        .filter((d) => !(d.classes || []).length || d.classes.includes(myClass))
-        .map((d) => el('option', { value: d.name })));
       repForm.hidden = false;
       repForm.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       repForm.elements.amount.focus({ preventScroll: true });

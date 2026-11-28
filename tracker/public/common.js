@@ -66,6 +66,7 @@ function connect(onState, opts = {}) {
       socket.timeout(8000).emit(event, payload, (err, res) => {
         if (err) { toast('Server tidak merespons. Coba lagi.', 'error'); return resolve(false); }
         if (res && res.error) { toast(res.error, 'error'); return resolve(false); }
+        if (res && res.message) toast(res.message);
         resolve(true);
       });
     });
@@ -226,8 +227,9 @@ function createCharCard(initial, ruleset, send, opts = {}) {
   }
 
   function addItemForm() {
-    const listId = `items-${ch.id}`;
-    const name = el('input', { list: listId, placeholder: 'Nama item', 'aria-label': 'Nama item', class: 'grow' });
+    const name = el('input', { placeholder: 'Nama item', 'aria-label': 'Nama item', class: 'grow' });
+    const nameBox = el('span', { class: 'grow st-name' }, name);
+    attachPicker(name, () => [...itemDefs.values()].map((d) => ({ name: d.name, desc: d.effect || d.desc || '' })), { wrapClass: 'grow', onChoose: () => qty.focus() });
     const qty = el('input', { type: 'number', min: 1, value: 1, inputmode: 'numeric', 'aria-label': 'Jumlah', class: 'qty' });
     const submit = async (e) => {
       e.preventDefault();
@@ -238,8 +240,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
       if (await send('setItemQty', { charId: ch.id, item, qty: have + n })) { name.value = ''; qty.value = 1; }
     };
     return el('form', { class: 'inv-add', onsubmit: submit },
-      el('datalist', { id: listId }, [...itemDefs.keys()].map((n) => el('option', { value: n }))),
-      name, qty, el('button', { type: 'submit', text: 'Tambah' }));
+      nameBox, qty, el('button', { type: 'submit', text: 'Tambah' }));
   }
 
   let currentInv = [];
@@ -516,22 +517,20 @@ function statusGroupOf(def) {
 }
 
 /**
- * Daftar status aktif + form pasang status.
- * target: 'char' | 'enemy'. defs: daftar status dari aturan (untuk pilihan, warna, batas stack).
- * Pilihan status = daftar buatan sendiri (bukan <datalist>, yang tidak muncul di sebagian browser, mis. Edge).
+ * Daftar pilihan buatan sendiri untuk kotak isian (pengganti <datalist>, yang tidak muncul di sebagian browser, mis. Edge).
+ * getItems() → [{ name, desc?, group? }]; group = salah satu STATUS_GROUPS (dikelompokkan) atau kosong.
+ * Kotak isian dibungkus <span class="pick-wrap"> agar daftar bisa menempel di bawahnya. Teks bebas tetap boleh.
  */
-function createStatusBox(target, getId, defs, send, opts = {}) {
-  defs = defs || [];
-  const byName = new Map(defs.map((d) => [d.name, d]));
-  const list = el('div', { class: 'st-list' });
-  const pickId = `st-${target}-${Math.random().toString(36).slice(2, 8)}`;
-  const name = el('input', {
-    placeholder: 'Pasang status…', 'aria-label': 'Nama status', class: 'grow', autocomplete: 'off',
-    role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': pickId,
-  });
-  const turns = el('input', { type: 'number', min: 1, max: 99, placeholder: 'turn', inputmode: 'numeric', 'aria-label': 'Jumlah turn (kosong = tanpa batas)', class: 'qty' });
+function attachPicker(input, getItems, opts = {}) {
+  const pickId = `pick-${Math.random().toString(36).slice(2, 9)}`;
+  const wrap = el('span', { class: `pick-wrap${opts.wrapClass ? ` ${opts.wrapClass}` : ''}` });
+  input.replaceWith(wrap);
+  input.removeAttribute('list');
+  Object.entries({ autocomplete: 'off', role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': pickId })
+    .forEach(([k, v]) => input.setAttribute(k, v));
   const pick = el('div', { class: 'st-pick', id: pickId, role: 'listbox', hidden: true });
-  let options = []; // tombol pilihan yang sedang tampil
+  wrap.append(input, pick);
+  let options = [];
   let active = -1;
 
   function setActive(i) {
@@ -539,39 +538,46 @@ function createStatusBox(target, getId, defs, send, opts = {}) {
     active = i;
     if (options[i]) options[i].scrollIntoView({ block: 'nearest' });
   }
-  function closePick() { pick.hidden = true; name.setAttribute('aria-expanded', 'false'); active = -1; }
-  function choose(d) { name.value = d.name; closePick(); turns.focus(); }
-  function openPick() {
-    const words = name.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const match = (d) => words.every((w) => `${d.name} ${d.category || ''} ${d.desc || ''}`.toLowerCase().includes(w));
-    const shown = defs.filter(match);
+  function close() { pick.hidden = true; input.setAttribute('aria-expanded', 'false'); active = -1; }
+  function choose(d) {
+    input.value = d.name;
+    close();
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    if (opts.onChoose) opts.onChoose(d);
+  }
+  function item(d) {
+    const b = el('button', {
+      type: 'button', role: 'option', class: 'st-pick-item', title: d.desc || '',
+      onmousedown: (e) => e.preventDefault(), // fokus tetap di kotak isian
+      onclick: () => choose(d),
+    }, el('b', { text: d.name }), d.desc ? el('span', { class: 'small', text: d.desc }) : '');
+    options.push(b);
+    return b;
+  }
+  function open() {
+    const all = getItems() || [];
+    const words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const shown = all.filter((d) => words.every((w) => `${d.name} ${d.desc || ''} ${d.group ? d.group.label : ''}`.toLowerCase().includes(w)));
     options = [];
-    const groups = STATUS_GROUPS.map((g) => ({ g, items: shown.filter((d) => statusGroupOf(d) === g) })).filter((x) => x.items.length);
-    pick.replaceChildren(...groups.map(({ g, items }) => el('div', { class: 'st-pick-group' },
-      el('div', { class: `st-pick-head ${g.cls}`, text: g.label }),
-      items.map((d) => {
-        const b = el('button', {
-          type: 'button', role: 'option', class: 'st-pick-item', title: d.desc || '',
-          onmousedown: (e) => e.preventDefault(), // fokus tetap di kotak nama
-          onclick: () => choose(d),
-        }, el('b', { text: d.name }), d.desc ? el('span', { class: 'small', text: d.desc }) : '');
-        options.push(b);
-        return b;
-      }))));
-    if (!groups.length) pick.append(el('div', { class: 'small st-pick-empty', text: defs.length ? 'Tidak ada yang cocok — status khusus tetap bisa dipasang.' : 'Belum ada daftar status.' }));
+    if (shown.some((d) => d.group)) {
+      const groups = STATUS_GROUPS.map((g) => ({ g, items: shown.filter((d) => d.group === g) })).filter((x) => x.items.length);
+      pick.replaceChildren(...groups.map(({ g, items }) => el('div', { class: 'st-pick-group' },
+        el('div', { class: `st-pick-head ${g.cls}`, text: g.label }), items.map(item))));
+    } else pick.replaceChildren(...shown.map(item));
+    if (!shown.length) pick.append(el('div', { class: 'small st-pick-empty', text: all.length ? (opts.emptyText || 'Tidak ada yang cocok — teks bebas tetap bisa dipakai.') : 'Daftar masih kosong.' }));
     pick.hidden = false;
-    name.setAttribute('aria-expanded', 'true');
+    input.setAttribute('aria-expanded', 'true');
     setActive(words.length && options.length ? 0 : -1);
   }
-  name.addEventListener('focus', openPick);
-  name.addEventListener('click', () => { if (pick.hidden) openPick(); });
-  name.addEventListener('input', openPick);
-  name.addEventListener('blur', () => setTimeout(closePick, 120));
-  name.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { closePick(); return; }
+  input.addEventListener('focus', open);
+  input.addEventListener('click', () => { if (pick.hidden) open(); });
+  input.addEventListener('input', open);
+  input.addEventListener('blur', () => setTimeout(close, 120));
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { if (!pick.hidden) { e.preventDefault(); close(); } return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      if (pick.hidden) openPick();
+      if (pick.hidden) open();
       if (!options.length) return;
       const n = options.length;
       setActive(e.key === 'ArrowDown' ? (active + 1) % n : (active - 1 + n) % n);
@@ -579,17 +585,38 @@ function createStatusBox(target, getId, defs, send, opts = {}) {
     }
     if (e.key === 'Enter' && !pick.hidden && options[active]) { e.preventDefault(); options[active].click(); }
   });
+  return { close, open };
+}
+
+/** Pilihan status (dikelompokkan Buff/Debuff/DoT/…) untuk kotak isian nama status. */
+function attachStatusPicker(input, getDefs, opts = {}) {
+  return attachPicker(input, () => (getDefs() || []).map((d) => ({ name: d.name, desc: d.desc, group: statusGroupOf(d) })),
+    { emptyText: 'Tidak ada yang cocok — status khusus tetap bisa dipasang.', ...opts });
+}
+
+/**
+ * Daftar status aktif + form pasang status.
+ * target: 'char' | 'enemy'. defs: daftar status dari aturan (untuk pilihan, warna, batas stack).
+ */
+function createStatusBox(target, getId, defs, send, opts = {}) {
+  defs = defs || [];
+  const byName = new Map(defs.map((d) => [d.name, d]));
+  const list = el('div', { class: 'st-list' });
+  const name = el('input', { placeholder: 'Pasang status…', 'aria-label': 'Nama status', class: 'grow' });
+  const turns = el('input', { type: 'number', min: 1, max: 99, placeholder: 'turn', inputmode: 'numeric', 'aria-label': 'Jumlah turn (kosong = tanpa batas)', class: 'qty' });
+  const nameBox = el('span', { class: 'grow st-name' }, name);
+  const picker = attachStatusPicker(name, () => defs, { wrapClass: 'grow', onChoose: () => turns.focus() });
 
   const form = el('form', {
     class: 'st-add',
     onsubmit: async (e) => {
       e.preventDefault();
       if (!name.value.trim()) return;
-      closePick();
+      picker.close();
       if (await send('statusAdd', { target, id: getId(), status: name.value.trim(), turns: turns.value })) { name.value = ''; turns.value = ''; }
     },
   },
-  el('div', { class: 'st-name grow' }, name, pick),
+  nameBox,
   turns, el('button', { type: 'submit', text: '+', 'aria-label': 'Pasang status' }));
 
   const node = el('div', { class: 'st-box' }, list,
