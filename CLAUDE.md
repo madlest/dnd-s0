@@ -1,7 +1,7 @@
 # CLAUDE.md — DnD S0 Tracker
 
 Panduan untuk Claude saat bekerja di repo ini. Baca sampai habis sebelum mengubah kode. Gambaran umum untuk manusia ada di `README.md`.
-Keadaan terakhir: **2026-11-29** — TODO 3 (tahap 4: stat per dunia, deskripsi + catatan DM, tab Party, dompet + pengajuan uang, **halaman karakter di wiki**) selesai, **570 uji lulus**, **belum di-deploy** (membawa migrasi → backup DB dulu). Tahap 3 sudah di-deploy (cadangan `~/dnd-s0/backups/backup-pre-tahap3-20261128-2322.db`). Berikutnya: `TODO.md` nomor 4 (Sheet jadi salinan) — mengubah perilaku sinkron → tanyakan keputusan satu per satu dulu. Cadangan DB di VM: `~/dnd-s0/backups/` (backup **hanya saat perlu**, mis. sebelum deploy yang membawa migrasi; `sqlite3` tidak ada di VM → pakai `better-sqlite3 .backup()` di dalam container lalu `docker compose cp`). Kode Admin produksi: `~/dnd-s0/admin-code.txt` di VM (jangan tampilkan di chat).
+Keadaan terakhir: **2026-11-29** — TODO 3 (tahap 4: stat per dunia, deskripsi + catatan DM, tab Party, dompet + pengajuan uang, **halaman karakter di wiki**) selesai, **570 uji lulus**, **sudah di-deploy** (commit `5f74dcc`, migrasi otomatis; cadangan `~/dnd-s0/backups/backup-pre-tahap4-20261128-2358.db`). Berikutnya: `TODO.md` nomor 4 (Sheet jadi salinan) — mengubah perilaku sinkron → tanyakan keputusan satu per satu dulu. Cadangan DB di VM: `~/dnd-s0/backups/` (backup **hanya saat perlu**, mis. sebelum deploy yang membawa migrasi; `sqlite3` tidak ada di VM → pakai `better-sqlite3 .backup()` di dalam container lalu `docker compose cp`). Kode Admin produksi: `~/dnd-s0/admin-code.txt` di VM (jangan tampilkan di chat).
 
 ## Tentang proyek
 
