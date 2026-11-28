@@ -30,6 +30,10 @@ db.exec(`
 if (!db.prepare('PRAGMA table_info(characters)').all().some((c) => c.name === 'skill_points')) {
   db.exec('ALTER TABLE characters ADD COLUMN skill_points INTEGER NOT NULL DEFAULT 0');
 }
+// Urutan skill di kartu (JSON [skill id, ...]); diatur pemain/DM. Skill yang tidak ada di daftar → di belakang, urutan bawaan.
+if (!db.prepare('PRAGMA table_info(characters)').all().some((c) => c.name === 'skill_order')) {
+  db.exec("ALTER TABLE characters ADD COLUMN skill_order TEXT NOT NULL DEFAULT ''");
+}
 db.exec(`
   CREATE TABLE IF NOT EXISTS skill_requests (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -47,6 +51,7 @@ db.exec(`
 `);
 
 const q = {
+  setOrder: db.prepare('UPDATE characters SET skill_order = ? WHERE id = ?'),
   setPoints: db.prepare(`UPDATE characters SET skill_points = ?, updated_at = datetime('now') WHERE id = ?`),
   reqInsert: db.prepare('INSERT INTO skill_requests (campaign_id, char_id, skill_ids, names, cost, note) VALUES (?, ?, ?, ?, ?, ?)'),
   reqGet: db.prepare('SELECT * FROM skill_requests WHERE id = ?'),
@@ -103,6 +108,14 @@ function viewFor(ch) {
       costPaid, levelReq, locked, lockBy: !locked ? null : override === 'locked' ? 'dm' : 'level', lockOverride: override,
     };
   }).sort((a, c) => (a.origin === 'class' ? 0 : 1) - (c.origin === 'class' ? 0 : 1) || slotRank(a.slot) - slotRank(c.slot));
+  // Urutan pilihan pemain/DM (yang tidak tercantum tetap di belakang dengan urutan bawaan).
+  let order = [];
+  try { order = ch.skill_order ? JSON.parse(ch.skill_order) : []; } catch { order = []; }
+  if (order.length) {
+    const pos = new Map(order.map((id, i) => [id, i]));
+    const rank = (s) => (pos.has(s.id) ? pos.get(s.id) : order.length);
+    list.sort((a, c) => rank(a) - rank(c)); // sort stabil: sisanya tetap urutan bawaan
+  }
   const ids = new Set(list.map((s) => s.id));
   return {
     cls: b.classes[ch.class] || null,

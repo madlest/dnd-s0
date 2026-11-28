@@ -364,10 +364,16 @@ function createCharCard(initial, ruleset, send, opts = {}) {
   let skillRows = [];
   let view = opts.skillView || ruleset;
   let skillSig = '';
+  // Tampilan saja (per browser): sembunyikan skill pasif / terkunci. Urutan disimpan di server (skillOrder).
+  const hideKey = `skillHide:${ch.id}`;
+  let hide = { passive: false, locked: false };
+  try { hide = { ...hide, ...JSON.parse(localStorage.getItem(hideKey) || '{}') }; } catch { /* abaikan */ }
+  let ordering = false;
+  const skillTools = el('div', { class: 'skill-tools' });
   const list = el('div', { class: 'skills' });
   const skillSummary = el('summary');
   const grantBox = opts.dm ? el('div', { class: 'skill-grant' }) : null;
-  const skillWrap = el('div', {}, list, grantBox || '');
+  const skillWrap = el('div', {}, skillTools, list, grantBox || '');
   if (opts.compact) {
     statCard.append(el('details', { class: 'fold' }, skillSummary, skillWrap));
   } else {
@@ -379,17 +385,48 @@ function createCharCard(initial, ruleset, send, opts = {}) {
   const extraFold = el('details', { class: 'fold', hidden: true });
   if (opts.dm) statCard.append(extraFold);
 
-  function renderSkills() {
-    const sig = JSON.stringify([view.skills, view.boosts, view.feats, ch.level, ch.class]);
-    if (sig === skillSig) return;
+  function renderSkills(force) {
+    const sig = JSON.stringify([view.skills, view.boosts, view.feats, ch.level, ch.class, hide, ordering]);
+    if (sig === skillSig && !force) return;
     skillSig = sig;
     skillRows = [];
     const mine = opts.skillView || ruleset.skills.every((s) => 'origin' in s) ? view.skills : view.skills.filter((s) => s.cls === ch.class);
-    list.replaceChildren(...mine.map(skillRow));
+    const hidden = (s) => !ordering && ((hide.passive && s.slot === 'Passive') || (hide.locked && s.locked));
+    const shown = mine.filter((s) => !hidden(s));
+    list.replaceChildren(...shown.map((s) => skillRow(s, mine)));
     if (!mine.length) list.append(el('p', { class: 'muted small', text: 'Belum ada skill.' }));
     const nLocked = mine.filter((s) => s.locked).length;
     skillSummary.textContent = `Skill (${mine.length}${nLocked ? ` · ${nLocked} terkunci` : ''})`;
+    renderSkillTools(mine, mine.length - shown.length);
+    skillRows.forEach((r) => r()); // biaya & tombol Cast untuk baris baru
     if (opts.dm) renderGrant(mine);
+  }
+
+  /** Bilah kecil di atas daftar skill: atur urutan, sembunyikan pasif / terkunci. */
+  function renderSkillTools(mine, nHidden) {
+    const toggle = (label, key) => el('button', { type: 'button', class: 'ghost small', 'aria-pressed': String(hide[key]), disabled: ordering || null,
+      onclick: () => { hide = { ...hide, [key]: !hide[key] }; try { localStorage.setItem(hideKey, JSON.stringify(hide)); } catch { /* abaikan */ } renderSkills(true); } }, label);
+    const hasPassive = mine.some((s) => s.slot === 'Passive');
+    const hasLocked = mine.some((s) => s.locked);
+    skillTools.hidden = mine.length < 2;
+    skillTools.replaceChildren(
+      el('button', { type: 'button', class: 'ghost small', 'aria-pressed': String(ordering), title: 'Ubah urutan skill di kartu',
+        onclick: () => { ordering = !ordering; renderSkills(true); } }, ordering ? '✓ Selesai' : '↕ Atur urutan'),
+      ordering ? el('button', { type: 'button', class: 'ghost small', onclick: () => send('skillOrder', { charId: ch.id, ids: [] }) }, '↺ Urutan bawaan') : '',
+      hasPassive || hasLocked ? el('span', { class: 'muted small' }, 'Sembunyikan:') : '',
+      hasPassive ? toggle('Pasif', 'passive') : '',
+      hasLocked ? toggle('Terkunci', 'locked') : '',
+      nHidden ? el('span', { class: 'muted small' }, `${nHidden} disembunyikan`) : '');
+  }
+
+  /** Pindahkan skill satu langkah (−1 naik, +1 turun) lalu simpan urutan semua skill. */
+  function moveSkill(mine, id, d) {
+    const ids = mine.map((s) => s.id);
+    const i = ids.indexOf(id);
+    const j = i + d;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    send('skillOrder', { charId: ch.id, ids });
   }
 
   function renderGrant(mine) {
@@ -421,7 +458,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
       })));
   }
 
-  function skillRow(skill) {
+  function skillRow(skill, mine = []) {
     const boosts = ruleset.boosts.filter((b) => b.skill === skill.id);
     const feats = ruleset.feats.filter((f) => f.skill === skill.id);
     const isPassive = skill.slot === 'Passive';
@@ -490,7 +527,12 @@ function createCharCard(initial, ruleset, send, opts = {}) {
           el('span', { class: 'name' }, skill.name, originTag ? ' ' : '', originTag || ''), // tanda asal ikut turun baris bersama nama
           boosts.length ? el('span', { class: 'has-boost', title: 'Punya Boost', text: '+B' }) : null),
         costEl,
-        lockTag || (!isPassive && btn)),
+        ordering ? el('span', { class: 'move-box' },
+          el('button', { type: 'button', class: 'ghost small', 'aria-label': `Naikkan ${skill.name}`, disabled: mine[0]?.id === skill.id || null,
+            onclick: (e) => { e.preventDefault(); moveSkill(mine, skill.id, -1); } }, '↑'),
+          el('button', { type: 'button', class: 'ghost small', 'aria-label': `Turunkan ${skill.name}`, disabled: mine[mine.length - 1]?.id === skill.id || null,
+            onclick: (e) => { e.preventDefault(); moveSkill(mine, skill.id, 1); } }, '↓'))
+          : lockTag || (!isPassive && btn)),
       el('div', { class: 'skill-body' },
         skill.desc ? el('p', { text: skill.desc }) : null,
         boostBox,

@@ -119,7 +119,7 @@ Urutan kerja tahap 3 (tiap langkah: uji → commit; deploy setelah semua selesai
 
 1. ✅ (2026-11-29, sudah deploy) **Fondasi campaign** — tabel `campaigns`, `campaign_id` di semua tabel, kode terikat campaign, room per campaign, peran Admin, **format kode baru (semua kode diganti)**, buang Kontributor/Outline/HedgeDoc. Data lama → campaign **"DnD S0"**. Sinkron Sheet sementara tetap jalan, hanya untuk DnD S0. Tampilan: halaman login sama; DM dapat menu "Campaign" (buat campaign baru); Admin dapat daftar semua campaign.
 2. ✅ (2026-11-29, item & status; bestiary menyusul) **Data master + halaman "Data" (DM/Admin)** — pilihan **C** (disetujui 2026-11-29): tabel yang bisa dicari, disaring & diedit dengan isian terperiksa + **impor/ekspor CSV**. Mulai dari item (lore, terkunci, dititipkan oleh) & status, lalu bestiary. Impor dari Sheet; Sheet jadi ekspor satu arah.
-3. **Class & skill di DB** — Class Lists → DB; skill buatan DM; **skill menempel ke karakter** (penugasan DM + permintaan pemain).
+3. ✅ (2026-11-29, 3a–3e; belum deploy) **Class & skill di DB** — Class Lists → DB; skill buatan DM; **skill menempel ke karakter** (penugasan DM + permintaan pemain).
 4. **Karakter** — deskripsi/lore, atribut & substat (kanan atas kartu), mata uang & dompet per campaign.
 5. **Wiki per dunia** — tabel `worlds` (dunia/setting). Campaign **milik satu dunia** (`campaigns.world_id`); campaign lanjutan, one-shot, atau long run di dunia yang sama **berbagi wiki & lore dunia itu**. Note wiki bisa milik dunia (terlihat semua campaign di dunia itu) atau khusus satu campaign. Menu wiki dikelompokkan per dunia. Lore yang bisa dibuka (unlockable) menyusul.
 

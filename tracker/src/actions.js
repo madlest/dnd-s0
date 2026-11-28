@@ -1092,6 +1092,17 @@ function skillPoints(user, p) {
   return ch.id;
 }
 
+/** Urutan skill di kartu (pemain untuk karakternya sendiri, atau DM). p = { charId, ids: [skill id, ...] } (kosong = bawaan) */
+function skillOrder(user, p) {
+  const ch = charIn(user, p.charId);
+  if (!canEdit(user, ch.id)) throw new ActionError('Tidak boleh mengubah karakter ini.');
+  if (!Array.isArray(p.ids) || p.ids.length > 300) throw new ActionError('Urutan tidak valid.');
+  const owned = new Set(charSkills.viewFor(ch).skills.map((s) => s.id));
+  const ids = [...new Set(p.ids.map(Number))].filter((id) => owned.has(id));
+  charSkills.q.setOrder.run(ids.length ? JSON.stringify(ids) : '', ch.id);
+  return ch.id;
+}
+
 /** Periksa daftar skill yang mau dipelajari; mengembalikan { list, cost }. */
 function checkLearn(ch, ids) {
   if (!Array.isArray(ids) || !ids.length) throw new ActionError('Pilih minimal satu skill.');
@@ -1327,6 +1338,6 @@ module.exports = {
   statusAdd, statusUpdate, statusRemove, statusBulk,
   campaignCreate, campaignEdit, dmCodeAdd, dmCodeRemove,
   defSave, defDelete, defImport, skillLink, skillCopy, skillGrant, skillRevoke, skillLock, charLevel,
-  skillPoints, skillRequest, skillRequestCancel, skillRequestResolve, skillRespec, loreUnlock, itemEvolve,
+  skillOrder, skillPoints, skillRequest, skillRequestCancel, skillRequestResolve, skillRespec, loreUnlock, itemEvolve,
   canEdit, statusClassProblem, ActionError, DM_ONLY, ALL, ADMIN,
 };

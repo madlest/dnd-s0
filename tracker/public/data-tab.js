@@ -77,7 +77,7 @@ const DATA_KINDS = {
       [s.mp && `${s.mp} MP`, s.hp && `${s.hp} HP`].filter(Boolean).join(' + ') || (s.slot === 'Passive' ? '—' : '0 MP'),
       s.levelReq ?? s.level ? `Lv ${s.levelReq ?? s.level}` : '',
       s.learnable ? `${s.learnCost} poin` : '',
-      el('span', { class: `chip src-${s.source}` }, s.sourceLabel),
+      el('span', {}, el('span', { class: `chip src-${s.source}` }, s.sourceLabel), s.wikiPublic ? el('span', { class: 'chip', title: 'Tampil di wiki untuk semua pemain' }, ' 📖 Wiki') : ''),
     ],
     // content: true = isi skill (hanya bisa diubah untuk skill buatan DM)
     fields: [
@@ -90,7 +90,8 @@ const DATA_KINDS = {
       ['learnCost', 'Harga skill point', 'number', { min: 0, max: 99 }],
       ['tags', 'Tag (pisah koma)', 'text', { maxlength: 200 }],
       ['learnClasses', 'Class pelajar (pisah koma)', 'text', { maxlength: 300, placeholder: 'kosong = semua class' }],
-      ['learnable', 'Bisa dipelajari (muncul di "Pelajari skill")', 'check'],
+      ['learnable', 'Bisa dipelajari (muncul di "Pelajari skill")', 'check', { notExtra: true }],
+      ['wikiPublic', 'Tampilkan di wiki untuk semua pemain', 'check', { onlyExtra: true }],
       ['desc', 'Deskripsi', 'textarea', { maxlength: 2000, rows: 3, content: true }],
       ['boosts', 'Boost (satu per baris)', 'textarea', { rows: 2, content: true, placeholder: '(+10 MP) Target terkena Stun\n(Per 10 MP) +1 pukulan' }],
       ['feats', 'Feat (satu per baris)', 'textarea', { rows: 2, content: true, placeholder: 'Level 3: efek feat' }],
@@ -226,7 +227,8 @@ function createDataTab(host, send) {
     const cur = row || d.blank;
     const readOnly = kind === 'skill' && cur.source !== 'manual'; // isi skill Class Lists / Extra Skill hanya dibaca
     const inputs = {};
-    const fields = d.fields.filter(([key]) => !(readOnly && ['boosts', 'feats'].includes(key))).map(([key, label, type, opt = {}]) => {
+    const fields = d.fields.filter(([key, , , o = {}]) => !(readOnly && ['boosts', 'feats'].includes(key))
+      && !(o.onlyExtra && cur.source !== 'extra') && !(o.notExtra && cur.source === 'extra')).map(([key, label, type, opt = {}]) => {
       let input;
       const v = cur[key];
       if (type === 'textarea') input = el('textarea', { rows: opt.rows || 2, maxlength: opt.maxlength, placeholder: opt.placeholder || '' }, v ?? '');
@@ -298,7 +300,7 @@ function createDataTab(host, send) {
     el('div', { class: 'data-form-head' }, el('strong', {}, row ? `Ubah ${d.label}: ${row.name}` : `${d.label} baru${kind === 'skill' ? ' (buatan DM)' : ''}`),
       row && kind === 'item' ? el('span', { class: 'muted small' }, 'Ganti nama → inventori semua campaign di dunia ini ikut berganti.') : '',
       kind === 'skill' ? el('span', { class: 'muted small' }, readOnly
-        ? `Dari ${cur.sourceLabel}: isi skill diubah di ${cur.source === 'extra' ? 'tab ExtraSkill Sheet' : 'note Class Lists (HackMD)'}. Di sini hanya syarat level, harga poin, bisa dipelajari & tag.${cur.missing ? ' ⚠ Skill ini sudah tidak ada di sumbernya.' : ''}`
+        ? `Dari ${cur.sourceLabel}: isi skill diubah di ${cur.source === 'extra' ? 'tab ExtraSkill Sheet' : 'note Class Lists (HackMD)'}. Di sini hanya ${cur.source === 'extra' ? 'syarat level, tag & tampil di wiki' : 'syarat level, harga poin, bisa dipelajari & tag'}.${cur.missing ? ' ⚠ Skill ini sudah tidak ada di sumbernya.' : ''}`
         : 'Class diisi = otomatis dimiliki semua karakter class itu. Kosong = skill umum (diberikan DM / dipelajari).') : ''),
     readOnly && (cur.boosts || cur.feats) ? el('div', { class: 'small muted data-ro' },
       cur.boosts ? el('p', {}, el('strong', {}, 'Boost: '), cur.boosts.split('\n').join(' · ')) : '',

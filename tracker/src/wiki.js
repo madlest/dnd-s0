@@ -10,7 +10,8 @@
 //   {{Status.Tenet.MaksStack}}        status: MaksStack, Kategori, Deskripsi
 // Penanda yang tidak dikenal tampil sebagai ⚠{{...}} supaya DM tahu ada yang salah.
 //
-// Extra Skill TIDAK PERNAH dipakai di sini (spoiler; memang tidak boleh ditulis di wiki).
+// Extra Skill TIDAK PERNAH dipakai di sini (spoiler; tidak boleh ditulis di HackMD), KECUALI halaman buatan tracker
+// "Extra Skill terbuka" yang hanya berisi Extra Skill yang DM tandai "Tampilkan di wiki" (lihat extraPage).
 const crypto = require('crypto');
 const MarkdownIt = require('markdown-it');
 const rules = require('./rules');
@@ -278,6 +279,36 @@ async function fetchPage(meta) {
   }
 }
 
+// ===== Halaman buatan tracker: Extra Skill yang DM tampilkan di wiki =====
+// Extra Skill tetap spoiler: hanya yang DM tandai "Tampilkan di wiki" (tab Data → Skill) yang masuk sini.
+// Isi dibuat dari database (bukan HackMD). Nama skill ditulis tebal (bukan judul), supaya tidak ikut
+// terbuang oleh pengaman "bagian berjudul Extra Skill".
+const EXTRA_PAGE = { id: 'extra-skill-terbuka', title: 'Extra Skill terbuka' };
+
+function extraPage() {
+  const skills = require('./skills');
+  let list = [];
+  try { list = skills.publicExtras(skills.firstWorldId()); } catch (err) {
+    console.warn('[wiki] daftar Extra Skill terbuka tidak terbaca:', err.message); // mis. database belum/tidak terbuka (uji)
+  }
+  if (!list.length) return null;
+  const folder = (rules.wikiPages()[0] || {}).folder || '';
+  return { ...EXTRA_PAGE, folder, list };
+}
+
+function extraMarkdown(list) {
+  const out = ['---', 'tags: dnd-s0, skill', '---', 'Extra Skill yang sudah dibuka DM untuk semua pemain. Halaman ini dibuat otomatis oleh tracker.', ''];
+  const byCls = new Map();
+  for (const x of list) { if (!byCls.has(x.cls)) byCls.set(x.cls, []); byCls.get(x.cls).push(x); }
+  for (const [cls, arr] of byCls) {
+    out.push(`## ${cls || 'Umum'}`, '');
+    for (const x of arr) {
+      out.push(`**${x.name.replace(/([*_`[\]\\<>])/g, '\\$1')}** — ${x.mp} MP${x.level ? ` · terbuka di Level ${x.level}` : ''}`, '', x.desc || '', '');
+    }
+  }
+  return out.join('\n');
+}
+
 // ===== Dipakai server.js =====
 
 const errMsg = (err) => (err.name === 'TimeoutError' ? 'Wiki tidak menjawab.' : err.message);
@@ -294,6 +325,12 @@ async function tree() {
       node = f;
     }
     node.children.push({ id: p.id, title: p.title, children: [] });
+  }
+  const ex = extraPage();
+  if (ex) {
+    let node = root;
+    for (const name of ex.folder.split('/').filter(Boolean)) node = node.children.find((c) => !c.id && c.title === name) || node;
+    node.children.push({ id: ex.id, title: ex.title, children: [] });
   }
   return [{ title: null, children: root.children }];
 }
@@ -334,10 +371,11 @@ const plain = (html) => decode(html
  * @returns {Promise<{id, title, tags, error?, sections: {id, heading, level, text}[]}[]>}
  */
 async function index() {
-  const pages = rules.wikiPages();
+  const ex = extraPage();
+  const pages = [...rules.wikiPages(), ...(ex ? [ex] : [])];
   return Promise.all(pages.map(async (meta) => {
     try {
-      const { text } = await fetchPage(meta);
+      const { text } = meta.id === EXTRA_PAGE.id ? { text: extraMarkdown(meta.list) } : await fetchPage(meta);
       const { html } = render(text, { self: meta.id });
       const sections = [];
       // Potong di setiap heading: teks sebelum heading pertama = bagian tanpa judul.
@@ -365,9 +403,10 @@ async function index() {
 async function page(id, forDM = false) {
   try {
     const pages = rules.wikiPages();
-    const meta = pages.find((p) => p.id === id);
+    const ex = id === EXTRA_PAGE.id ? extraPage() : null;
+    const meta = ex || pages.find((p) => p.id === id);
     if (!meta) return { status: 404, error: 'Catatan ini tidak ada di daftar wiki.' };
-    const { text, stale } = await fetchPage(meta);
+    const { text, stale } = ex ? { text: extraMarkdown(ex.list), stale: false } : await fetchPage(meta);
     const map = new Map();
     for (const p of pages) for (const a of p.aliases || []) map.set(a, p.id);
     const { html, unresolved, toc } = render(text, { map, self: id });

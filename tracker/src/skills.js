@@ -343,6 +343,17 @@ function groupBy(list, keyOf) {
   return m;
 }
 
+/**
+ * Extra Skill yang DM tandai "Tampilkan di wiki" (wiki_public) — boleh dibaca semua pemain.
+ * Hanya ini Extra Skill yang pernah keluar dari data DM selain ke pemiliknya.
+ */
+function publicExtras(worldId) {
+  const w = ruleWorld(worldId);
+  if (w == null) return [];
+  return q.skillsOf.all(w, 'extra').filter((r) => r.wiki_public && !r.missing)
+    .map((r) => ({ cls: r.cls, name: r.name, mp: r.mp, level: r.level_req ?? r.level, desc: r.descr }));
+}
+
 /** Dunia ini sudah punya class/skill dari sumber? */
 function hasClassData(worldId) {
   return worldId != null && (q.classCount.get(worldId).n > 0 || q.skillCount.get(worldId).n > 0);
@@ -351,5 +362,5 @@ function hasClassData(worldId) {
 module.exports = {
   q, rowsFor, skillInWorld, lc, metaOf,
   bundle, getSkill, getBoost, findSkill, ruleWorld, firstWorldId, hasClassData,
-  importClassList, importExtra, clearCache,
+  importClassList, importExtra, clearCache, publicExtras,
 };

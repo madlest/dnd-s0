@@ -461,6 +461,13 @@ details.skill.locked > summary .name, details.skill.locked > summary .slot, deta
 .tag.owned { background: transparent; color: var(--ok); border: 1px solid var(--ok); }
 /* Level di kartu DM: − Level N + */
 .lv-chip { display: inline-flex; align-items: center; gap: 6px; padding-left: 3px; padding-right: 3px; }
+/* Bilah atas daftar skill: atur urutan, sembunyikan pasif/terkunci */
+.skill-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.skill-tools button[aria-pressed=true] { color: var(--accent); border-color: var(--accent); }
+.move-box { display: inline-flex; gap: 4px; flex: none; width: 88px; justify-content: flex-end; }
+.dm-grid .move-box { width: 68px; }
+details.skill > summary .move-box button.small { min-width: 0; width: 40px; padding: 2px 0; }
+.dm-grid details.skill > summary .move-box button.small { width: 32px; min-width: 0; }
 /* Pelajari skill (pemain) */
 .learn { display: grid; gap: 10px; }
 .learn-list { display: grid; gap: 6px; }
