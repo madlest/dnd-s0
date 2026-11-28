@@ -60,7 +60,6 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 
 ## Pertanyaan untuk pemilik repo
 
-- "Atur ulang skill": apa saja yang perlu diubah?
 - Substat DnD S0: apa saja?
 - Tag NPC: perlu jenis sendiri, atau cukup "Dimainkan DM" + musuh?
 
