@@ -35,6 +35,19 @@ db.exec(`
   );
   CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `);
+// Lore yang dibuka DM (lore item "terkunci" → terlihat). char_id kosong = untuk seluruh campaign.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS unlocks (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL,
+    char_id     TEXT,
+    kind        TEXT NOT NULL CHECK (kind IN ('item-lore')),
+    ref_id      INTEGER NOT NULL,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS unlocks_one ON unlocks (campaign_id, IFNULL(char_id, ''), kind, ref_id);
+`);
+
 // Efek Pakai (2026-11-29): teks efek otomatis saat item dipakai, mis. "+15 HP; +10 MP; +Regen 2t; -Racun".
 // Menggantikan "Pulih HP" (heal_hp lama → "+N HP"; heal_hp tetap diisi jumlah HP untuk penanda wiki lama).
 if (!db.prepare('PRAGMA table_info(item_defs)').all().some((c) => c.name === 'use_effect')) {
@@ -60,6 +73,12 @@ const q = {
   statusUpdate: db.prepare(`UPDATE status_defs SET name = @name, category = @category, descr = @descr, max_stack = @max_stack,
     classes = @classes WHERE id = @id`),
   statusDelete: db.prepare('DELETE FROM status_defs WHERE id = ?'),
+  unlockAdd: db.prepare('INSERT OR IGNORE INTO unlocks (campaign_id, char_id, kind, ref_id) VALUES (?, ?, ?, ?)'),
+  unlockDel: db.prepare("DELETE FROM unlocks WHERE campaign_id = ? AND IFNULL(char_id, '') = IFNULL(?, '') AND kind = ? AND ref_id = ?"),
+  unlocksOf: db.prepare('SELECT * FROM unlocks WHERE campaign_id = ? ORDER BY id'),
+  // Lore yang terbuka untuk karakter ini (miliknya sendiri atau untuk seluruh campaign); paling awal dibuka.
+  unlockedFor: db.prepare(`SELECT ref_id, MIN(created_at) AS at FROM unlocks WHERE campaign_id = ? AND kind = 'item-lore'
+    AND (char_id IS NULL OR char_id = ?) GROUP BY ref_id`),
   kvGet: db.prepare('SELECT value FROM kv WHERE key = ?'),
   kvSet: db.prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value'),
   // Ganti nama → isi sesi semua campaign di dunia itu ikut diganti.
@@ -148,16 +167,31 @@ function items(worldId) {
 }
 
 /**
- * Item untuk PEMAIN. Lore "dm" tidak dikirim; lore "terkunci" diganti tanda terkunci (tampil "???").
+ * Item untuk PEMAIN. Lore "dm" tidak dikirim; lore "terkunci" diganti tanda terkunci (tampil "???"),
+ * kecuali sudah dibuka DM untuk karakter ini / seluruh campaign (loreUnlockedAt = kapan dibuka, untuk tanda "Baru").
  * Syarat evolusi (DM-ONLY) & tujuan evolusi tidak pernah dikirim.
- * TODO(unlock): lore terkunci yang sudah dibuka DM (revamp inventori) dikirim apa adanya.
  */
-function playerItems(worldId) {
+function playerItems(worldId, campaignId, charId) {
+  const open = new Map(q.unlockedFor.all(campaignId, charId).map((r) => [r.ref_id, r.at]));
   return items(worldId).map(({ evolveNote, evolvesTo, ...it }) => {
     if (it.loreVisibility === 'dm') return { ...it, lore: '', loreVisibility: 'semua' };
-    if (it.loreVisibility === 'terkunci') return { ...it, lore: '', loreLocked: true, loreVisibility: 'semua' };
+    if (it.loreVisibility === 'terkunci') {
+      if (open.has(it.id)) return { ...it, loreVisibility: 'semua', loreUnlockedAt: open.get(it.id) };
+      return { ...it, lore: '', loreLocked: true, loreVisibility: 'semua' };
+    }
     return it;
   });
+}
+
+/** Buka / kunci lagi lore item untuk satu karakter atau (charId null) seluruh campaign. */
+function setLoreUnlocked(campaignId, charId, itemId, on) {
+  if (on) q.unlockAdd.run(campaignId, charId ?? null, 'item-lore', itemId);
+  else q.unlockDel.run(campaignId, charId ?? null, 'item-lore', itemId);
+}
+
+/** Lore yang sudah dibuka di campaign ini (untuk DM): [{ itemId, charId|null, at }]. */
+function unlocksOf(campaignId) {
+  return q.unlocksOf.all(campaignId).map((r) => ({ itemId: r.ref_id, charId: r.char_id, at: r.created_at }));
 }
 
 function statuses(worldId) {
@@ -419,6 +453,6 @@ function exportRows(kind, worldId) {
 }
 
 module.exports = {
-  items, playerItems, statuses, getItem, getStatus, worldOfCampaign, importLegacy,
+  items, playerItems, setLoreUnlocked, unlocksOf, statuses, getItem, getStatus, worldOfCampaign, importLegacy,
   save, remove, importRows, exportRows, parseEffects, ITEM_HEADERS, STATUS_HEADERS, DefError,
 };

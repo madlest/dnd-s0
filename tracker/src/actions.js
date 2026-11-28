@@ -973,6 +973,53 @@ function defImport(user, p) {
   return { broadcast: ALL, world: w, message: `Impor selesai: ${r.added} baru, ${r.updated} diperbarui.${more}`, data: r };
 }
 
+// ===== Lore terkunci & item berevolusi (DM) =====
+
+/**
+ * Buka / kunci lagi lore item yang "terkunci" (setelah trigger/event).
+ * p = { itemId, charId? (kosong = seluruh campaign), unlock: true|false }
+ */
+function loreUnlock(user, p) {
+  requireDM(user);
+  const def = defs.items(wid(user)).find((i) => i.id === Number(p.itemId));
+  if (!def) throw new ActionError('Item tidak ditemukan.');
+  if (!def.lore) throw new ActionError(`${def.name} tidak punya lore.`);
+  const ch = p.charId ? charIn(user, p.charId) : null;
+  const on = p.unlock !== false;
+  db.transaction(() => {
+    defs.setLoreUnlocked(cid(user), ch ? ch.id : null, def.id, on);
+    const what = `${on ? 'Lore terbuka' : 'Lore dikunci lagi'}: ${def.name}`;
+    if (ch) stmt.insertLog.run(cid(user), ch.id, actorName(user), what, '');
+    else for (const c of stmt.activeChars.all(cid(user))) stmt.insertLog.run(cid(user), c.id, actorName(user), what, 'untuk semua');
+  })();
+  return { broadcast: ALL, message: `${on ? 'Lore dibuka' : 'Lore dikunci lagi'}: ${def.name}${ch ? ` (${charLabel(ch)})` : ' (semua pemain)'}.` };
+}
+
+/**
+ * Item berevolusi (DM memicu setelah syaratnya terpenuhi): semua jumlah item itu di inventori karakter
+ * berganti jadi item "Berevolusi Jadi". Lore item baru otomatis terbuka untuk karakter itu.
+ * p = { charId, item }
+ */
+function itemEvolve(user, p) {
+  requireDM(user);
+  const ch = charIn(user, p.charId);
+  const w = wid(user);
+  const from = defs.getItem(w, cleanText(p.item, 60, 'Item'));
+  if (!from || !from.evolvesTo) throw new ActionError('Item ini tidak punya bentuk evolusi.');
+  const to = defs.getItem(w, from.evolvesTo);
+  if (!to) throw new ActionError(`Item "${from.evolvesTo}" belum ada di daftar item. Tambahkan dulu di tab Data.`);
+  db.transaction(() => {
+    const row = stmt.invGet.get(ch.id, from.name);
+    if (!row || row.qty < 1) throw new ActionError(`${charLabel(ch)} tidak punya ${from.name}.`);
+    const have = stmt.invGet.get(ch.id, to.name)?.qty || 0;
+    stmt.invDelete.run(ch.id, from.name);
+    stmt.invSet.run(ch.id, to.name, have + row.qty);
+    if (to.lore && to.loreVisibility === 'terkunci') defs.setLoreUnlocked(cid(user), ch.id, to.id, true);
+    stmt.insertLog.run(cid(user), ch.id, actorName(user), `Evolusi: ${from.name} → ${to.name}`, `×${row.qty}`);
+  })();
+  return { broadcast: ch.id, message: `${from.name} berevolusi jadi ${to.name}.` };
+}
+
 // ===== Campaign =====
 // Setiap DM boleh membuat campaign baru (dapat kode DM baru untuk campaign itu). Admin mengelola semua campaign.
 
@@ -1065,6 +1112,6 @@ module.exports = {
   enemyAdd, enemyAdjust, enemyEdit, enemyRemove,
   statusAdd, statusUpdate, statusRemove, statusBulk,
   campaignCreate, campaignEdit, dmCodeAdd, dmCodeRemove,
-  defSave, defDelete, defImport,
+  defSave, defDelete, defImport, loreUnlock, itemEvolve,
   canEdit, statusClassProblem, ActionError, DM_ONLY, ALL, ADMIN,
 };

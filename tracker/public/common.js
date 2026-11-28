@@ -97,7 +97,7 @@ function costOf(skill, boost, times) {
 const SLOT_ORDER = ['Passive', 'Cantrip 1', 'Cantrip 2', 'Spell Tier 1', 'Spell Tier 2', 'Spell Tier 3'];
 
 /**
- * Meter HP/MP: angka, bar, tombol −5..+5, isian Set, dan (opsional) slider.
+ * Meter HP/MP: angka, bar, kontrol "− [jumlah] +" (kosong = 1), tombol "=" (jadikan angka itu), dan (opsional) slider.
  * onAdjust(value, mode) dipanggil dengan mode 'delta' atau 'set'.
  */
 function createMeter(label, kind, onAdjust, opts = {}) {
@@ -106,12 +106,18 @@ function createMeter(label, kind, onAdjust, opts = {}) {
   let dragging = false;
   const value = el('span', { class: 'value' });
   const fill = el('div');
-  const input = el('input', { type: 'number', inputmode: 'numeric', placeholder: 'Set', 'aria-label': `Set ${label}` });
+  const input = el('input', { type: 'number', inputmode: 'numeric', min: 0, placeholder: '1', class: 'amt', 'aria-label': `Jumlah ${label}` });
+  const amount = () => {
+    const n = Number.parseInt(input.value, 10);
+    return Number.isInteger(n) && n > 0 ? n : 1;
+  };
+  const step = async (sign) => {
+    if (await onAdjust(sign * amount(), 'delta')) input.value = '';
+  };
   const doSet = async () => {
-    if (input.value === '') return;
+    if (input.value === '') { input.focus(); toast(`Isi angka ${label} dulu, lalu tekan =.`, 'error'); return; }
     if (await onAdjust(input.value, 'set')) input.value = '';
   };
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') doSet(); });
 
   // Slider: geser untuk melihat angka, lepas untuk menyimpan.
   let slider = null;
@@ -146,10 +152,11 @@ function createMeter(label, kind, onAdjust, opts = {}) {
     el('div', { class: 'label' }, el('span', { class: 'name', text: label }), value),
     el('div', { class: `bar ${kind}` }, fill),
     slider,
-    el('div', { class: 'adjust' },
-      el('div', { class: 'steps' },
-        [-5, -1, +1, +5].map((d) => el('button', { type: 'button', text: d > 0 ? `+${d}` : `−${-d}`, onclick: () => onAdjust(d, 'delta') }))),
-      el('div', { class: 'setter' }, input, el('button', { type: 'button', text: 'OK', onclick: doSet })),
+    el('div', { class: 'adjust amt-row' },
+      el('button', { type: 'button', class: 'amt-btn', text: '−', title: `Kurangi ${label} sebanyak angka di kotak (kosong = 1)`, 'aria-label': `Kurangi ${label}`, onclick: () => step(-1) }),
+      input,
+      el('button', { type: 'button', class: 'amt-btn', text: '+', title: `Tambah ${label} sebanyak angka di kotak (kosong = 1)`, 'aria-label': `Tambah ${label}`, onclick: () => step(+1) }),
+      el('button', { type: 'button', class: 'ghost small amt-set', text: '=', title: `Jadikan ${label} tepat angka di kotak`, 'aria-label': `Jadikan ${label} angka ini`, onclick: doSet }),
     ),
   );
   return {
@@ -157,6 +164,9 @@ function createMeter(label, kind, onAdjust, opts = {}) {
     set(c, m) { cur = c; max = m; render(); },
   };
 }
+
+// Item inventori yang sedang terbuka, per karakter (bertahan walau kartu dibuat ulang).
+const INV_OPEN = new Map();
 
 /**
  * Kartu karakter: kepala, HP/MP, Inventory, daftar skill + Cast.
@@ -225,7 +235,11 @@ function createCharCard(initial, ruleset, send, opts = {}) {
   const itemDefs = new Map((ruleset.items || []).map((i) => [i.name, i]));
   const invList = el('div', { class: 'inv' });
   const invCount = el('span');
-  const invBox = el('div', {}, invList);
+  const setAll = (open) => invList.querySelectorAll('details.inv-item').forEach((d) => { d.open = open; });
+  const invTools = el('div', { class: 'inv-tools', hidden: true },
+    el('button', { type: 'button', class: 'ghost small', onclick: () => setAll(true) }, 'Buka semua'),
+    el('button', { type: 'button', class: 'ghost small', onclick: () => setAll(false) }, 'Tutup semua'));
+  const invBox = el('div', {}, invTools, invList);
   if (opts.dm) invBox.append(addItemForm());
   if (opts.compact) {
     statCard.append(el('details', { class: 'fold' }, el('summary', {}, 'Inventory ', invCount), invBox));
@@ -252,6 +266,63 @@ function createCharCard(initial, ruleset, send, opts = {}) {
   }
 
   let currentInv = [];
+  let unlocks = opts.unlocks || []; // DM: lore yang sudah dibuka [{ itemId, charId|null }]
+  // Item yang sedang terbuka (dilipat/dibuka) tetap terbuka walau kartu digambar ulang.
+  const openSet = INV_OPEN.get(ch.id) || new Set();
+  INV_OPEN.set(ch.id, openSet);
+
+  /** Tombol yang harus diklik dua kali (tanpa dialog browser). */
+  function twice(label, confirmLabel, cls, action) {
+    const b = el('button', { type: 'button', class: cls }, label);
+    let armed = null;
+    b.addEventListener('click', (e) => {
+      e.preventDefault(); // tombol di dalam <summary>: jangan ikut membuka/menutup (JANGAN stopPropagation, lihat CLAUDE.md)
+      if (armed) { clearTimeout(armed); armed = null; b.textContent = label; action(); return; }
+      b.textContent = confirmLabel;
+      armed = setTimeout(() => { armed = null; b.textContent = label; }, 3000);
+    });
+    return b;
+  }
+
+  /** Lore: terlipat. "???" kalau masih terkunci. Tanda "Baru" untuk lore yang baru dibuka (sampai dibuka sekali). */
+  function loreBlock(r, def) {
+    if (!def || (!def.lore && !def.loreLocked)) return '';
+    if (def.loreLocked) {
+      return el('details', { class: 'inv-lore locked' }, el('summary', {}, 'Lore ', el('span', { class: 'muted' }, '???')),
+        el('p', { class: 'muted small' }, 'Belum terungkap.'));
+    }
+    const seenKey = `lore:${ch.id}:${def.id}`;
+    let seen = null;
+    try { seen = localStorage.getItem(seenKey); } catch { /* abaikan */ }
+    const isNew = def.loreUnlockedAt && seen !== def.loreUnlockedAt;
+    const d = el('details', { class: 'inv-lore' },
+      el('summary', {}, 'Lore', isNew ? el('span', { class: 'chip new-chip' }, 'Baru') : '',
+        opts.dm && def.loreVisibility !== 'semua' ? el('span', { class: `chip vis-${def.loreVisibility}` }, def.loreVisibility === 'dm' ? 'DM saja' : '🔒 terkunci') : ''),
+      el('blockquote', { class: 'inv-quote' }, def.lore));
+    d.addEventListener('toggle', () => {
+      if (d.open && isNew) { try { localStorage.setItem(seenKey, def.loreUnlockedAt); } catch { /* abaikan */ } d.querySelector('.new-chip')?.remove(); }
+    });
+    return d;
+  }
+
+  /** Kontrol DM: buka/kunci lore terkunci untuk karakter ini, evolusi item. */
+  function dmControls(r, def) {
+    if (!opts.dm || !def) return '';
+    const out = [];
+    if (def.lore && def.loreVisibility === 'terkunci') {
+      const mine = unlocks.some((u) => u.itemId === def.id && u.charId === ch.id);
+      const all = unlocks.some((u) => u.itemId === def.id && u.charId == null);
+      if (all) out.push(el('span', { class: 'muted small' }, 'Lore terbuka untuk semua'));
+      else if (mine) out.push(el('button', { type: 'button', class: 'ghost small', onclick: () => send('loreUnlock', { itemId: def.id, charId: ch.id, unlock: false }) }, '🔒 Kunci lagi'));
+      else out.push(twice('🔓 Buka lore', 'Yakin? Klik lagi', 'small', () => send('loreUnlock', { itemId: def.id, charId: ch.id })));
+    }
+    if (def.evolvesTo) {
+      out.push(twice(`✨ Evolusi → ${def.evolvesTo}`, 'Yakin? Klik lagi', 'small evolve', () => send('itemEvolve', { charId: ch.id, item: r.item })));
+      if (def.evolveNote) out.push(el('span', { class: 'muted small' }, `Syarat: ${def.evolveNote}`));
+    }
+    return out.length ? el('div', { class: 'inv-dm' }, out) : '';
+  }
+
   function renderInv(inv) {
     currentInv = inv;
     const total = inv.reduce((a, r) => a + r.qty, 0);
@@ -259,20 +330,37 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     invList.replaceChildren(...inv.map((r) => {
       const def = itemDefs.get(r.item);
       const usable = !(def && def.notUsable);
-      return el('div', { class: 'inv-row' },
-        el('div', { class: 'inv-main' },
-          el('div', {}, el('span', { class: 'inv-name', text: r.item }), el('span', { class: 'inv-qty', text: ` ×${r.qty}` })),
-          def ? el('div', { class: 'inv-eff', text: def.effect }) : el('div', { class: 'inv-eff', text: 'Item khusus' })),
-        el('div', { class: 'inv-act' },
-          opts.dm && el('button', { type: 'button', text: '−', 'aria-label': `Kurangi ${r.item}`, onclick: () => send('setItemQty', { charId: ch.id, item: r.item, qty: r.qty - 1 }) }),
-          opts.dm && el('button', { type: 'button', text: '+', 'aria-label': `Tambah ${r.item}`, onclick: () => send('setItemQty', { charId: ch.id, item: r.item, qty: r.qty + 1 }) }),
-          usable && el('button', {
-            type: 'button', class: 'use', text: def && def.useEffect ? `Pakai (${def.useEffect.replace(/; /g, ', ')})` : 'Pakai',
-            onclick: async () => { if (await send('useItem', { charId: ch.id, item: r.item })) toast(`${r.item} dipakai.`); },
-          }),
-        ),
-      );
+      const useBtn = usable ? el('button', {
+        type: 'button', class: 'use small', title: def && def.useEffect ? `Efek: ${def.useEffect}` : 'Pakai item ini',
+        onclick: async (e) => {
+          e.preventDefault(); // di dalam <summary>: jangan ikut membuka/menutup item
+          if (await send('useItem', { charId: ch.id, item: r.item })) toast(`${r.item} dipakai.`);
+        },
+      }, def && def.useEffect ? `Pakai · ${def.useEffect.replace(/; /g, ', ')}` : 'Pakai') : '';
+      const qtyBtns = opts.dm ? [
+        el('button', { type: 'button', class: 'small', text: '−', 'aria-label': `Kurangi ${r.item}`, onclick: (e) => { e.preventDefault(); send('setItemQty', { charId: ch.id, item: r.item, qty: r.qty - 1 }); } }),
+        el('button', { type: 'button', class: 'small', text: '+', 'aria-label': `Tambah ${r.item}`, onclick: (e) => { e.preventDefault(); send('setItemQty', { charId: ch.id, item: r.item, qty: r.qty + 1 }); } }),
+      ] : [];
+      const newLore = def && def.loreUnlockedAt && (() => { try { return localStorage.getItem(`lore:${ch.id}:${def.id}`) !== def.loreUnlockedAt; } catch { return false; } })();
+      const d = el('details', { class: 'inv-item', open: openSet.has(r.item) || null },
+        el('summary', { class: 'inv-row' },
+          el('span', { class: 'inv-main' },
+            el('span', { class: 'inv-name', text: r.item }), el('span', { class: 'inv-qty', text: ` ×${r.qty}` }),
+            newLore ? el('span', { class: 'chip new-chip', title: 'Ada lore baru' }, 'Baru') : '',
+            def && def.category ? el('span', { class: 'chip inv-cat' }, def.category) : '',
+            !def ? el('span', { class: 'chip inv-cat' }, 'Item khusus') : ''),
+          el('span', { class: 'inv-act' }, qtyBtns, useBtn)),
+        el('div', { class: 'inv-body' },
+          def && def.effect ? el('p', { class: 'inv-desc' }, def.effect) : el('p', { class: 'muted small' }, def ? 'Tanpa deskripsi.' : 'Item khusus (tidak ada di daftar item dunia).'),
+          def && !usable ? el('p', { class: 'muted small' }, 'Tidak bisa dipakai langsung.') : '',
+          def && usable && !def.consumable ? el('p', { class: 'muted small' }, 'Tidak habis dipakai.') : '',
+          loreBlock(r, def),
+          def && def.contributor ? el('p', { class: 'inv-contrib' }, `Dititipkan oleh ${def.contributor}`) : '',
+          dmControls(r, def)));
+      d.addEventListener('toggle', () => { if (d.open) openSet.add(r.item); else openSet.delete(r.item); });
+      return d;
     }));
+    invTools.hidden = inv.length < 3;
     if (!inv.length) invList.append(el('p', { class: 'muted small', style: 'margin:0', text: 'Inventory kosong.' }));
   }
 
@@ -398,8 +486,9 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     return m ? `${/^c/i.test(m[1]) ? 'C' : 'T'}${m[2]}` : s;
   }
 
-  function update(next, inv, statuses) {
+  function update(next, inv, statuses, extra = {}) {
     ch = next;
+    if (extra.unlocks) unlocks = extra.unlocks;
     if (statuses) {
       currentStatuses = statuses;
       statusBox.set(statuses.filter((r) => !mechNames.has(r.status))); // mekanik class tampil di penghitungnya sendiri

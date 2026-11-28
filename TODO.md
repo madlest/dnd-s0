@@ -26,15 +26,15 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 - [ ] **Skill tree / unlock skill**, 2 opsi: (1) **ditugaskan DM**, (2) **permintaan pemain → disetujui DM**.
 - [ ] **Atur ulang skill** ? ("beberapa hal" — rincian menyusul dari pemilik repo)
 - [ ] **Deskripsi/lore + atribut** di data karakter; **UI atribut & substat di kanan atas** kartu.
-- [ ] **Input angka kustom HP & MP**: tombol −1/−5/+1 dst. diganti tombol **−** dan **+** dengan kotak angka kecil di antaranya (isi jumlah, tekan − atau +). Nanti juga untuk atribut.
+- [x] **Input angka kustom HP & MP**: − [jumlah] + (kosong = 1) dan = (angka pasti). Nanti juga untuk atribut.
 - [ ] **HP, MP & atribut menempel ke karakter**, bukan diambil dari class lagi (class hanya nilai awal).
 - [ ] **Revisi opsi edit** di halaman pemain & DM (apa saja yang boleh diubah siapa).
 
 ## D. Inventori & item
 
-- [ ] **Item collapsible** + kutipan deskripsi/lore + tombol **Pakai/Konsumsi** (data lore sudah ada; tampilan inventori belum).
-- [ ] **Item berevolusi**: kolom "Berevolusi jadi" + "Syarat evolusi" sudah ada; tombol DM "Evolusi" di inventori (ganti item, lore baru, tercatat di log) belum.
-- [ ] Lore item bisa **terkunci** ("???") sampai DM membukanya (per karakter / seluruh campaign) setelah trigger/event; kolom **"Dititipkan oleh"** untuk item titipan developer/viewer.
+- [x] **Item collapsible** + deskripsi, lore terlipat (kutipan), dititipkan oleh, tombol **Pakai** di baris item; Buka/Tutup semua.
+- [x] **Item berevolusi**: tombol DM "✨ Evolusi" di inventori (2× klik) → item berganti, jumlah tetap, lore bentuk baru terbuka untuk karakter itu, tercatat di riwayat.
+- [x] Lore item **terkunci** ("???") sampai DM membukanya: per karakter (tombol di inventori) atau seluruh campaign (tab Data); tanda **Baru** sampai dibuka; kolom **"Dititipkan oleh"**.
 - [x] **Database item** dengan UI yang mudah dicari (tab Data). Daftar survival siap impor: `wiki/item-survival.csv`.
 - [ ] **Shop** (nanti).
 

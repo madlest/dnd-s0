@@ -100,6 +100,41 @@ module.exports = async (t) => {
   check('hapus item dari daftar; inventori tetap', del.ok && !item('Jimat Nenek') && p1.last().inventory.some((i) => i.item === 'Jimat Nenek'));
   await dm.emit2('setItemQty', { charId: 'K1', item: 'Jimat Nenek', qty: 0 });
 
+  // ===== Lore terkunci: buka per karakter / semua; item berevolusi =====
+  const p2 = await t.as(codes.K2);
+  const p2Item = (name) => p2.last().rules.items.find((i) => i.name === name);
+  await dm.emit2('defSave', { kind: 'item', values: { name: 'Batu Bertuah Hidup', lore: 'Batu itu berdenyut.', loreVisibility: 'terkunci' } });
+  await dm.emit2('defSave', { kind: 'item', values: { name: 'Batu Bertuah', lore: 'Dingin dan berat.', loreVisibility: 'terkunci', evolvesTo: 'Batu Bertuah Hidup', evolveNote: 'Disiram air suci' } });
+  const batu = item('Batu Bertuah');
+  check('pemain tidak bisa membuka lore', !!(await p1.emit2('loreUnlock', { itemId: batu.id, charId: 'K1' })).error);
+  await dm.emit2('loreUnlock', { itemId: batu.id, charId: 'K1' });
+  await wait();
+  check('lore dibuka untuk K1 saja', pItem('Batu Bertuah').lore === 'Dingin dan berat.' && !!pItem('Batu Bertuah').loreUnlockedAt && p2Item('Batu Bertuah').loreLocked === true);
+  check('DM melihat daftar lore yang dibuka', D().unlocks.some((u) => u.itemId === batu.id && u.charId === 'K1'));
+  check('pembukaan lore masuk riwayat pemain', p1.last().log.some((l) => l.action === 'Lore terbuka: Batu Bertuah'));
+  await dm.emit2('loreUnlock', { itemId: batu.id });
+  await wait();
+  check('buka untuk semua pemain campaign', p2Item('Batu Bertuah').lore === 'Dingin dan berat.');
+  await dm.emit2('loreUnlock', { itemId: batu.id, unlock: false });
+  await wait();
+  check('kunci lagi untuk semua → K2 terkunci lagi, K1 tetap (dibuka khusus)', p2Item('Batu Bertuah').loreLocked === true && pItem('Batu Bertuah').lore === 'Dingin dan berat.');
+
+  check('evolusi: pemain tidak bisa', !!(await p1.emit2('itemEvolve', { charId: 'K1', item: 'Batu Bertuah' })).error);
+  check('evolusi: karakter tidak punya item → ditolak', !!(await dm.emit2('itemEvolve', { charId: 'K1', item: 'Batu Bertuah' })).error);
+  await dm.emit2('setItemQty', { charId: 'K1', item: 'Batu Bertuah', qty: 2 });
+  const ev = await dm.emit2('itemEvolve', { charId: 'K1', item: 'Batu Bertuah' });
+  await wait();
+  const inv1 = p1.last().inventory;
+  check('evolusi: item berganti, jumlah tetap', ev.ok && !inv1.some((i) => i.item === 'Batu Bertuah') && inv1.find((i) => i.item === 'Batu Bertuah Hidup')?.qty === 2);
+  check('evolusi: lore bentuk baru otomatis terbuka untuk karakter itu', pItem('Batu Bertuah Hidup').lore === 'Batu itu berdenyut.' && p2Item('Batu Bertuah Hidup').loreLocked === true);
+  check('evolusi tercatat di riwayat', p1.last().log.some((l) => l.action === 'Evolusi: Batu Bertuah → Batu Bertuah Hidup'));
+  check('item tanpa bentuk evolusi ditolak', !!(await dm.emit2('itemEvolve', { charId: 'K1', item: 'Batu Bertuah Hidup' })).error);
+  await dm.emit2('defSave', { kind: 'item', id: batu.id, values: { evolvesTo: 'Belum Ada' } });
+  await dm.emit2('setItemQty', { charId: 'K1', item: 'Batu Bertuah', qty: 1 });
+  check('bentuk evolusi belum ada di daftar → ditolak', /belum ada di daftar/.test((await dm.emit2('itemEvolve', { charId: 'K1', item: 'Batu Bertuah' })).error || ''));
+  await dm.emit2('setItemQty', { charId: 'K1', item: 'Batu Bertuah', qty: 0 });
+  await dm.emit2('setItemQty', { charId: 'K1', item: 'Batu Bertuah Hidup', qty: 0 });
+
   // ===== Dunia lain =====
   const made = await dm.emit2('campaignCreate', { name: 'Dunia Lain', world: 'new' });
   const dmX = await t.as(made.data.code);

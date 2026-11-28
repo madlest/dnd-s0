@@ -520,8 +520,8 @@
       const invOf = (id) => state.inventory[id] || [];
       const stOf = (type, id) => state.statuses[type][String(id)] || [];
       syncCards(grid, cards, state.characters.filter((c) => !c.archived),
-        (ch) => { const c = createCharCard(ch, state.rules, send, { compact: true, showPlayer: true, dm: true, inventory: invOf(ch.id), statuses: stOf('char', ch.id) }); cardFoot(c, ch, state.playerCodes[ch.id]); return c; },
-        (card, ch) => { card.update(ch, invOf(ch.id), stOf('char', ch.id)); cardFoot(card, ch, state.playerCodes[ch.id]); });
+        (ch) => { const c = createCharCard(ch, state.rules, send, { compact: true, showPlayer: true, dm: true, inventory: invOf(ch.id), statuses: stOf('char', ch.id), unlocks: state.unlocks }); cardFoot(c, ch, state.playerCodes[ch.id]); return c; },
+        (card, ch) => { card.update(ch, invOf(ch.id), stOf('char', ch.id), { unlocks: state.unlocks }); cardFoot(card, ch, state.playerCodes[ch.id]); });
       renderArchive(state.characters.filter((c) => c.archived));
 
       renderTurnBar(state);

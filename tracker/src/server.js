@@ -181,7 +181,7 @@ function playerState(charId) {
     campaign: campaignInfo(camp),
     character,
     // Item & status dari dunia campaign. Item: lore DM-only/terkunci & syarat evolusi tidak dikirim.
-    rules: { ...rules.playerRulesFor(character.class), items: defs.playerItems(camp.world_id), statuses: defs.statuses(camp.world_id) },
+    rules: { ...rules.playerRulesFor(character.class), items: defs.playerItems(camp.world_id, camp.id, charId), statuses: defs.statuses(camp.world_id) },
     inventory: stmt.invFor.all(charId),
     statuses: stmt.statusFor.all('char', charId),
     log: stmt.recentLogFor.all(charId, 20),
@@ -224,6 +224,7 @@ function dmState(cid) {
     statuses: { char: groupStatus(stmt.statusCharsOf.all(cid)), enemy: groupStatus(stmt.statusEnemiesOf.all(cid)) }, // status musuh = DM-ONLY
     // Item & status dunia campaign ini (lengkap untuk DM, termasuk lore DM-only & syarat evolusi).
     rules: { ...rules.dmRules(), items: defs.items(worldOf(cid)), statuses: defs.statuses(worldOf(cid)) },
+    unlocks: defs.unlocksOf(cid), // DM-ONLY: lore yang sudah dibuka (per karakter / seluruh campaign)
     log: stmt.recentLog.all(cid, 50),
     encounters: stmt.encAll.all(cid).map((enc) => ({ // DM-ONLY: termasuk catatan DM
       ...enc,
@@ -378,7 +379,7 @@ io.on('connection', (socket) => {
   socket.on('reportResolve', handle(actions.reportResolve));
   socket.on('enemyMove', handle(actions.enemyMove));
   socket.on('logRemove', handle(actions.logRemove));
-  for (const ev of ['campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport']) socket.on(ev, handle(actions[ev]));
+  for (const ev of ['campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport', 'loreUnlock', 'itemEvolve']) socket.on(ev, handle(actions[ev]));
   for (const ev of ['encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction']) {
     socket.on(ev, handle(actions[ev]));
   }

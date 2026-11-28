@@ -199,6 +199,16 @@ function createDataTab(host, send) {
       return el('label', { class: `data-field${type === 'textarea' ? ' wide' : ''}` }, label, input);
     });
     const del = row ? el('button', { type: 'button', class: 'ghost danger' }, 'Hapus') : '';
+    // Lore terkunci: buka untuk SEMUA pemain campaign ini (per karakter: tombol di inventori kartu pemain).
+    let unlockAll = '';
+    if (row && kind === 'item' && row.lore && row.loreVisibility === 'terkunci') {
+      const isOpen = (state.unlocks || []).some((u) => u.itemId === row.id && u.charId == null);
+      const nChars = new Set((state.unlocks || []).filter((u) => u.itemId === row.id && u.charId).map((u) => u.charId)).size;
+      unlockAll = el('span', { class: 'data-unlock' },
+        el('button', { type: 'button', onclick: () => send('loreUnlock', { itemId: row.id, unlock: !isOpen }) },
+          isOpen ? '🔒 Kunci lagi untuk semua' : '🔓 Buka lore untuk semua pemain campaign ini'),
+        nChars ? el('span', { class: 'muted small' }, ` · sudah dibuka untuk ${nChars} karakter`) : '');
+    }
     if (row) {
       let armed = null;
       del.addEventListener('click', async () => {
@@ -220,7 +230,7 @@ function createDataTab(host, send) {
     el('div', { class: 'admin-actions' },
       el('button', { type: 'submit', class: 'primary' }, 'Simpan'),
       el('button', { type: 'button', class: 'ghost', onclick: closeForm }, 'Batal'),
-      del));
+      del, unlockAll));
     formHost.replaceChildren(form);
     form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     inputs.name.focus({ preventScroll: true });
