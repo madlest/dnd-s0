@@ -688,6 +688,16 @@ function encAddChar(user, p) {
   return ALL;
 }
 
+/** Masukkan lagi musuh milik encounter ini yang tadinya dikeluarkan dari urutan giliran. */
+function encAddEnemy(user, p) {
+  requireDM(user);
+  const enc = getEncounter(user, p.id);
+  const e = enemyIn(user, p.enemyId);
+  if (e.encounter_id !== enc.id) throw new ActionError('Musuh ini milik encounter lain. Pindahkan dulu lewat tab Musuh.');
+  stmt.partAdd.run(enc.id, 'enemy', String(e.id), null);
+  return ALL;
+}
+
 /** Keluarkan peserta dari urutan giliran (musuhnya tidak dihapus). */
 function encRemovePart(user, p) {
   requireDM(user);
@@ -842,15 +852,19 @@ function applyAction(user, { actor, target, kind, amount, status, turns }) {
 
 /** Ringkasan laporan untuk log. */
 function reportSummary(r, targetName) {
-  if (!r.hit) return `${r.skill} → ${targetName}: meleset`;
+  const dice = r.roll != null ? ` (dadu ${r.roll})` : '';
+  if (r.kind === 'interaksi') return `Interaksi → ${targetName}${dice}: ${r.note}`;
+  if (!r.hit) return `${r.skill} → ${targetName}: meleset${dice}`;
   const parts = [r.amount ? `${r.kind === 'heal' ? 'heal' : 'damage'} ${r.amount}` : '', r.status ? `${r.status}${r.turns ? ` ${r.turns}t` : ''}` : ''].filter(Boolean);
-  return `${r.skill} → ${targetName}: kena${parts.length ? `, ${parts.join(', ')}` : ''}`;
+  return `${r.skill} → ${targetName}: kena${parts.length ? `, ${parts.join(', ')}` : ''}${dice}`;
 }
 
 /**
  * Pemain melaporkan hasil aksinya (angka dari meja). TIDAK langsung mengubah data:
  * masuk antrean DM (data musuh tetap hanya diubah DM).
- * @param {object} p { skill, targetPartId, hit, kind, amount, status?, turns?, note? }
+ * kind 'interaksi' = berinteraksi dengan target (bukan menyerang): catatan WAJIB, tanpa angka/status;
+ * DM yang memutuskan hasilnya (boleh memberi efek saat menerima).
+ * @param {object} p { skill, targetPartId, hit, kind, amount, status?, turns?, note?, roll? }
  */
 function actionReport(user, p) {
   if (user.role !== 'Pemain') throw new ActionError('Hanya pemain yang mengirim laporan (DM memakai Aksi cepat).');
@@ -860,7 +874,21 @@ function actionReport(user, p) {
   if (!me) throw new ActionError('Karaktermu tidak ikut encounter ini.');
   const target = stmt.partGet.get(Number(p.targetPartId));
   if (!target || target.encounter_id !== enc.id) throw new ActionError('Target tidak ada di encounter ini.');
-  if (p.kind !== 'damage' && p.kind !== 'heal') throw new ActionError('Jenis aksi tidak valid.');
+  if (!['damage', 'heal', 'interaksi'].includes(p.kind)) throw new ActionError('Jenis aksi tidak valid.');
+  const roll = optionalInt(p.roll, -99, 999, 'Angka dadu');
+  const note = String(p.note ?? '').trim().slice(0, 300);
+  if (p.kind === 'interaksi') {
+    if (!note) throw new ActionError('Tulis apa yang kamu lakukan.');
+    const ri = {
+      encounter_id: enc.id, char_id: user.char_id, skill: 'Interaksi', target_part: target.id, hit: 1, kind: 'interaksi',
+      amount: 0, status: '', turns: null, note, roll,
+    };
+    db.transaction(() => {
+      stmt.repInsert.run(ri);
+      stmt.insertLog.run(cid(user), user.char_id, actorName(user), 'Interaksi', reportSummary(ri, partName(target)));
+    })();
+    return ALL;
+  }
   const hit = p.hit !== false && p.hit !== 'false' && p.hit !== 0;
   const amount = p.amount === '' || p.amount == null ? 0 : parseIntIn(p.amount, 0, 9999, 'Jumlah');
   const status = String(p.status ?? '').trim().slice(0, 40);
@@ -873,7 +901,7 @@ function actionReport(user, p) {
   const r = {
     encounter_id: enc.id, char_id: user.char_id, skill: cleanText(p.skill || 'Serangan', 60, 'Nama aksi'),
     target_part: target.id, hit: hit ? 1 : 0, kind: p.kind, amount, status, turns: turns ?? null,
-    note: String(p.note ?? '').trim().slice(0, 200),
+    note: note.slice(0, 200), roll,
   };
   db.transaction(() => {
     stmt.repInsert.run(r);
@@ -898,6 +926,17 @@ function reportResolve(user, p) {
   }
   if (!target) throw new ActionError('Target sudah tidak ada di encounter. Tolak laporan ini.');
   const actor = stmt.partOf.all(target.encounter_id).find((x) => x.kind === 'char' && x.ref_id === r.char_id) || null;
+  if (r.kind === 'interaksi') {
+    // DM menerima interaksi; efek opsional (damage/heal/status) kalau DM mengisinya.
+    const iAmount = p.amount === undefined || p.amount === '' ? 0 : parseIntIn(p.amount, 0, 9999, 'Jumlah');
+    const iStatus = String(p.status ?? '').trim();
+    db.transaction(() => {
+      if (iAmount || iStatus) applyAction(user, { actor, target, kind: p.kind === 'heal' ? 'heal' : 'damage', amount: iAmount, status: iStatus, turns: p.turns });
+      stmt.repSetState.run('diterapkan', r.id);
+      stmt.insertLog.run(cid(user), r.char_id, 'DM', 'Interaksi diterima', reportSummary(r, partName(target)));
+    })();
+    return ALL;
+  }
   const amount = p.amount === undefined ? r.amount : p.amount === '' ? 0 : parseIntIn(p.amount, 0, 9999, 'Jumlah');
   const status = p.status === undefined ? r.status : String(p.status).trim();
   const turns = p.turns === undefined ? r.turns : p.turns;
@@ -1106,7 +1145,7 @@ function dmCodeRemove(user, p) {
 module.exports = {
   charAdd, charArchive, charDelete, charSetDmPlayed, applyArchive,
   logRemove,
-  encCreate, encEdit, encDelete, encAddChar, enemyMove, encRemovePart, encSetInitiative, encStart, encNext, encPrev, encEnd, encAction,
+  encCreate, encEdit, encDelete, encAddChar, encAddEnemy, enemyMove, encRemovePart, encSetInitiative, encStart, encNext, encPrev, encEnd, encAction,
   actionReport, reportResolve,
   cast, adjust, useItem, setItemQty,
   enemyAdd, enemyAdjust, enemyEdit, enemyRemove,

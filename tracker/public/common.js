@@ -586,6 +586,85 @@ function renderLog(ul, entries, opts = {}) {
   if (!entries.length) ul.append(el('li', { class: 'empty', text: 'Belum ada aksi.' }));
 }
 
+// ===== Riwayat / log: saringan jenis + "Tampilkan lebih lama" =====
+
+const LOG_KINDS = [
+  { key: 'semua', label: 'Semua' },
+  { key: 'hp', label: 'HP/MP' },
+  { key: 'aksi', label: 'Aksi' },
+  { key: 'status', label: 'Status' },
+  { key: 'item', label: 'Item' },
+  { key: 'lain', label: 'Lainnya' },
+];
+/** Jenis entri log dari teks aksinya. */
+function logKindOf(e) {
+  const a = String(e.action || '');
+  if (/^(Ubah HP|Ubah MP|Damage|Heal)/.test(a)) return 'hp';
+  if (/^(Cast|Lapor aksi|Laporan|Interaksi)/.test(a)) return 'aksi';
+  if (/^Status/.test(a)) return 'status';
+  if (/^(Pakai|Inventory|Item|Evolusi|Lore|Data Item|Impor Item)/.test(a)) return 'item';
+  return 'lain';
+}
+
+/**
+ * Daftar log yang bisa disaring per jenis (opts.filters) dan dimuat lebih lama dari server (event logPage).
+ * set(entries) dipanggil tiap state baru (entri terbaru); entri lama yang sudah dimuat tetap ditampilkan.
+ */
+function createLogView(ul, send, opts = {}) {
+  let latest = [];
+  let older = [];
+  let kind = 'semua';
+  let more = true;
+  const chips = opts.filters ? el('div', { class: 'log-filters', role: 'group', 'aria-label': 'Saring log' }, LOG_KINDS.map((k) => el('button', {
+    type: 'button', class: 'ghost small', 'aria-pressed': String(k.key === kind), onclick: () => { kind = k.key; draw(); },
+  }, k.label))) : null;
+  const moreBtn = el('button', { type: 'button', class: 'ghost small log-more', onclick: loadMore }, 'Tampilkan lebih lama');
+  if (chips) ul.before(chips);
+  ul.after(moreBtn);
+
+  function all() {
+    const minLatest = latest.length ? Math.min(...latest.map((e) => e.id)) : Infinity;
+    return [...latest, ...older.filter((e) => e.id < minLatest)];
+  }
+  function draw() {
+    if (chips) [...chips.children].forEach((b, i) => b.setAttribute('aria-pressed', String(LOG_KINDS[i].key === kind)));
+    const list = all().filter((e) => kind === 'semua' || logKindOf(e) === kind);
+    renderLog(ul, list, opts);
+    if (!list.length && kind !== 'semua') ul.replaceChildren(el('li', { class: 'empty', text: 'Tidak ada entri jenis ini (coba "Tampilkan lebih lama").' }));
+    moreBtn.hidden = !more || !all().length;
+  }
+  async function loadMore() {
+    const list = all();
+    const before = list.length ? Math.min(...list.map((e) => e.id)) : 0;
+    moreBtn.disabled = true;
+    const res = await send('logPage', { before, limit: 50 });
+    moreBtn.disabled = false;
+    if (!res || !res.entries) return;
+    older = [...older, ...res.entries];
+    more = !!res.more;
+    if (!res.entries.length) toast('Tidak ada riwayat yang lebih lama.');
+    draw();
+  }
+  return {
+    set(entries) {
+      latest = entries || [];
+      // Entri lama yang dihapus DM di jendela terbaru juga hilang dari tampilan.
+      draw();
+    },
+  };
+}
+
+/** Tombol "kembali ke atas" (muncul setelah halaman digulir jauh). */
+function initBackToTop() {
+  const b = el('button', { type: 'button', class: 'to-top', title: 'Kembali ke atas', 'aria-label': 'Kembali ke atas', hidden: true,
+    onclick: () => window.scrollTo({ top: 0, behavior: 'smooth' }) }, '↑');
+  document.body.append(b);
+  const onScroll = () => { b.hidden = window.scrollY < 700; };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+}
+if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', initBackToTop);
+
 /**
  * Kelompok status dari kolom Kategori (tab Status Sheet). Urutan tampil: Buff, Debuff, DoT, Mekanik Class, lainnya.
  * "DoT" (damage over time) dikenali dari kata "DoT"; "Debuff" dicek sebelum "Buff".

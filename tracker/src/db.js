@@ -137,6 +137,35 @@ db.exec(`
     created_at   TEXT NOT NULL DEFAULT (datetime('now'))
   );
 `);
+// Laporan "interaksi" (pemain berinteraksi dengan musuh/target: catatan + angka dadu) + kolom angka dadu (2026-11-29).
+// CHECK lama hanya damage/heal → tabel dibuat ulang (data lama tetap).
+if (!db.prepare("SELECT sql FROM sqlite_master WHERE name = 'action_reports'").get().sql.includes('interaksi')) {
+  db.transaction(() => {
+    db.exec(`
+      ALTER TABLE action_reports RENAME TO action_reports_old;
+      CREATE TABLE action_reports (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        encounter_id INTEGER NOT NULL REFERENCES encounters(id) ON DELETE CASCADE,
+        char_id      TEXT NOT NULL,
+        skill        TEXT NOT NULL,
+        target_part  INTEGER NOT NULL,
+        hit          INTEGER NOT NULL DEFAULT 1,
+        kind         TEXT NOT NULL CHECK (kind IN ('damage', 'heal', 'interaksi')),
+        amount       INTEGER NOT NULL DEFAULT 0,
+        status       TEXT NOT NULL DEFAULT '',
+        turns        INTEGER,
+        note         TEXT NOT NULL DEFAULT '',
+        roll         INTEGER,
+        state        TEXT NOT NULL DEFAULT 'menunggu' CHECK (state IN ('menunggu', 'diterapkan', 'ditolak')),
+        created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO action_reports (id, encounter_id, char_id, skill, target_part, hit, kind, amount, status, turns, note, state, created_at)
+        SELECT id, encounter_id, char_id, skill, target_part, hit, kind, amount, status, turns, note, state, created_at FROM action_reports_old;
+      DROP TABLE action_reports_old;
+    `);
+  })();
+}
+
 // Musuh milik encounter. NULL = musuh lama tanpa encounter.
 addColumnIfMissing('enemies', 'encounter_id', 'INTEGER');
 // Encounter tetap "Penjelajahan": tiap orang tetap punya giliran (aksi & jalan) di luar combat.
@@ -286,8 +315,8 @@ const stmt = {
   partDelete: db.prepare('DELETE FROM encounter_participants WHERE id = ?'),
   partDeleteRef: db.prepare('DELETE FROM encounter_participants WHERE kind = ? AND ref_id = ?'),
   // Laporan aksi pemain
-  repInsert: db.prepare(`INSERT INTO action_reports (encounter_id, char_id, skill, target_part, hit, kind, amount, status, turns, note)
-                         VALUES (@encounter_id, @char_id, @skill, @target_part, @hit, @kind, @amount, @status, @turns, @note)`),
+  repInsert: db.prepare(`INSERT INTO action_reports (encounter_id, char_id, skill, target_part, hit, kind, amount, status, turns, note, roll)
+                         VALUES (@encounter_id, @char_id, @skill, @target_part, @hit, @kind, @amount, @status, @turns, @note, @roll)`),
   repGet: db.prepare('SELECT * FROM action_reports WHERE id = ?'),
   repPending: db.prepare("SELECT r.* FROM action_reports r JOIN encounters e ON e.id = r.encounter_id WHERE e.campaign_id = ? AND r.state = 'menunggu' ORDER BY r.id"),
   repSetState: db.prepare('UPDATE action_reports SET state = ? WHERE id = ?'),
@@ -318,6 +347,9 @@ const stmt = {
   logDelete: db.prepare('DELETE FROM log WHERE id = ? AND campaign_id = ?'),
   logClear: db.prepare('DELETE FROM log WHERE campaign_id = ?'),
   recentLogFor: db.prepare('SELECT * FROM log WHERE char_id = ? ORDER BY id DESC LIMIT ?'),
+  // Riwayat lebih lama (halaman berikutnya): sebelum id tertentu.
+  logBeforeChar: db.prepare('SELECT * FROM log WHERE char_id = ? AND id < ? ORDER BY id DESC LIMIT ?'),
+  logBeforeCamp: db.prepare('SELECT * FROM log WHERE campaign_id = ? AND id < ? ORDER BY id DESC LIMIT ?'),
 };
 
 /**

@@ -195,7 +195,7 @@ function playerState(charId) {
     log: stmt.recentLogFor.all(charId, 20),
     encounter: playerEncounter(charId, character.campaign_id),
     // Laporan aksi terakhir milik pemain ini (tanpa data musuh selain nama target).
-    reports: stmt.repOfChar.all(charId).map((r) => ({ id: r.id, skill: r.skill, target: targetNameOf(r), hit: !!r.hit, kind: r.kind, amount: r.amount, status: r.status, state: r.state })),
+    reports: stmt.repOfChar.all(charId).map((r) => ({ id: r.id, skill: r.skill, target: targetNameOf(r), hit: !!r.hit, kind: r.kind, amount: r.amount, status: r.status, note: r.note, roll: r.roll, state: r.state })),
   };
 }
 
@@ -391,9 +391,22 @@ io.on('connection', (socket) => {
   socket.on('enemyMove', handle(actions.enemyMove));
   socket.on('logRemove', handle(actions.logRemove));
   for (const ev of ['campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport', 'loreUnlock', 'itemEvolve']) socket.on(ev, handle(actions[ev]));
-  for (const ev of ['encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction']) {
+  for (const ev of ['encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encAddEnemy', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction']) {
     socket.on(ev, handle(actions[ev]));
   }
+
+  // Riwayat lebih lama (hanya baca): pemain/"lihat sebagai" = riwayat karakternya, DM = log campaign.
+  socket.on('logPage', (payload, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const current = whoIs(socket.data.token);
+    if (!current || !SOCKET_ROLES.has(current.role) || current.role === 'Admin') return reply({ error: 'Sesi tidak berlaku.' });
+    const before = Number.parseInt(payload && payload.before, 10);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(payload && payload.limit, 10) || 50));
+    const from = Number.isInteger(before) && before > 0 ? before : Number.MAX_SAFE_INTEGER;
+    const charId = socket.data.as || (current.role === 'Pemain' ? current.char_id : null);
+    const rows = charId ? stmt.logBeforeChar.all(charId, from, limit) : stmt.logBeforeCamp.all(current.campaign_id, from, limit);
+    reply({ ok: true, entries: rows, more: rows.length === limit });
+  });
 
   // DM: ambil ulang Class Lists & isi wiki sekarang (tanpa menunggu jadwal).
   socket.on('refreshSources', async (payload, ack) => {

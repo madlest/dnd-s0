@@ -282,6 +282,8 @@
     let rulesKey = '';
     let last = null; // state terbaru
     let dataTab = null; // tab Data (data-tab.js), dibuat setelah socket siap
+    let logView = null; // log DM: saringan jenis + tampilkan lebih lama
+    const logOpts = { filters: true, showChar: true, charNames: {}, onDelete: (e) => send('logRemove', { id: e.id }) };
 
     // Encounter yang sedang dibuka di layar (kenyamanan per browser; data tetap di server).
     const NO_ENC = 'none';
@@ -491,11 +493,17 @@
         actorSel.dataset.turn = String(enc.current_participant);
       }
 
-      // Pemain yang belum ikut
+      // Belum ikut giliran: pemain yang belum ikut + musuh milik encounter ini yang tadinya dikeluarkan.
       const inEnc = new Set(enc.participants.filter((p) => p.kind === 'char').map((p) => p.ref_id));
+      const inEncFoes = new Set(enc.participants.filter((p) => p.kind === 'enemy').map((p) => String(p.ref_id)));
       const avail = state.characters.filter((c) => !c.archived && !inEnc.has(c.id));
-      $('encAddChar').hidden = !avail.length;
-      $('encCharSelect').replaceChildren(...avail.map((c) => el('option', { value: c.id }, c.char_name || c.id)));
+      const outFoes = state.enemies.filter((e) => e.encounter_id === enc.id && !inEncFoes.has(String(e.id)));
+      $('encAddChar').hidden = !avail.length && !outFoes.length;
+      const keepAdd = $('encCharSelect').value;
+      $('encCharSelect').replaceChildren(
+        ...avail.map((c) => el('option', { value: `c:${c.id}` }, c.char_name || c.id)),
+        ...outFoes.map((e) => el('option', { value: `e:${e.id}` }, `${e.name} (musuh)`)));
+      if ([...$('encCharSelect').options].some((o) => o.value === keepAdd)) $('encCharSelect').value = keepAdd;
     }
 
     function render(state) {
@@ -550,8 +558,9 @@
         $('looseNewName').hidden = sel.value !== 'new';
       }
 
-      const charNames = Object.fromEntries(state.characters.map((c) => [c.id, c.char_name || c.id]));
-      renderLog($('log'), state.log, { showChar: true, charNames, onDelete: (e) => send('logRemove', { id: e.id }) });
+      logOpts.charNames = Object.fromEntries(state.characters.map((c) => [c.id, c.char_name || c.id]));
+      if (!logView) logView = createLogView($('log'), send, logOpts);
+      logView.set(state.log);
       $('logClear').hidden = !state.log.length;
       renderSync(state.sync);
       renderClassList(state.classlist);
@@ -615,23 +624,30 @@
       if (box.dataset.sig === sig) return; // jangan hapus isian yang sedang diubah DM
       box.dataset.sig = sig;
       box.replaceChildren(...reports.map((r) => {
-        const amount = el('input', { type: 'number', min: 0, max: 9999, class: 'qty', value: r.amount, 'aria-label': 'Jumlah' });
-        const status = el('input', { value: r.status, maxlength: 40, placeholder: 'status', 'aria-label': 'Status', list: 'actStatusList' });
+        const inter = r.kind === 'interaksi';
+        const amount = el('input', { type: 'number', min: 0, max: 9999, class: 'qty', value: inter ? '' : r.amount, placeholder: '0', 'aria-label': 'Jumlah' });
+        const status = el('input', { value: r.status, maxlength: 40, placeholder: 'status', 'aria-label': 'Status' });
+        const statusBox = el('span', { class: 'st-name' }, status);
+        attachStatusPicker(status, () => (last ? last.rules.statuses : []));
         const turns = el('input', { type: 'number', min: 1, max: 99, class: 'qty', value: r.turns ?? '', placeholder: '∞', 'aria-label': 'Turn' });
-        const apply = el('button', { type: 'button', class: 'primary small' }, r.hit ? 'Terapkan' : 'Oke (meleset)');
-        apply.addEventListener('click', () => send('reportResolve', r.hit
-          ? { id: r.id, apply: true, amount: amount.value, status: status.value, turns: turns.value }
+        // Interaksi: DM memilih sendiri efeknya (boleh kosong = diterima tanpa efek).
+        const kindSel = inter ? el('select', { 'aria-label': 'Jenis efek' }, el('option', { value: 'damage' }, 'Damage'), el('option', { value: 'heal' }, 'Heal')) : null;
+        const apply = el('button', { type: 'button', class: 'primary small' }, inter ? 'Terima' : r.hit ? 'Terapkan' : 'Oke (meleset)');
+        apply.addEventListener('click', () => send('reportResolve', inter || r.hit
+          ? { id: r.id, apply: true, amount: amount.value, status: status.value, turns: turns.value, ...(kindSel ? { kind: kindSel.value } : {}) }
           : { id: r.id, apply: true }));
         const reject = el('button', { type: 'button', class: 'ghost danger small' }, 'Tolak');
         reject.addEventListener('click', () => send('reportResolve', { id: r.id, apply: false }));
         return el('div', { class: 'report-row' },
           el('div', { class: 'report-text' },
-            el('strong', {}, r.reporter), ` — ${r.skill} → `, el('strong', {}, r.target),
-            el('span', { class: `chip small ${r.hit ? 'rep-hit' : 'rep-miss'}` }, r.hit ? 'kena' : 'meleset'),
+            el('strong', {}, r.reporter), ` — ${inter ? 'Interaksi' : r.skill} → `, el('strong', {}, r.target),
+            inter ? el('span', { class: 'chip small rep-inter' }, 'interaksi') : el('span', { class: `chip small ${r.hit ? 'rep-kena' : 'rep-miss'}` }, r.hit ? 'kena' : 'meleset'),
+            r.roll != null ? el('span', { class: 'chip small', title: 'Angka dadu dari meja' }, `🎲 ${r.roll}`) : '',
             el('span', { class: 'muted small' }, ` ${r.encounter}`),
-            r.note ? el('div', { class: 'muted small' }, `Catatan: ${r.note}`) : ''),
-          r.hit ? el('div', { class: 'report-edit' },
-            el('span', { class: 'small muted' }, r.kind === 'heal' ? 'Heal' : 'Damage'), amount, status, turns) : '',
+            r.note ? el('div', { class: inter ? 'rep-note' : 'muted small' }, inter ? `“${r.note}”` : `Catatan: ${r.note}`) : ''),
+          inter || r.hit ? el('div', { class: 'report-edit' },
+            inter ? kindSel : el('span', { class: 'small muted' }, r.kind === 'heal' ? 'Heal' : 'Damage'), amount, statusBox, turns,
+            inter ? el('span', { class: 'small muted' }, 'efek opsional') : '') : '',
           el('div', { class: 'report-btns' }, apply, reject));
       }));
     }
@@ -749,7 +765,9 @@
     });
     $('encAddChar').addEventListener('submit', (e) => {
       e.preventDefault();
-      if ($('encCharSelect').value) send('encAddChar', { id: encId(), charId: $('encCharSelect').value });
+      const v = $('encCharSelect').value;
+      if (v.startsWith('c:')) send('encAddChar', { id: encId(), charId: v.slice(2) });
+      else if (v.startsWith('e:')) send('encAddEnemy', { id: encId(), enemyId: v.slice(2) });
     });
     twoClick($('encDelete'), 'Hapus encounter', 'Yakin? Musuhnya ikut terhapus', () => send('encDelete', { id: encId() }));
 

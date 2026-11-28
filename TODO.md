@@ -7,10 +7,10 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 
 ### 1. Rapikan alur sesi (kecil, sebelum sesi main berikutnya)
 
-- [ ] **"Laporanmu" di halaman pemain dibatasi 5 terakhir** + opsi **lihat riwayat semua kejadian**.
-- [ ] **Tambahkan lagi peserta yang sudah dikeluarkan dari encounter**.
-- [ ] **Log DM**: saring jenis (HP / status / item / lainnya) + "tampilkan lebih banyak"; tombol **kembali ke atas**.
-- [ ] **Interaksi dengan musuh** (bukan hanya Serang): pemain memilih musuh → "Interaksi" berisi catatan + **angka hasil dadu dari meja**, dikirim ke DM seperti laporan aksi.
+- [x] **"Laporanmu"** 5 terakhir + riwayat lebih lama ("Tampilkan lebih lama", pemain & DM).
+- [x] **Tambahkan lagi peserta yang dikeluarkan** (pemain & musuh milik encounter itu) lewat "+ Tambah ke giliran".
+- [x] **Log DM**: saring jenis (HP/MP · Aksi · Status · Item · Lainnya) + "Tampilkan lebih lama"; tombol **kembali ke atas** (↑).
+- [x] **Interaksi dengan musuh**: tombol "Interaksi" (catatan + angka dadu) → DM "Terima" (efek opsional) / Tolak. Laporan serangan juga bisa membawa **angka dadu**.
 
 ### 2. Skill milik karakter (tahap 3 database)
 

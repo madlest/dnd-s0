@@ -479,7 +479,7 @@ details.skill.passive > summary .cost { color: var(--muted); }
 .my-reports li { display: flex; gap: 8px; align-items: center; font-size: 13px; }
 .my-reports li .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .rep-menunggu { color: var(--accent); }
-.rep-diterapkan, .rep-hit { color: var(--ok); }
+.rep-diterapkan, .chip.rep-kena { color: var(--ok); }
 .rep-ditolak, .rep-miss { color: var(--danger); }
 .reports { display: grid; gap: 10px; margin-bottom: 12px; }
 .report-row { display: grid; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
@@ -753,3 +753,14 @@ label.check { display: inline-flex; flex-direction: row; align-items: center; ga
 .view-banner { border-left-color: var(--accent); }
 /* Lihat sebagai pemain: tombol tetap terlihat (seperti pemain), tapi redup supaya jelas tidak aktif */
 body.view-as main button:not(.ghost), body.view-as main .use { opacity: .75; }
+
+/* Log: saringan jenis, tampilkan lebih lama */
+.log-filters { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+.log-filters button[aria-pressed="true"] { color: var(--accent); border-color: var(--border); background: var(--panel-2); }
+.log-more { display: block; margin: 8px auto 0; }
+/* Kembali ke atas */
+.to-top { position: fixed; right: 16px; bottom: 16px; z-index: 40; width: 42px; height: 42px; border-radius: 50%; font-size: 18px; font-weight: 700;
+  background: var(--panel-3); border-color: var(--border); box-shadow: 0 4px 14px rgba(0, 0, 0, .4); }
+/* Laporan interaksi */
+.chip.rep-inter { color: var(--mp); }
+.rep-note { font-style: italic; font-size: 13px; color: var(--text); margin-top: 2px; }
