@@ -27,7 +27,7 @@ module.exports = async (t) => {
   // ===== Pemain: lore & evolusi =====
   await wait();
   const pj = pItem('Jimat Kakek');
-  check('pemain melihat item, lore terkunci = tanpa isi', pj && pj.loreLocked === true && pj.lore === '' && pj.contributor === 'Viewer Budi');
+  check('pemain melihat item, lore terkunci = tanpa isi, kontributor tidak dikirim', pj && pj.loreLocked === true && pj.lore === '' && !('contributor' in pj) && !JSON.stringify(p1.last()).includes('Viewer Budi'));
   check('syarat & tujuan evolusi TIDAK dikirim ke pemain', !JSON.stringify(p1.last()).includes('boss gua') && !JSON.stringify(p1.last()).includes('Bangkit'));
   await dm.emit2('defSave', { kind: 'item', id: j.id, values: { loreVisibility: 'dm' } });
   await wait();
@@ -134,6 +134,19 @@ module.exports = async (t) => {
   check('bentuk evolusi belum ada di daftar → ditolak', /belum ada di daftar/.test((await dm.emit2('itemEvolve', { charId: 'K1', item: 'Batu Bertuah' })).error || ''));
   await dm.emit2('setItemQty', { charId: 'K1', item: 'Batu Bertuah', qty: 0 });
   await dm.emit2('setItemQty', { charId: 'K1', item: 'Batu Bertuah Hidup', qty: 0 });
+
+  // ===== Lihat sebagai pemain (DM, hanya tampilan) =====
+  const dmCookie = (await t.login(codes.DM)).cookie;
+  const view = await t.connect(dmCookie, { as: 'K1', lihat: '1' });
+  const vs = view.last();
+  check('lihat sebagai pemain: state pemain K1 (tanpa data DM)', vs.role === 'Pemain' && vs.character.id === 'K1' && vs.viewAs === true && !vs.asDM && !('enemies' in vs) && !('playerCodes' in vs));
+  check('lihat sebagai pemain: lore sama dengan yang dilihat pemain', JSON.stringify(vs.rules.items) === JSON.stringify(p1.last().rules.items));
+  const hpBefore = p1.last().character.hp;
+  check('lihat sebagai pemain: aksi ditolak', /hanya tampilan/.test((await view.emit2('adjust', { charId: 'K1', stat: 'hp', value: -1 })).error || '') && p1.last().character.hp === hpBefore);
+  view.close();
+  const pv = await t.connect((await t.login(codes.K2)).cookie, { as: 'K1', lihat: '1' });
+  check('pemain tidak bisa "lihat sebagai" karakter lain', pv.last().character.id === 'K2');
+  pv.close();
 
   // ===== Dunia lain =====
   const made = await dm.emit2('campaignCreate', { name: 'Dunia Lain', world: 'new' });

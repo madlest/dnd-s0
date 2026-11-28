@@ -22,6 +22,11 @@
   </header>
   <main class="player-main">
     <div class="p-left">
+    <div id="viewBanner" class="card dm-play-banner view-banner" hidden>
+      <span class="chip">👁 Lihat sebagai pemain</span>
+      <span class="grow small">Tampilan persis seperti yang dilihat pemain ini. Hanya untuk melihat — tombol tidak bisa dipakai.</span>
+      <button class="ghost small" type="button" onclick="window.close()">Tutup</button>
+    </div>
     <div id="dmBanner" class="card dm-play-banner" hidden>
       <span class="chip chip-dm">🎲 Dimainkan DM</span>
       <span class="grow small">Kamu (DM) memainkan karakter ini. Cast &amp; aksi langsung berlaku tanpa persetujuan.</span>
@@ -90,6 +95,7 @@
       .filter((d) => !(d.classes || []).length || d.classes.includes(last.character.class)), { wrapClass: 'grow' });
     // DM memainkan karakter (karakter "Dimainkan DM"): /pemain?as=K5. Aksi langsung diterapkan.
     const asId = new URLSearchParams(location.search).get('as') || '';
+    const viewAs = new URLSearchParams(location.search).get('lihat') === '1';
     let dmMode = false;
     function enterDmMode() {
       dmMode = true;
@@ -175,6 +181,7 @@
       if (state.error) { toast(state.error, 'error'); return; }
       if (state.role !== 'Pemain') { location.replace('/dm'); return; }
       if (state.asDM && !dmMode) enterDmMode(); // hanya kalau server memastikan ini memang DM
+      if (state.viewAs) { document.getElementById('viewBanner').hidden = false; document.body.classList.add('view-as'); }
 
       // Buat ulang kartu hanya kalau aturan berubah; selain itu cukup update angka.
       const key = JSON.stringify(state.rules);
@@ -192,7 +199,7 @@
       }
       const campName = state.campaign ? state.campaign.name : 'Tracker';
       document.getElementById('campTitle').textContent = campName;
-      document.title = `${dmMode ? '🎲 ' : ''}${state.character.char_name} — ${campName}`;
+      document.title = `${dmMode ? '🎲 ' : viewAs ? '👁 ' : ''}${state.character.char_name} — ${campName}`;
       last = state;
       renderTurn(state.encounter);
       const foes = (state.encounter?.order || []).filter((pt) => pt.kind === 'enemy');
@@ -205,7 +212,7 @@
             onclick: () => openReport('Serangan', 'damage', pt.id) }, 'Serang') : '')));
       renderReports(dmMode ? [] : state.reports || []);
       renderLog(document.getElementById('log'), state.log);
-    }, { query: asId ? { as: asId } : {} });
+    }, { query: asId ? { as: asId, ...(viewAs ? { lihat: '1' } : {}) } : {} });
   </script>
 </body>
 </html>

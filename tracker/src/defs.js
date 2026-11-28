@@ -17,7 +17,7 @@ db.exec(`
     price           INTEGER,                     -- harga dalam mata uang campaign (kosong = tidak dijual)
     lore            TEXT NOT NULL DEFAULT '',    -- kutipan/keterangan tambahan (bisa dilipat)
     lore_visibility TEXT NOT NULL DEFAULT 'semua' CHECK (lore_visibility IN ('semua', 'dm', 'terkunci')),
-    contributor     TEXT NOT NULL DEFAULT '',    -- "Dititipkan oleh" (item titipan developer/viewer)
+    contributor     TEXT NOT NULL DEFAULT '',    -- kontributor/asal item (developer/viewer); DM-ONLY, tidak tampil ke pemain
     evolves_to      TEXT NOT NULL DEFAULT '',    -- item evolving: berubah jadi item ini saat DM memicu (nama item)
     evolve_note     TEXT NOT NULL DEFAULT '',    -- DM-ONLY: syarat/pemicu evolusi
     tags            TEXT NOT NULL DEFAULT '',
@@ -169,11 +169,11 @@ function items(worldId) {
 /**
  * Item untuk PEMAIN. Lore "dm" tidak dikirim; lore "terkunci" diganti tanda terkunci (tampil "???"),
  * kecuali sudah dibuka DM untuk karakter ini / seluruh campaign (loreUnlockedAt = kapan dibuka, untuk tanda "Baru").
- * Syarat evolusi (DM-ONLY) & tujuan evolusi tidak pernah dikirim.
+ * Syarat evolusi, tujuan evolusi & kontributor (DM-ONLY) tidak pernah dikirim.
  */
 function playerItems(worldId, campaignId, charId) {
   const open = new Map(q.unlockedFor.all(campaignId, charId).map((r) => [r.ref_id, r.at]));
-  return items(worldId).map(({ evolveNote, evolvesTo, ...it }) => {
+  return items(worldId).map(({ evolveNote, evolvesTo, contributor, ...it }) => {
     if (it.loreVisibility === 'dm') return { ...it, lore: '', loreVisibility: 'semua' };
     if (it.loreVisibility === 'terkunci') {
       if (open.has(it.id)) return { ...it, loreVisibility: 'semua', loreUnlockedAt: open.get(it.id) };
@@ -288,7 +288,7 @@ const cleanTags = (v) => splitList(txt(v, 200, 'Tag')).map((t) => t.replace(/^#/
 const ITEM_COLS = {
   name: ['name', 'Nama'], category: ['category', 'Kategori'], effect: ['effect', 'Deskripsi', 'Efek'], useEffect: ['useEffect', 'Efek Pakai'], healHp: ['healHp', 'Pulih HP'],
   usable: ['usable', 'Bisa Dipakai'], consumable: ['consumable', 'Habis Dipakai'], price: ['price', 'Harga'],
-  lore: ['lore', 'Lore'], loreVisibility: ['loreVisibility', 'Visibilitas Lore'], contributor: ['contributor', 'Dititipkan Oleh'],
+  lore: ['lore', 'Lore'], loreVisibility: ['loreVisibility', 'Visibilitas Lore'], contributor: ['contributor', 'Kontributor', 'Dititipkan Oleh'],
   evolvesTo: ['evolvesTo', 'Berevolusi Jadi'], evolveNote: ['evolveNote', 'Syarat Evolusi'], tags: ['tags', 'Tag'],
 };
 const STATUS_COLS = {
@@ -324,7 +324,7 @@ function itemRow(worldId, values, cur) {
     price: has('price') ? int(v.price, 0, 9999999, 'Harga', null) : cur?.price ?? null,
     lore: has('lore') ? txt(v.lore, 2000, 'Lore') : cur?.lore ?? '',
     lore_visibility: has('loreVisibility') ? visibility(v.loreVisibility) : cur?.lore_visibility ?? 'semua',
-    contributor: has('contributor') ? txt(v.contributor, 60, 'Dititipkan oleh') : cur?.contributor ?? '',
+    contributor: has('contributor') ? txt(v.contributor, 60, 'Kontributor') : cur?.contributor ?? '',
     evolves_to: has('evolvesTo') ? txt(v.evolvesTo, 60, 'Berevolusi jadi') : cur?.evolves_to ?? '',
     evolve_note: has('evolveNote') ? txt(v.evolveNote, 300, 'Syarat evolusi') : cur?.evolve_note ?? '',
     tags: has('tags') ? cleanTags(tagIn) : cur?.tags ?? '',
@@ -439,7 +439,7 @@ function importRows(kind, worldId, rows) {
 
 // ===== Salinan ke Google Sheet / CSV: judul kolom & baris =====
 
-const ITEM_HEADERS = ['Nama', 'Kategori', 'Deskripsi', 'Efek Pakai', 'Bisa Dipakai', 'Habis Dipakai', 'Harga', 'Lore', 'Visibilitas Lore', 'Dititipkan Oleh', 'Berevolusi Jadi', 'Syarat Evolusi', 'Tag'];
+const ITEM_HEADERS = ['Nama', 'Kategori', 'Deskripsi', 'Efek Pakai', 'Bisa Dipakai', 'Habis Dipakai', 'Harga', 'Lore', 'Visibilitas Lore', 'Kontributor', 'Berevolusi Jadi', 'Syarat Evolusi', 'Tag'];
 const STATUS_HEADERS = ['Nama', 'Kategori', 'Deskripsi', 'Maks Stack', 'Class'];
 const yaTidak = (b) => (b ? 'Ya' : 'Tidak');
 const VIS_OUT = { semua: 'Semua', dm: 'DM', terkunci: 'Terkunci' };

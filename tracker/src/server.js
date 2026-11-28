@@ -309,9 +309,11 @@ io.on('connection', (socket) => {
     socket.join('admin');
     socket.emit('state', adminState());
   } else if (as) {
+    // ?lihat=1 = "Lihat sebagai pemain": tampilan PERSIS seperti pemain itu, semua aksi ditolak (lihat handle()).
     socket.data.as = as;
+    socket.data.viewOnly = socket.handshake.query.lihat === '1';
     socket.join(`char:${as}`);
-    socket.emit('state', { ...playerState(as), asDM: true });
+    socket.emit('state', { ...playerState(as), ...(socket.data.viewOnly ? { viewAs: true } : { asDM: true }) });
   } else if (user.role === 'DM') {
     socket.join(dmRoom(user.campaign_id));
     socket.emit('state', dmState(user.campaign_id));
@@ -324,6 +326,7 @@ io.on('connection', (socket) => {
   function handle(fn) {
     return (payload, ack) => {
       const reply = typeof ack === 'function' ? ack : () => {};
+      if (socket.data.viewOnly) return reply({ error: 'Mode "Lihat sebagai pemain": hanya tampilan, tombol tidak bisa dipakai.' });
       const current = whoIs(socket.data.token);
       if (!current || !SOCKET_ROLES.has(current.role)) {
         reply({ error: 'Sesi tidak berlaku. Silakan login ulang.' });

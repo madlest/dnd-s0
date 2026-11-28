@@ -286,25 +286,15 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     return b;
   }
 
-  /** Lore: terlipat. "???" kalau masih terkunci. Tanda "Baru" untuk lore yang baru dibuka (sampai dibuka sekali). */
+  /**
+   * Lore: kutipan kecil miring bertanda petik ("…"), tanpa judul. Masih terkunci → "???".
+   * (Item sendiri sudah bisa dilipat, jadi lore tidak mengganggu yang sudah membacanya.)
+   */
   function loreBlock(r, def) {
     if (!def || (!def.lore && !def.loreLocked)) return '';
-    if (def.loreLocked) {
-      return el('details', { class: 'inv-lore locked' }, el('summary', {}, 'Lore ', el('span', { class: 'muted' }, '???')),
-        el('p', { class: 'muted small' }, 'Belum terungkap.'));
-    }
-    const seenKey = `lore:${ch.id}:${def.id}`;
-    let seen = null;
-    try { seen = localStorage.getItem(seenKey); } catch { /* abaikan */ }
-    const isNew = def.loreUnlockedAt && seen !== def.loreUnlockedAt;
-    const d = el('details', { class: 'inv-lore' },
-      el('summary', {}, 'Lore', isNew ? el('span', { class: 'chip new-chip' }, 'Baru') : '',
-        opts.dm && def.loreVisibility !== 'semua' ? el('span', { class: `chip vis-${def.loreVisibility}` }, def.loreVisibility === 'dm' ? 'DM saja' : '🔒 terkunci') : ''),
-      el('blockquote', { class: 'inv-quote' }, def.lore));
-    d.addEventListener('toggle', () => {
-      if (d.open && isNew) { try { localStorage.setItem(seenKey, def.loreUnlockedAt); } catch { /* abaikan */ } d.querySelector('.new-chip')?.remove(); }
-    });
-    return d;
+    if (def.loreLocked) return el('p', { class: 'inv-quote locked', title: 'Belum terungkap' }, '“???”');
+    return el('p', { class: 'inv-quote' }, `“${def.lore}”`,
+      opts.dm && def.loreVisibility !== 'semua' ? el('span', { class: `chip vis-${def.loreVisibility}` }, def.loreVisibility === 'dm' ? 'DM saja' : '🔒 terkunci') : '');
   }
 
   /** Kontrol DM: buka/kunci lore terkunci untuk karakter ini, evolusi item. */
@@ -354,13 +344,14 @@ function createCharCard(initial, ruleset, send, opts = {}) {
           el('span', { class: 'inv-act' }, qtyBtns, useBtn)),
         el('div', { class: 'inv-body' },
           def && def.effect ? el('p', { class: 'inv-desc' }, def.effect) : el('p', { class: 'muted small' }, def ? 'Tanpa deskripsi.' : 'Item khusus (tidak ada di daftar item dunia).'),
-          def && def.useEffect ? el('p', { class: 'small' }, 'Efek pakai: ', el('code', { class: 'use-eff' }, def.useEffect)) : '',
-          def && !usable ? el('p', { class: 'muted small' }, 'Tidak bisa dipakai langsung.') : '',
-          def && usable && !def.consumable ? el('p', { class: 'muted small' }, 'Tidak habis dipakai.') : '',
+          opts.compact && def && def.useEffect ? el('p', { class: 'small' }, 'Efek pakai: ', el('code', { class: 'use-eff' }, def.useEffect)) : '', // kartu DM: tombolnya ringkas
           loreBlock(r, def),
-          def && def.contributor ? el('p', { class: 'inv-contrib' }, `Dititipkan oleh ${def.contributor}`) : '',
           dmControls(r, def)));
-      d.addEventListener('toggle', () => { if (d.open) openSet.add(r.item); else openSet.delete(r.item); });
+      d.addEventListener('toggle', () => {
+        if (d.open) openSet.add(r.item); else openSet.delete(r.item);
+        // Lore baru dianggap sudah dibaca saat item dibuka → tanda "Baru" hilang.
+        if (d.open && newLore) { try { localStorage.setItem(`lore:${ch.id}:${def.id}`, def.loreUnlockedAt); } catch { /* abaikan */ } d.querySelector('.new-chip')?.remove(); }
+      });
       return d;
     }));
     invTools.hidden = inv.length < 3;

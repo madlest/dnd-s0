@@ -97,9 +97,9 @@ async function login(code) {
 }
 
 /** Sambung socket sebagai pemilik cookie. s.last() = state terbaru. s.emit2(ev, p) = kirim & tunggu balasan. */
-function connect(cookie) {
+function connect(cookie, query) {
   return new Promise((resolve, reject) => {
-    const s = io(BASE, { transports: ['websocket'], extraHeaders: { cookie }, reconnection: false, forceNew: true });
+    const s = io(BASE, { transports: ['websocket'], extraHeaders: { cookie }, reconnection: false, forceNew: true, ...(query ? { query } : {}) });
     s.states = [];
     s.last = () => s.states[s.states.length - 1];
     s.emit2 = async (ev, p) => {

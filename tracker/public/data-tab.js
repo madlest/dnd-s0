@@ -6,13 +6,13 @@
 const DATA_KINDS = {
   item: {
     label: 'Item',
-    headers: ['Nama', 'Kategori', 'Deskripsi', 'Efek Pakai', 'Bisa Dipakai', 'Habis Dipakai', 'Harga', 'Lore', 'Visibilitas Lore', 'Dititipkan Oleh', 'Berevolusi Jadi', 'Syarat Evolusi', 'Tag'],
+    headers: ['Nama', 'Kategori', 'Deskripsi', 'Efek Pakai', 'Bisa Dipakai', 'Habis Dipakai', 'Harga', 'Lore', 'Visibilitas Lore', 'Kontributor', 'Berevolusi Jadi', 'Syarat Evolusi', 'Tag'],
     toCsv: (i) => [i.name, i.category, i.effect, i.useEffect, i.usable ? 'Ya' : 'Tidak', i.consumable ? 'Ya' : 'Tidak', i.price ?? '',
       i.lore, { semua: 'Semua', dm: 'DM', terkunci: 'Terkunci' }[i.loreVisibility], i.contributor, i.evolvesTo, i.evolveNote, (i.tags || []).join(', ')],
     search: (i) => [i.name, i.category, i.effect, i.useEffect, i.lore, i.contributor, i.evolvesTo, ...(i.tags || [])].join(' '),
     columns: ['Nama', 'Kategori', 'Deskripsi', 'Efek pakai', 'Pakai', 'Harga', 'Lore'],
     cells: (i) => [
-      el('strong', {}, i.name, i.contributor ? el('span', { class: 'muted small' }, ` · titipan ${i.contributor}`) : ''),
+      el('strong', {}, i.name, i.contributor ? el('span', { class: 'muted small', title: 'Kontributor (hanya terlihat DM)' }, ` · ${i.contributor}`) : ''),
       i.category || '—',
       i.effect || '—',
       i.useEffect ? el('code', { class: 'use-eff' }, i.useEffect) : '',
@@ -31,7 +31,7 @@ const DATA_KINDS = {
       ['consumable', 'Habis dipakai (jumlah −1)', 'check'],
       ['lore', 'Lore / keterangan tambahan', 'textarea', { maxlength: 2000, rows: 3, placeholder: 'Kutipan kecil; tampil terlipat di inventori' }],
       ['loreVisibility', 'Lore terlihat oleh', 'select', { options: [['semua', 'Semua pemain'], ['terkunci', 'Terkunci (pemain lihat "???")'], ['dm', 'DM saja']] }],
-      ['contributor', 'Dititipkan oleh', 'text', { maxlength: 60, placeholder: 'developer / viewer (opsional)' }],
+      ['contributor', 'Kontributor (hanya DM)', 'text', { maxlength: 60, placeholder: 'developer / viewer (opsional)' }],
       ['evolvesTo', 'Berevolusi jadi (DM)', 'text', { maxlength: 60, placeholder: 'nama item bentuk berikutnya' }],
       ['evolveNote', 'Syarat evolusi (DM saja)', 'text', { maxlength: 300, placeholder: 'mis. setelah boss gua kalah' }],
       ['tags', 'Tag (pisah koma)', 'text', { maxlength: 200 }],

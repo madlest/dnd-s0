@@ -209,11 +209,9 @@ details.inv-item[open] > summary { margin-bottom: 0; }
 .inv-body { padding: 0 0 10px 1.6em; display: grid; gap: 6px; }
 .inv-body p { margin: 0; }
 .inv-desc { font-size: 14px; color: var(--text); }
-.inv-contrib { font-size: 12px; color: var(--muted); font-style: italic; }
-details.inv-lore { border-left: 2px solid var(--accent); padding: 2px 0 2px 10px; }
-details.inv-lore.locked { border-left-color: var(--border); }
-details.inv-lore > summary { font-size: 12px; font-weight: 600; display: flex; gap: 6px; align-items: center; margin: 0; }
-.inv-quote { margin: 6px 0 2px; font-style: italic; color: var(--text); white-space: pre-wrap; font-size: 14px; line-height: 1.5; }
+.inv-quote { margin: 2px 0; font-style: italic; font-size: 12.5px; line-height: 1.5; color: var(--muted); white-space: pre-wrap; }
+.inv-quote.locked { letter-spacing: 2px; }
+.inv-quote .chip { font-style: normal; font-size: 10px; margin-left: 6px; vertical-align: middle; }
 .inv-dm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 4px; border-top: 1px dashed var(--border); }
 .inv-dm button.evolve { border-color: var(--accent); color: var(--accent); }
 .inv-add { display: flex; gap: 6px; margin-top: 10px; }
@@ -752,3 +750,6 @@ label.check { display: inline-flex; flex-direction: row; align-items: center; ga
 /* Kotak centang di form Data: kecil, teks boleh turun baris */
 .data-field.check { white-space: normal; align-self: center; min-height: 0; gap: 8px; }
 .data-field.check input[type=checkbox] { width: 18px; height: 18px; min-height: 0; flex: none; padding: 0; }
+.view-banner { border-left-color: var(--accent); }
+/* Lihat sebagai pemain: tombol tetap terlihat (seperti pemain), tapi redup supaya jelas tidak aktif */
+body.view-as main button:not(.ghost), body.view-as main .use { opacity: .75; }
