@@ -26,7 +26,7 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 - [ ] **Skill tree / unlock skill**, 2 opsi: (1) **ditugaskan DM**, (2) **permintaan pemain → disetujui DM**.
 - [ ] **Atur ulang skill** ? ("beberapa hal" — rincian menyusul dari pemilik repo)
 - [ ] **Deskripsi/lore + atribut** di data karakter; **UI atribut & substat di kanan atas** kartu.
-- [x] **Input angka kustom HP & MP**: − [jumlah] + (kosong = 1) dan = (angka pasti). Nanti juga untuk atribut.
+- [x] **Input angka kustom HP & MP**: − [jumlah] + (kosong = 1) dan Set (angka pasti). Nanti juga untuk atribut.
 - [ ] **HP, MP & atribut menempel ke karakter**, bukan diambil dari class lagi (class hanya nilai awal).
 - [ ] **Revisi opsi edit** di halaman pemain & DM (apa saja yang boleh diubah siapa).
 

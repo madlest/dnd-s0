@@ -728,7 +728,7 @@ label.check { display: inline-flex; flex-direction: row; align-items: center; ga
 .chip.vis-terkunci { color: var(--accent); }
 .chip.vis-dm { color: var(--hp); }
 .use-eff { font-size: 12px; color: var(--accent); white-space: nowrap; }
-/* Kontrol HP/MP: − [jumlah] + = */
+/* Kontrol HP/MP: − [jumlah] + Set */
 .adjust.amt-row { justify-content: flex-start; align-items: center; gap: 0; flex-wrap: nowrap; }
 .amt-row .amt-btn { min-width: 44px; font-size: 18px; font-weight: 700; padding: 2px 10px; line-height: 1; }
 .amt-row .amt-btn:first-child { border-radius: 8px 0 0 8px; }

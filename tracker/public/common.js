@@ -97,7 +97,7 @@ function costOf(skill, boost, times) {
 const SLOT_ORDER = ['Passive', 'Cantrip 1', 'Cantrip 2', 'Spell Tier 1', 'Spell Tier 2', 'Spell Tier 3'];
 
 /**
- * Meter HP/MP: angka, bar, kontrol "− [jumlah] +" (kosong = 1), tombol "=" (jadikan angka itu), dan (opsional) slider.
+ * Meter HP/MP: angka, bar, kontrol "− [jumlah] +" (kosong = 1), tombol "Set" (jadikan angka itu), dan (opsional) slider.
  * onAdjust(value, mode) dipanggil dengan mode 'delta' atau 'set'.
  */
 function createMeter(label, kind, onAdjust, opts = {}) {
@@ -115,7 +115,7 @@ function createMeter(label, kind, onAdjust, opts = {}) {
     if (await onAdjust(sign * amount(), 'delta')) input.value = '';
   };
   const doSet = async () => {
-    if (input.value === '') { input.focus(); toast(`Isi angka ${label} dulu, lalu tekan =.`, 'error'); return; }
+    if (input.value === '') { input.focus(); toast(`Isi angka ${label} dulu, lalu tekan Set.`, 'error'); return; }
     if (await onAdjust(input.value, 'set')) input.value = '';
   };
 
@@ -156,7 +156,7 @@ function createMeter(label, kind, onAdjust, opts = {}) {
       el('button', { type: 'button', class: 'amt-btn', text: '−', title: `Kurangi ${label} sebanyak angka di kotak (kosong = 1)`, 'aria-label': `Kurangi ${label}`, onclick: () => step(-1) }),
       input,
       el('button', { type: 'button', class: 'amt-btn', text: '+', title: `Tambah ${label} sebanyak angka di kotak (kosong = 1)`, 'aria-label': `Tambah ${label}`, onclick: () => step(+1) }),
-      el('button', { type: 'button', class: 'ghost small amt-set', text: '=', title: `Jadikan ${label} tepat angka di kotak`, 'aria-label': `Jadikan ${label} angka ini`, onclick: doSet }),
+      el('button', { type: 'button', class: 'ghost small amt-set', text: 'Set', title: `Jadikan ${label} tepat angka di kotak`, 'aria-label': `Jadikan ${label} angka ini`, onclick: doSet }),
     ),
   );
   return {
