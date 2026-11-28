@@ -33,6 +33,7 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 ## D. Inventori & item
 
 - [ ] **Item collapsible** + kutipan deskripsi/lore + tombol **Pakai/Konsumsi**.
+- [ ] Lore item bisa **terkunci** ("???") sampai DM membukanya (per karakter / seluruh campaign) setelah trigger/event; kolom **"Dititipkan oleh"** untuk item titipan developer/viewer.
 - [ ] **Database item** (nama berbasis daftar survival, lihat `wiki/item-survival.md`) dengan **UI yang mudah dicari**.
 - [ ] **Shop** (nanti).
 
@@ -51,6 +52,9 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 - [ ] **Wiki per dunia**: campaign milik satu "dunia"; campaign lanjutan / one-shot di dunia yang sama berbagi wiki & lore (tahap 5).
 - [ ] **Ekonomi terpisah** (mata uang per campaign) + **inventori ikut campaign**.
 - [ ] **Lore yang bisa dibuka (unlockable)** per pemain/campaign.
+- [ ] **Visibilitas per bagian** (lore, skill, wiki): semua / DM saja / terkunci — dicek di server, data tersembunyi tidak dikirim ke pemain.
+- [ ] Opsi campaign: **pemain hanya melihat class-nya sendiri** (class/skill lain tidak dikirim).
+- [~] **Halaman Data** (tahap 2, pilihan C): tabel bisa dicari & diedit + impor/ekspor CSV.
 - [ ] **Database pusat yang proper di VM Oracle** (master item/skill/musuh/karakter, menggantikan peran Google Sheet). Pilihan DB & skema → tanya dulu (2–3 opsi).
 - [ ] **Metode sinkron yang lebih baik** antara Sheet, wiki & tracker.
 - [ ] Siapkan untuk **long campaign**; tunggu feedback playtest.
