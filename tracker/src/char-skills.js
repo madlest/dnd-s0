@@ -26,7 +26,34 @@ db.exec(`
   );
 `);
 
+// Skill point (diberikan DM; TODO(rules): poin otomatis per level) & permintaan "Pelajari skill" (pemain → DM menyetujui).
+if (!db.prepare('PRAGMA table_info(characters)').all().some((c) => c.name === 'skill_points')) {
+  db.exec('ALTER TABLE characters ADD COLUMN skill_points INTEGER NOT NULL DEFAULT 0');
+}
+db.exec(`
+  CREATE TABLE IF NOT EXISTS skill_requests (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id INTEGER NOT NULL,
+    char_id     TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+    skill_ids   TEXT NOT NULL,                 -- JSON [id, ...]
+    names       TEXT NOT NULL DEFAULT '',      -- nama skill saat diminta (untuk riwayat walau skill dihapus)
+    cost        INTEGER NOT NULL,
+    note        TEXT NOT NULL DEFAULT '',
+    state       TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'approved', 'rejected', 'cancelled')),
+    dm_note     TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    resolved_at TEXT
+  );
+`);
+
 const q = {
+  setPoints: db.prepare(`UPDATE characters SET skill_points = ?, updated_at = datetime('now') WHERE id = ?`),
+  reqInsert: db.prepare('INSERT INTO skill_requests (campaign_id, char_id, skill_ids, names, cost, note) VALUES (?, ?, ?, ?, ?, ?)'),
+  reqGet: db.prepare('SELECT * FROM skill_requests WHERE id = ?'),
+  reqPendingOf: db.prepare("SELECT * FROM skill_requests WHERE char_id = ? AND state = 'pending'"),
+  reqPending: db.prepare("SELECT * FROM skill_requests WHERE campaign_id = ? AND state = 'pending' ORDER BY id"),
+  reqOfChar: db.prepare('SELECT * FROM skill_requests WHERE char_id = ? ORDER BY id DESC LIMIT 5'),
+  reqResolve: db.prepare("UPDATE skill_requests SET state = ?, dm_note = ?, resolved_at = datetime('now') WHERE id = ?"),
   owned: db.prepare('SELECT * FROM char_skills WHERE char_id = ? ORDER BY id'),
   ownedOne: db.prepare('SELECT * FROM char_skills WHERE char_id = ? AND skill_id = ?'),
   grant: db.prepare('INSERT INTO char_skills (char_id, skill_id, origin, cost_paid) VALUES (?, ?, ?, ?)'),
@@ -60,20 +87,20 @@ function viewFor(ch) {
   const byId = new Map([...b.skills, ...b.extraSkills.map((x) => ({ ...x, slot: 'Extra Skill', hp: 0, source: 'extra' }))].map((s) => [s.id, s]));
   const out = new Map();
   for (const s of b.skills) {
-    if (s.cls === ch.class && !meta.get(s.id)?.learnable) out.set(s.id, { s, origin: 'class' });
+    if (s.cls === ch.class && !meta.get(s.id)?.learnable) out.set(s.id, { s, origin: 'class', costPaid: 0 });
   }
   for (const r of q.owned.all(ch.id)) {
     const s = byId.get(r.skill_id);
-    if (s && !out.has(s.id)) out.set(s.id, { s, origin: r.origin });
+    if (s && !out.has(s.id)) out.set(s.id, { s, origin: r.origin, costPaid: r.cost_paid });
   }
-  const list = [...out.values()].map(({ s, origin }) => {
+  const list = [...out.values()].map(({ s, origin, costPaid }) => {
     const levelReq = meta.get(s.id)?.levelReq ?? null;
     const override = locks.get(s.id) || null;
     const byLevel = levelReq != null && ch.level < levelReq;
     const locked = override === 'locked' || (override !== 'open' && byLevel);
     return {
       id: s.id, cls: s.cls, slot: s.slot, name: s.name, mp: s.mp, hp: s.hp || 0, desc: s.desc, source: s.source, origin,
-      levelReq, locked, lockBy: !locked ? null : override === 'locked' ? 'dm' : 'level', lockOverride: override,
+      costPaid, levelReq, locked, lockBy: !locked ? null : override === 'locked' ? 'dm' : 'level', lockOverride: override,
     };
   }).sort((a, c) => (a.origin === 'class' ? 0 : 1) - (c.origin === 'class' ? 0 : 1) || slotRank(a.slot) - slotRank(c.slot));
   const ids = new Set(list.map((s) => s.id));
@@ -83,6 +110,36 @@ function viewFor(ch) {
     boosts: b.boosts.filter((x) => ids.has(x.skill)),
     feats: b.feats.filter((x) => ids.has(x.skill)),
   };
+}
+
+/**
+ * Skill yang BISA DIPELAJARI karakter ini (mode "Pelajari skill"): ditandai DM "bisa dipelajari", belum dimiliki,
+ * class pelajar kosong / berisi class karakter. Extra Skill tidak pernah ada di sini.
+ * Bisa dikirim ke pemain (bukan rahasia: DM sendiri yang menandainya).
+ */
+function learnableFor(ch) {
+  const w = worldOf(ch.campaign_id);
+  const b = skills.bundle(w);
+  const meta = skills.metaOf(w);
+  const owned = new Set(viewFor(ch).skills.map((s) => s.id));
+  const list = b.skills.filter((s) => {
+    const m = meta.get(s.id);
+    return m && m.learnable && !owned.has(s.id) && (!m.learnClasses.length || m.learnClasses.includes(ch.class));
+  });
+  return list.map((s) => {
+    const m = meta.get(s.id);
+    return {
+      id: s.id, cls: s.cls, slot: s.slot, name: s.name, mp: s.mp, hp: s.hp, desc: s.desc, cost: m.learnCost, levelReq: m.levelReq,
+      levelOk: m.levelReq == null || ch.level >= m.levelReq,
+      boosts: b.boosts.filter((x) => x.skill === s.id).map((x) => `(${x.repeatable ? 'Per ' : '+'}${x.mp} MP) ${x.effect}`),
+      feats: b.feats.filter((x) => x.skill === s.id).map((x) => `${x.level ? `Level ${x.level}: ` : ''}${x.effect}`),
+    };
+  });
+}
+
+/** Permintaan skill → bentuk untuk tampilan. */
+function requestOut(r) {
+  return { id: r.id, charId: r.char_id, skillIds: JSON.parse(r.skill_ids), names: r.names, cost: r.cost, note: r.note, state: r.state, dmNote: r.dm_note, createdAt: r.created_at };
 }
 
 /** Skill milik karakter (atau null). */
@@ -101,4 +158,4 @@ function worldSkill(ch, skillId) {
   return x ? { ...x, source: 'extra', slot: 'Extra Skill', levelReq: skills.metaOf(w).get(id)?.levelReq ?? null } : null;
 }
 
-module.exports = { q, viewFor, ownedSkill, worldSkill, stmt };
+module.exports = { q, viewFor, ownedSkill, worldSkill, learnableFor, requestOut, stmt };

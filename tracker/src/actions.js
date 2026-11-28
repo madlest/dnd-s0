@@ -1040,7 +1040,7 @@ function skillRevoke(user, p) {
   const ch = charIn(user, p.charId);
   const row = charSkills.q.ownedOne.get(ch.id, Number(p.skillId));
   if (!row) throw new ActionError('Skill ini bukan pemberian DM (skill class tidak bisa dicabut; kunci saja).');
-  if (row.origin !== 'dm') throw new ActionError('Skill yang dipelajari dicabut lewat respec (skill point kembali).');
+  if (row.origin !== 'dm') throw new ActionError('Skill yang dipelajari dicabut lewat Respec (skill point kembali).');
   const s = charSkills.worldSkill(ch, row.skill_id);
   charSkills.q.revoke.run(ch.id, row.skill_id);
   charSkills.q.lockDel.run(ch.id, row.skill_id);
@@ -1073,6 +1073,99 @@ function charLevel(user, p) {
   if (level === ch.level) return ch.id;
   charSkills.q.setLevel.run(level, ch.id);
   stmt.insertLog.run(cid(user), ch.id, actorName(user), level > ch.level ? 'Naik level' : 'Turun level', `Level ${ch.level} → ${level}`);
+  return ch.id;
+}
+
+// ===== Skill point & "Pelajari skill" (tahap 3d) =====
+
+/** DM mengubah skill point karakter. p = { charId, value, mode: 'delta'|'set' } */
+function skillPoints(user, p) {
+  requireDM(user);
+  const ch = charIn(user, p.charId);
+  const v = parseIntIn(p.value, -999, 999, 'Skill point');
+  const after = p.mode === 'set' ? v : ch.skill_points + v;
+  if (after < 0 || after > 999) throw new ActionError('Skill point harus 0–999.');
+  if (after === ch.skill_points) return ch.id;
+  charSkills.q.setPoints.run(after, ch.id);
+  const d = after - ch.skill_points;
+  stmt.insertLog.run(cid(user), ch.id, actorName(user), 'Skill point', `${d > 0 ? '+' : ''}${d} poin (${ch.skill_points} → ${after})`);
+  return ch.id;
+}
+
+/** Periksa daftar skill yang mau dipelajari; mengembalikan { list, cost }. */
+function checkLearn(ch, ids) {
+  if (!Array.isArray(ids) || !ids.length) throw new ActionError('Pilih minimal satu skill.');
+  if (ids.length > 20) throw new ActionError('Terlalu banyak skill sekaligus.');
+  const avail = new Map(charSkills.learnableFor(ch).map((s) => [s.id, s]));
+  const list = [...new Set(ids.map(Number))].map((id) => {
+    const s = avail.get(id);
+    if (!s) throw new ActionError('Ada skill yang tidak bisa dipelajari (sudah dimiliki atau tidak tersedia).');
+    if (!s.levelOk) throw new ActionError(`${s.name} butuh Level ${s.levelReq}.`);
+    return s;
+  });
+  const cost = list.reduce((a, s) => a + s.cost, 0);
+  if (cost > ch.skill_points) throw new ActionError(`Skill point tidak cukup (butuh ${cost}, punya ${ch.skill_points}).`);
+  return { list, cost };
+}
+
+/** Pemain meminta mempelajari skill (menunggu DM). Satu permintaan menunggu per karakter. p = { skillIds, note? } */
+function skillRequest(user, p) {
+  if (user.role !== 'Pemain') throw new ActionError('Hanya pemain yang mengirim permintaan (DM memakai "Beri skill" di kartu).');
+  const ch = charIn(user, user.char_id);
+  if (charSkills.q.reqPendingOf.get(ch.id)) throw new ActionError('Masih ada permintaan yang menunggu DM. Batalkan dulu kalau mau mengganti.');
+  const { list, cost } = checkLearn(ch, p.skillIds);
+  const note = String(p.note ?? '').trim().slice(0, 300);
+  const names = list.map((s) => s.name).join(', ');
+  charSkills.q.reqInsert.run(cid(user), ch.id, JSON.stringify(list.map((s) => s.id)), names, cost, note);
+  stmt.insertLog.run(cid(user), ch.id, actorName(user), 'Minta pelajari skill', `${names} (${cost} poin)`);
+  return { broadcast: ch.id, message: 'Permintaan dikirim ke DM.' };
+}
+
+/** Pemain membatalkan permintaannya yang masih menunggu. */
+function skillRequestCancel(user, p) {
+  const r = charSkills.q.reqGet.get(Number(p.id));
+  if (!r || r.campaign_id !== cid(user) || r.state !== 'pending') throw new ActionError('Permintaan tidak ditemukan.');
+  if (user.role === 'Pemain' && r.char_id !== user.char_id) throw new ActionError('Bukan permintaanmu.');
+  charSkills.q.reqResolve.run('cancelled', '', r.id);
+  stmt.insertLog.run(cid(user), r.char_id, actorName(user), 'Permintaan skill dibatalkan', r.names);
+  return r.char_id;
+}
+
+/** DM menyetujui / menolak permintaan skill. Disetujui: poin dikurangi, skill menempel (asal "dipelajari"). p = { id, approve, note? } */
+function skillRequestResolve(user, p) {
+  requireDM(user);
+  const r = charSkills.q.reqGet.get(Number(p.id));
+  if (!r || r.campaign_id !== cid(user) || r.state !== 'pending') throw new ActionError('Permintaan tidak ditemukan atau sudah diputuskan.');
+  const ch = charIn(user, r.char_id);
+  const dmNote = String(p.note ?? '').trim().slice(0, 300);
+  if (!p.approve) {
+    charSkills.q.reqResolve.run('rejected', dmNote, r.id);
+    stmt.insertLog.run(cid(user), ch.id, actorName(user), 'Permintaan skill ditolak', `${r.names}${dmNote ? ` — ${dmNote}` : ''}`);
+    return ch.id;
+  }
+  const { list, cost } = checkLearn(ch, JSON.parse(r.skill_ids)); // diperiksa ulang (level / poin / skill bisa berubah)
+  db.transaction(() => {
+    for (const s of list) charSkills.q.grant.run(ch.id, s.id, 'learn', s.cost);
+    charSkills.q.setPoints.run(ch.skill_points - cost, ch.id);
+    charSkills.q.reqResolve.run('approved', dmNote, r.id);
+    stmt.insertLog.run(cid(user), ch.id, actorName(user), 'Mempelajari skill', `${list.map((s) => s.name).join(', ')} (−${cost} poin, sisa ${ch.skill_points - cost})`);
+  })();
+  return ch.id;
+}
+
+/** Respec oleh DM: cabut skill yang DIPELAJARI, skill point dikembalikan. p = { charId, skillId } */
+function skillRespec(user, p) {
+  requireDM(user);
+  const ch = charIn(user, p.charId);
+  const row = charSkills.q.ownedOne.get(ch.id, Number(p.skillId));
+  if (!row || row.origin !== 'learn') throw new ActionError('Respec hanya untuk skill yang dipelajari dengan skill point.');
+  const s = charSkills.worldSkill(ch, row.skill_id);
+  db.transaction(() => {
+    charSkills.q.revoke.run(ch.id, row.skill_id);
+    charSkills.q.lockDel.run(ch.id, row.skill_id);
+    charSkills.q.setPoints.run(ch.skill_points + row.cost_paid, ch.id);
+    stmt.insertLog.run(cid(user), ch.id, actorName(user), 'Respec skill', `${s ? s.name : `#${row.skill_id}`} (+${row.cost_paid} poin, jadi ${ch.skill_points + row.cost_paid})`);
+  })();
   return ch.id;
 }
 
@@ -1233,6 +1326,7 @@ module.exports = {
   enemyAdd, enemyAdjust, enemyEdit, enemyRemove,
   statusAdd, statusUpdate, statusRemove, statusBulk,
   campaignCreate, campaignEdit, dmCodeAdd, dmCodeRemove,
-  defSave, defDelete, defImport, skillLink, skillCopy, skillGrant, skillRevoke, skillLock, charLevel, loreUnlock, itemEvolve,
+  defSave, defDelete, defImport, skillLink, skillCopy, skillGrant, skillRevoke, skillLock, charLevel,
+  skillPoints, skillRequest, skillRequestCancel, skillRequestResolve, skillRespec, loreUnlock, itemEvolve,
   canEdit, statusClassProblem, ActionError, DM_ONLY, ALL, ADMIN,
 };

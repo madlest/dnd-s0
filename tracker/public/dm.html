@@ -43,6 +43,11 @@
           <div class="section-title">Laporan pemain <span id="reportCount"></span></div>
           <div class="card reports" id="reports"></div>
         </div>
+        <!-- ===== Permintaan "Pelajari skill" dari pemain ===== -->
+        <div id="skillReqSection" hidden>
+          <div class="section-title">Permintaan skill <span id="skillReqCount"></span></div>
+          <div class="card reports" id="skillReqs"></div>
+        </div>
 
         <section id="encWorkspace" hidden>
           <!-- ===== Encounter ===== -->
@@ -572,6 +577,7 @@
       renderTurnBar(state);
       renderTurnCard(state);
       renderReports(state.reports || []);
+      renderSkillRequests(state.skillRequests || []);
       renderEncounterSelect(state);
       renderEncounterPanel(state);
       for (const ch of state.characters) if (cards.has(ch.id)) turnJoin(cards.get(ch.id), 'char', ch, state);
@@ -660,6 +666,29 @@
     $('tbPrev').addEventListener('click', () => runningId && send('encPrev', { id: runningId }));
 
     // Laporan aksi pemain: angka bisa diubah dulu, lalu Terapkan / Tolak.
+    /** Permintaan "Pelajari skill": Setujui (poin dikurangi, skill menempel) / Tolak, + catatan untuk pemain. */
+    function renderSkillRequests(reqs) {
+      $('skillReqSection').hidden = !reqs.length;
+      $('skillReqCount').textContent = reqs.length ? `(${reqs.length})` : '';
+      const box = $('skillReqs');
+      const sig = JSON.stringify(reqs.map((r) => [r.id, r.points]));
+      if (box.dataset.sig === sig) return;
+      box.dataset.sig = sig;
+      box.replaceChildren(...reqs.map((r) => {
+        const dmNote = el('input', { maxlength: 300, placeholder: 'Catatan untuk pemain (opsional)', 'aria-label': 'Catatan untuk pemain', class: 'grow' });
+        const short = r.cost > r.points;
+        return el('div', { class: 'report-row' },
+          el('div', { class: 'report-text' },
+            el('strong', {}, r.charName), ' ingin mempelajari ', el('strong', {}, r.names),
+            el('span', { class: `chip small${short ? ' rep-miss' : ''}`, title: 'Harga / skill point karakter' }, `${r.cost} / ${r.points} poin`),
+            r.note ? el('div', { class: 'rep-note' }, `“${r.note}”`) : ''),
+          el('div', { class: 'report-edit skill-req-edit' }, dmNote,
+            el('button', { type: 'button', class: 'primary small', disabled: short || null, title: short ? 'Skill point karakter tidak cukup' : '',
+              onclick: () => send('skillRequestResolve', { id: r.id, approve: true, note: dmNote.value }) }, 'Setujui'),
+            el('button', { type: 'button', class: 'ghost danger small', onclick: () => send('skillRequestResolve', { id: r.id, approve: false, note: dmNote.value }) }, 'Tolak')));
+      }));
+    }
+
     function renderReports(reports) {
       $('reportsSection').hidden = !reports.length;
       $('reportCount').textContent = reports.length ? `(${reports.length})` : '';

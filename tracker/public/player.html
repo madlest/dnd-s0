@@ -75,6 +75,7 @@
       </div>
     </form>
     <div id="char"></div>
+    <div id="learnHost"></div>
     </div>
     <div class="p-right">
       <div id="invHost"></div>
@@ -97,6 +98,7 @@
     document.querySelector('a[href="#history"]').addEventListener('click', () => { document.getElementById('history').open = true; });
     revealHistory();
     let card = null;
+    let learnBox = null; // kotak "Pelajari skill"
     let logView = null; // riwayat: + "Tampilkan lebih lama"
     let rulesKey = '';
     let last = null;
@@ -252,6 +254,8 @@
         card.update(state.character, state.inventory, state.statuses);
       }
       const campName = state.campaign ? state.campaign.name : 'Tracker';
+      if (!learnBox) { learnBox = createLearnBox(send); document.getElementById('learnHost').append(learnBox.node); }
+      learnBox.render(state);
       document.getElementById('campTitle').textContent = campName;
       document.title = `${dmMode ? '🎲 ' : viewAs ? '👁 ' : ''}${state.character.char_name} — ${campName}`;
       last = state;

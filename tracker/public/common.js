@@ -521,14 +521,16 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     if (skill.lockOverride) tools.push(lockBtn('↺ Ikuti syarat level', null, skill.levelReq ? `Terkunci sampai Level ${skill.levelReq}` : 'Tanpa syarat level = terbuka'));
     if (skill.locked) tools.push(lockBtn('🔓 Buka untuk karakter ini', 'open', skill.lockBy === 'level' ? 'Buka lebih awal dari syarat level' : ''));
     else tools.push(lockBtn('🔒 Kunci untuk karakter ini', 'locked', ''));
-    if (skill.origin === 'dm') {
-      const rm = el('button', { type: 'button', class: 'ghost small danger' }, '✕ Cabut');
+    if (skill.origin === 'dm' || skill.origin === 'learn') {
+      // Pemberian DM: Cabut. Dipelajari: Respec (skill point kembali).
+      const label = skill.origin === 'dm' ? '✕ Cabut' : `↩ Respec (+${skill.costPaid} poin)`;
+      const rm = el('button', { type: 'button', class: 'ghost small danger' }, label);
       let armed = null;
       rm.addEventListener('click', (e) => {
         e.preventDefault();
-        if (!armed) { rm.textContent = 'Yakin? Klik lagi'; armed = setTimeout(() => { armed = null; rm.textContent = '✕ Cabut'; }, 3000); return; }
+        if (!armed) { rm.textContent = 'Yakin? Klik lagi'; armed = setTimeout(() => { armed = null; rm.textContent = label; }, 3000); return; }
         clearTimeout(armed);
-        send('skillRevoke', { charId: ch.id, skillId: skill.id });
+        send(skill.origin === 'dm' ? 'skillRevoke' : 'skillRespec', { charId: ch.id, skillId: skill.id });
       });
       tools.push(rm);
     }
@@ -555,9 +557,13 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     if (extra.skillView) view = extra.skillView;
     const lvl = (d) => el('button', { type: 'button', class: 'lv-btn', 'aria-label': d > 0 ? 'Naik level' : 'Turun level', disabled: (d < 0 ? ch.level <= 1 : ch.level >= 99) || null,
       onclick: () => send('charLevel', { charId: ch.id, delta: d }) }, d > 0 ? '+' : '−');
+    const sp = (d) => el('button', { type: 'button', class: 'lv-btn', 'aria-label': d > 0 ? 'Tambah skill point' : 'Kurangi skill point', disabled: (d < 0 && !ch.skill_points) || null,
+      onclick: () => send('skillPoints', { charId: ch.id, value: d, mode: 'delta' }) }, d > 0 ? '+' : '−');
     chips.replaceChildren(
       el('span', { class: 'chip', text: ch.class }),
       opts.dm ? el('span', { class: 'chip lv-chip' }, lvl(-1), `Level ${ch.level}`, lvl(1)) : el('span', { class: 'chip', text: `Level ${ch.level}` }),
+      opts.dm ? el('span', { class: 'chip lv-chip', title: 'Skill point (untuk "Pelajari skill")' }, sp(-1), `SP ${ch.skill_points || 0}`, sp(1))
+        : ch.skill_points ? el('span', { class: 'chip sp-chip', text: `Skill point ${ch.skill_points}` }) : '',
       opts.showPlayer && ch.player_name ? el('span', { class: 'chip', text: ch.player_name }) : '',
     );
     meters.hp.set(ch.hp, ch.hp_max);
@@ -569,6 +575,76 @@ function createCharCard(initial, ruleset, send, opts = {}) {
 
   update(ch, opts.inventory || [], opts.statuses || []);
   return { root, update };
+}
+
+/**
+ * Kotak "Pelajari skill" (halaman pemain): pilih skill yang ditandai DM "bisa dipelajari", total harga ≤ skill point,
+ * kirim ke DM → DM menyetujui / menolak. Hanya satu permintaan menunggu per karakter.
+ * @returns {{ node, render(state) }}
+ */
+function createLearnBox(send) {
+  const title = el('div', { class: 'section-title' });
+  const box = el('div', { class: 'card learn' });
+  const node = el('div', { hidden: true }, title, box);
+  const picked = new Set();
+  let sig = '';
+  let st = null;
+  const note = el('input', { maxlength: 300, placeholder: 'Catatan untuk DM (opsional)', 'aria-label': 'Catatan untuk DM', class: 'grow' });
+
+  function render(state) {
+    st = state;
+    const list = state.learnable || [];
+    const reqs = state.skillRequests || [];
+    const pending = reqs.find((r) => r.state === 'pending');
+    const lastDone = reqs.find((r) => r.state === 'approved' || r.state === 'rejected');
+    const points = state.character.skill_points || 0;
+    node.hidden = state.asDM || (!list.length && !pending && !lastDone);
+    title.replaceChildren('Pelajari skill ', el('span', { class: 'muted small' }, `(${points} skill point)`));
+    const next = JSON.stringify([list, reqs.map((r) => [r.id, r.state]), points]);
+    if (next === sig) return;
+    sig = next;
+    for (const id of [...picked]) if (!list.some((s) => s.id === id && s.levelOk)) picked.delete(id);
+
+    const last = lastDone ? el('p', { class: `small learn-last ${lastDone.state}` },
+      lastDone.state === 'approved' ? '✓ Disetujui DM: ' : '✕ Ditolak DM: ', lastDone.names,
+      lastDone.dmNote ? el('span', { class: 'muted' }, ` — “${lastDone.dmNote}”`) : '') : '';
+    if (pending) {
+      box.replaceChildren(last,
+        el('div', { class: 'learn-pending' },
+          el('span', {}, '⏳ Menunggu DM: ', el('strong', {}, pending.names), el('span', { class: 'muted' }, ` (${pending.cost} poin)`)),
+          el('button', { type: 'button', class: 'ghost small', onclick: () => send('skillRequestCancel', { id: pending.id }) }, 'Batalkan')));
+      return;
+    }
+    const total = el('span', { class: 'small' });
+    const submit = el('button', { type: 'button', class: 'primary', onclick: async () => {
+      if (await send('skillRequest', { skillIds: [...picked], note: note.value })) { picked.clear(); note.value = ''; sig = ''; render(st); }
+    } }, 'Kirim ke DM');
+    const refresh = () => {
+      const cost = list.filter((s) => picked.has(s.id)).reduce((a, s) => a + s.cost, 0);
+      total.replaceChildren(`Dipilih: ${cost} / ${points} poin`);
+      total.classList.toggle('over', cost > points);
+      submit.disabled = !picked.size || cost > points;
+    };
+    const rows = list.map((s) => {
+      const cb = el('input', { type: 'checkbox', 'aria-label': `Pilih ${s.name}`, checked: picked.has(s.id) || null, disabled: !s.levelOk || null,
+        onchange: (e) => { if (e.target.checked) picked.add(s.id); else picked.delete(s.id); refresh(); } });
+      return el('div', { class: `learn-row${s.levelOk ? '' : ' locked'}` }, cb,
+        el('details', { class: 'learn-skill' },
+          el('summary', {},
+            el('span', { class: 'name' }, s.name, el('span', { class: 'muted small' }, ` · ${s.cls || 'Umum'} · ${s.slot}`)),
+            el('span', { class: 'cost' }, [s.mp && `${s.mp} MP`, s.hp && `${s.hp} HP`].filter(Boolean).join(' + ') || ''),
+            el('span', { class: `learn-cost${s.levelOk ? '' : ' muted'}`, title: s.levelOk ? 'Harga skill point' : `Butuh Level ${s.levelReq}` },
+              s.levelOk ? `${s.cost} poin` : `🔒 Lv ${s.levelReq}`)),
+          s.desc ? el('p', { class: 'small' }, s.desc) : '',
+          s.boosts.length ? el('p', { class: 'small' }, el('strong', {}, 'Boost: '), s.boosts.join(' · ')) : '',
+          s.feats.length ? el('p', { class: 'small' }, el('strong', {}, 'Feat: '), s.feats.join(' · ')) : ''));
+    });
+    box.replaceChildren(last,
+      list.length ? el('div', { class: 'learn-list' }, rows) : el('p', { class: 'muted small' }, 'Belum ada skill yang bisa dipelajari.'),
+      list.length ? el('div', { class: 'learn-foot' }, total, note, submit) : '');
+    refresh();
+  }
+  return { node, render };
 }
 
 /** Kartu musuh (DM-only): HP + slider, AC, catatan, ubah, hapus. */

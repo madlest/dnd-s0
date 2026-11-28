@@ -461,6 +461,28 @@ details.skill.locked > summary .name, details.skill.locked > summary .slot, deta
 .tag.owned { background: transparent; color: var(--ok); border: 1px solid var(--ok); }
 /* Level di kartu DM: − Level N + */
 .lv-chip { display: inline-flex; align-items: center; gap: 6px; padding-left: 3px; padding-right: 3px; }
+/* Pelajari skill (pemain) */
+.learn { display: grid; gap: 10px; }
+.learn-list { display: grid; gap: 6px; }
+.learn-row { display: flex; align-items: flex-start; gap: 10px; }
+.learn-row > input[type=checkbox] { width: 18px; height: 18px; min-height: 0; margin-top: 11px; flex: none; padding: 0; }
+.learn-skill { flex: 1; min-width: 0; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; }
+.learn-skill > summary { display: flex; align-items: center; gap: 10px; padding: 8px 10px; cursor: pointer; list-style: none; }
+.learn-skill > summary::-webkit-details-marker { display: none; }
+.learn-skill > summary .name { flex: 1; min-width: 0; font-weight: 700; font-size: 15px; color: var(--text); }
+.learn-skill > summary .cost { font-size: 13px; color: var(--mp); white-space: nowrap; }
+.learn-skill > p { margin: 0; padding: 0 12px 10px; }
+.learn-cost { width: 64px; text-align: right; font-size: 13px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.learn-row.locked .learn-skill > summary .name { opacity: .55; }
+.learn-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.learn-foot input.grow { flex: 1 1 100%; order: -1; }
+.learn-foot .over { color: var(--danger); font-weight: 700; }
+.learn-pending { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.learn-last { margin: 0; }
+.learn-last.approved { color: var(--ok); }
+.learn-last.rejected { color: var(--danger); }
+.sp-chip { color: var(--accent); border-color: var(--accent); }
+.skill-req-edit { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .lv-btn { min-height: 0; min-width: 22px; height: 22px; padding: 0 6px; font-size: 14px; line-height: 1; border-radius: 999px; }
 
 /* ===== Mekanik class (Tenet, Crest, Katalis) ===== */

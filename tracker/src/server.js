@@ -197,6 +197,8 @@ function playerState(charId) {
     log: stmt.recentLogFor.all(charId, 20),
     encounter: playerEncounter(charId, character.campaign_id),
     // Laporan aksi terakhir milik pemain ini (tanpa data musuh selain nama target).
+    learnable: charSkills.learnableFor(character), // mode "Pelajari skill"
+    skillRequests: charSkills.q.reqOfChar.all(charId).map(charSkills.requestOut),
     reports: stmt.repOfChar.all(charId).map((r) => ({ id: r.id, skill: r.skill, target: targetNameOf(r), hit: !!r.hit, kind: r.kind, amount: r.amount, status: r.status, note: r.note, roll: r.roll, state: r.state })),
   };
 }
@@ -248,6 +250,11 @@ function dmState(cid) {
       const c = stmt.getChar.get(r.char_id);
       const enc = stmt.encGet.get(r.encounter_id);
       return { ...r, hit: !!r.hit, reporter: c ? c.char_name || c.id : r.char_id, target: targetNameOf(r), encounter: enc ? enc.name : '?' };
+    }),
+    // Permintaan "Pelajari skill" yang menunggu DM.
+    skillRequests: charSkills.q.reqPending.all(cid).map((r) => {
+      const c = stmt.getChar.get(r.char_id);
+      return { ...charSkills.requestOut(r), charName: c ? c.char_name || c.id : r.char_id, points: c ? c.skill_points : 0 };
     }),
     playerCodes: Object.fromEntries(stmt.playerCodes.all(cid).map((r) => [r.char_id, r.code])), // DM-ONLY
     sheetUrl: SHEET_ID && isSheetCampaign ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(SHEET_ID)}/edit` : null,
@@ -395,7 +402,7 @@ io.on('connection', (socket) => {
   socket.on('reportResolve', handle(actions.reportResolve));
   socket.on('enemyMove', handle(actions.enemyMove));
   socket.on('logRemove', handle(actions.logRemove));
-  for (const ev of ['campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'loreUnlock', 'itemEvolve']) socket.on(ev, handle(actions[ev]));
+  for (const ev of ['campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillPoints', 'skillRequest', 'skillRequestCancel', 'skillRequestResolve', 'skillRespec', 'loreUnlock', 'itemEvolve']) socket.on(ev, handle(actions[ev]));
   for (const ev of ['encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encAddEnemy', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction']) {
     socket.on(ev, handle(actions[ev]));
   }
