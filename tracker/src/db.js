@@ -175,11 +175,6 @@ const stmt = {
   getAccess: db.prepare('SELECT * FROM access WHERE code = ?'),
   countAccess: db.prepare('SELECT COUNT(*) AS n FROM access'),
   insertAccess: db.prepare('INSERT INTO access (code, role, char_id) VALUES (?, ?, ?)'),
-  // Kode khusus wiki (Kontributor). DM-ONLY.
-  wikiUsers: db.prepare("SELECT id, name, code FROM access WHERE role = 'Kontributor' ORDER BY id"),
-  wikiUserByName: db.prepare("SELECT id FROM access WHERE role = 'Kontributor' AND name = ? COLLATE NOCASE"),
-  wikiUserInsert: db.prepare("INSERT INTO access (code, role, name) VALUES (?, 'Kontributor', ?)"),
-  wikiUserDelete: db.prepare("DELETE FROM access WHERE id = ? AND role = 'Kontributor'"),
   deleteOrphanSessions: db.prepare('DELETE FROM sessions WHERE code NOT IN (SELECT code FROM access)'),
   insertSession: db.prepare('INSERT INTO sessions (token, code) VALUES (?, ?)'),
   getSession: db.prepare('SELECT * FROM sessions WHERE token = ?'),

@@ -217,21 +217,21 @@ module.exports = async (t) => {
     await run();
     check('musuh dihapus di tracker → baris musuh & statusnya hilang dari Sheet', !sheet.rows('Musuh').length && !sheet.rows('StatusAktif').length);
 
-    // ===== Akses: Kontributor dua arah =====
-    actions.wikiUserAdd(DM, { name: 'Rina' });
+    // ===== Akses: kode diganti di Sheet, baris baru tanpa kode =====
+    const oldK1 = sheet.rows('Akses').find((r) => r['ID Karakter'] === 'K1').Kode;
+    sheet.set('Akses', { 'ID Karakter': 'K1' }, 'Kode', 'kodek1x');
     await run();
-    const rina = sheet.rows('Akses').find((r) => r.Nama === 'Rina');
-    check('Kontributor dari dashboard → Sheet', rina && rina.Peran === 'Kontributor');
-    sheet.set('Akses', { Nama: 'Rina' }, 'Kode', 'rina2026');
-    await run();
-    check('kode diganti di Sheet → tracker', stmt.getAccess.get('RINA2026')?.name === 'Rina' && !stmt.getAccess.get(rina.Kode));
-    check('kode ditulis ulang huruf besar', sheet.rows('Akses').find((r) => r.Nama === 'Rina').Kode === 'RINA2026');
+    check('kode diganti di Sheet → tracker', stmt.getAccess.get('KODEK1X')?.char_id === 'K1' && !stmt.getAccess.get(oldK1));
+    check('kode ditulis ulang huruf besar', sheet.rows('Akses').find((r) => r['ID Karakter'] === 'K1').Kode === 'KODEK1X');
     // Urutan kolom Akses sekarang: Kode, Peran, ID Karakter, ID, Nama (kolom baru ditambah di kanan).
-    sheet.data.Akses.values.push(['', 'Kontributor', '', '', 'Sari']);
-    sheet.data.Akses.values.push(['DMKODE01', 'Kontributor', '', '', 'Dobel']);
+    sheet.data.Akses.values.push(['', 'Pemain', 'P1', '', 'Baru']);
+    sheet.data.Akses.values.push(['DMKODE01', 'Pemain', 'P1', '', 'Dobel']);
+    sheet.data.Akses.values.push(['', 'Kontributor', '', '', 'Lama']);
     st = await run();
-    check('Kontributor baru di Sheet (kode dibuatkan)', stmt.wikiUsers.all().some((u) => u.name === 'Sari'));
-    check('kode dobel ditolak', !stmt.wikiUsers.all().some((u) => u.name === 'Dobel') && stmt.getAccess.get('DMKODE01').role === 'DM');
+    const nama = (n) => db.prepare('SELECT * FROM access WHERE name = ?').get(n);
+    check('akses baru di Sheet (kode dibuatkan)', !!nama('Baru')?.code);
+    check('kode dobel ditolak', !nama('Dobel') && stmt.getAccess.get('DMKODE01').role === 'DM');
+    check('peran Kontributor sudah tidak ada', !nama('Lama') && st.warnings.some((w) => w.includes('Peran harus DM atau Pemain')));
 
     // ===== Arsip / Dimainkan DM / hapus permanen =====
     check('kolom Arsip & Dimainkan DM ditambahkan', head('Karakter').includes('Arsip') && head('Karakter').includes('Dimainkan DM'));

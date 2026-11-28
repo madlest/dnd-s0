@@ -7,7 +7,6 @@ const { Server } = require('socket.io');
 const rules = require('./rules');
 const { stmt, login, whoIs, logout, seedIfEmpty, seedInventoryIfEmpty } = require('./db');
 const actions = require('./actions');
-const oauth = require('./oauth');
 const wiki = require('./wiki');
 
 // Sinkron Google Sheets: aktif kalau SHEET_ID & file kunci service account diisi.
@@ -57,14 +56,8 @@ function tooManyAttempts(ip) {
   return a.n > 10;
 }
 
-// Peran yang boleh membuka tracker. Kontributor hanya untuk wiki.
+// Peran yang boleh membuka tracker.
 const TRACKER_ROLES = new Set(['DM', 'Pemain']);
-
-// ===== Login wiki (OAuth2 untuk HedgeDoc) =====
-oauth.mount(app, {
-  readCookie, cookieName: COOKIE_NAME, setSessionCookie, tooManyAttempts,
-  clearAttempts: (ip) => attempts.delete(ip),
-});
 
 // ===== API =====
 app.post('/api/login', (req, res) => {
@@ -73,7 +66,7 @@ app.post('/api/login', (req, res) => {
   if (!result) return res.status(401).json({ error: 'Kode salah.' });
   attempts.delete(req.ip);
   setSessionCookie(res, result.token);
-  res.json({ role: result.access.role, wikiUrl: oauth.WIKI_URL });
+  res.json({ role: result.access.role });
 });
 
 app.post('/api/logout', (req, res) => {
@@ -85,11 +78,11 @@ app.post('/api/logout', (req, res) => {
 app.get('/api/me', (req, res) => {
   const user = whoIs(readCookie(req.headers.cookie, COOKIE_NAME));
   if (!user) return res.status(401).json({ error: 'Belum login.' });
-  res.json({ role: user.role, charId: user.char_id, wikiUrl: oauth.WIKI_URL });
+  res.json({ role: user.role, charId: user.char_id });
 });
 
-// ===== Wiki (baca catatan HedgeDoc di tracker) =====
-/** Pemain & DM saja (Kontributor memakai wiki langsung). */
+// ===== Wiki (baca note HackMD di tracker) =====
+/** Pemain & DM saja. */
 function trackerUser(req, res) {
   const user = whoIs(readCookie(req.headers.cookie, COOKIE_NAME));
   if (!user || !TRACKER_ROLES.has(user.role)) { res.status(401).json({ error: 'Belum login.' }); return null; }
@@ -101,7 +94,7 @@ app.get('/api/wiki', async (req, res) => {
   if (!user) return;
   res.setHeader('Cache-Control', 'no-store');
   try {
-    res.json({ role: user.role, source: wiki.MODE, tree: await wiki.tree() });
+    res.json({ role: user.role, tree: await wiki.tree() });
   } catch (err) {
     res.status(502).json({ role: user.role, tree: [], error: err.name === 'TimeoutError' ? 'Wiki tidak menjawab.' : err.message });
   }
@@ -121,23 +114,6 @@ app.get('/api/wiki/:id', async (req, res) => {
   const p = await wiki.page(req.params.id, user.role === 'DM'); // alamat edit hanya untuk DM
   res.setHeader('Cache-Control', 'no-store');
   res.status(p.status).json(p);
-});
-
-// Gambar/file dari Outline (pemain tidak punya akun Outline, jadi diambil lewat tracker).
-app.get('/api/wiki-file/:id', async (req, res) => {
-  const user = trackerUser(req, res);
-  if (!user) return;
-  try {
-    const r = await wiki.file(req.params.id);
-    if (!r) return res.status(404).end();
-    res.setHeader('Content-Type', r.headers.get('content-type') || 'application/octet-stream');
-    res.setHeader('Cache-Control', 'private, max-age=300');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
-    res.send(Buffer.from(await r.arrayBuffer()));
-  } catch {
-    res.status(502).end();
-  }
 });
 
 // ===== Halaman =====
@@ -231,9 +207,6 @@ function dmState() {
       return { ...r, hit: !!r.hit, reporter: c ? c.char_name || c.id : r.char_id, target: targetNameOf(r), encounter: enc ? enc.name : '?' };
     }),
     playerCodes: Object.fromEntries(stmt.playerCodes.all().map((r) => [r.char_id, r.code])), // DM-ONLY
-    wikiUsers: stmt.wikiUsers.all(), // DM-ONLY: kode Kontributor wiki
-    wikiLogin: oauth.ENABLED, // login wiki pakai kode aktif? (tidak, kalau wiki = HackMD)
-    wikiUrl: oauth.WIKI_URL,
     sheetUrl: SHEET_ID ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(SHEET_ID)}/edit` : null,
     sync: sheetSync ? sheetSync.status() : null, // DM-ONLY: status sinkron Sheet
     classlist: classList ? classList.status() : null, // DM-ONLY: status baca Class Lists
@@ -255,7 +228,7 @@ io.use((socket, next) => {
   const token = readCookie(socket.handshake.headers.cookie, COOKIE_NAME);
   const user = whoIs(token);
   if (!user) return next(new Error('Belum login.'));
-  if (!TRACKER_ROLES.has(user.role)) return next(new Error('Kode ini khusus wiki.'));
+  if (!TRACKER_ROLES.has(user.role)) return next(new Error('Kode ini tidak bisa membuka tracker.'));
   socket.data.token = token;
   next();
 });
@@ -315,7 +288,6 @@ io.on('connection', (socket) => {
   socket.on('statusUpdate', handle(actions.statusUpdate));
   socket.on('statusRemove', handle(actions.statusRemove));
   socket.on('statusBulk', handle(actions.statusBulk));
-  socket.on('wikiUserAdd', handle(actions.wikiUserAdd));
   socket.on('charAdd', handle(actions.charAdd));
   socket.on('charArchive', handle(actions.charArchive));
   socket.on('charDelete', handle(actions.charDelete));
@@ -327,7 +299,6 @@ io.on('connection', (socket) => {
   for (const ev of ['encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction']) {
     socket.on(ev, handle(actions[ev]));
   }
-  socket.on('wikiUserRemove', handle(actions.wikiUserRemove));
 
   // DM: ambil ulang Class Lists & isi wiki sekarang (tanpa menunggu jadwal).
   socket.on('refreshSources', async (payload, ack) => {

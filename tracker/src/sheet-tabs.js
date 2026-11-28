@@ -200,7 +200,7 @@ const musuh = {
 };
 
 const AKSES_H = ['ID', 'Kode', 'Peran', 'ID Karakter', 'Nama'];
-const ROLES = ['DM', 'Pemain', 'Kontributor'];
+const ROLES = ['DM', 'Pemain'];
 const accessRow = (a) => toRow(AKSES_H, [a.id, a.code, a.role, a.char_id, a.name]);
 
 // DM-ONLY (tab merah). Kode kosong = tracker membuatkan kode acak.
@@ -227,9 +227,8 @@ const akses = {
     const role = field(ctx, 'Peran', (s) => ROLES.find((r) => r.toLowerCase() === s.toLowerCase()), cur?.role);
     const charId = field(ctx, 'ID Karakter', (s) => (s === '' ? null : stmt.getChar.get(s) ? s : undefined), cur?.char_id ?? null);
     const name = field(ctx, 'Nama', text(40, false), cur?.name ?? '');
-    const problem = !role ? 'Peran harus DM, Pemain, atau Kontributor'
+    const problem = !role ? 'Peran harus DM atau Pemain'
       : role === 'Pemain' && !charId ? 'Pemain wajib punya ID Karakter yang ada di tab Karakter'
-      : role === 'Kontributor' && !name ? 'Kontributor wajib punya Nama'
       : null;
     if (problem) {
       if (!cur) return rejected(problem);

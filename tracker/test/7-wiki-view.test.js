@@ -11,7 +11,7 @@ module.exports = async (t) => {
   const lp = await (await get('/api/wiki', p1)).json();
   check('pemain melihat daftar catatan', lp.tree[0].children.some((p) => p.id === 'contoh-aturan'));
   check('pemain tidak dapat alamat edit', (await (await get('/api/wiki/contoh-aturan', p1)).json()).editUrl === null);
-  check('DM dapat alamat edit', (await (await get('/api/wiki/contoh-aturan', dm)).json()).editUrl === 'https://wiki.contoh.test/contoh-aturan');
+  check('DM dapat alamat edit', (await (await get('/api/wiki/contoh-aturan', dm)).json()).editUrl === `${t.WIKI.url}/contoh-aturan`);
 
   const r = await get('/api/wiki/contoh-aturan', p1);
   const pg = await r.json();

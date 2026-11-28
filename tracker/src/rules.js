@@ -25,6 +25,9 @@ const CLASSES = [
   ({ name, group, hpMax, mpMax, ac, init, atkMelee, atkRanged, def, moveFeet, reach }));
 
 // slot: 'Passive' | 'Cantrip 1' | 'Cantrip 2' | 'Spell Tier 1' | 'Spell Tier 2' | 'Spell Tier 3'
+// Alamat HackMD (di uji diganti HackMD palsu lewat HACKMD_ORIGIN).
+const HACKMD = (process.env.HACKMD_ORIGIN || 'https://hackmd.io').replace(/\/+$/, '');
+
 const SAMPLE = {
   skills: [
     { cls: 'Warrior', slot: 'Cantrip 1', name: 'Battlecry', mp: 10, hp: 0, desc: '[CONTOH] Deskripsi singkat.' },
@@ -76,9 +79,9 @@ const SAMPLE = {
     { name: 'Crest', category: 'Mekanik Class', desc: 'Penanda Magician.', maxStack: 999, classes: ['Magician'] },
     { name: 'Katalis', category: 'Mekanik Class', desc: 'Bahan Alchemist (dibuat dengan Brew).', maxStack: 999, classes: ['Alchemist'] },
   ],
-  // Daftar catatan wiki (HedgeDoc) yang tampil di tracker. Dari tab "Wiki" di Sheet.
+  // Daftar note wiki (HackMD) yang tampil di tracker. Dari tab "Wiki" di Sheet.
   wiki: [
-    { id: 'contoh-aturan', title: '[CONTOH] Aturan', order: 1 },
+    { id: 'contoh-aturan', title: '[CONTOH] Aturan', order: 1, src: `${HACKMD}/contoh-aturan/download`, edit: `${HACKMD}/contoh-aturan`, aliases: [`${HACKMD}/contoh-aturan`] },
   ],
   // DM-ONLY. Tidak boleh pernah dikirim ke pemain.
   extraSkills: [
@@ -156,7 +159,7 @@ function playerRulesFor(clsName) {
   };
 }
 
-/** Daftar catatan wiki (id HedgeDoc + judul), urut. Bukan rahasia. */
+/** Daftar note wiki (id + judul + link HackMD), urut. Bukan rahasia. */
 function wikiPages() {
   return current.wiki;
 }

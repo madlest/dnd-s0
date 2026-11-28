@@ -9,8 +9,6 @@ const rows = db.prepare(`
 
 if (!rows.length) console.log('Belum ada kode. Jalankan server sekali dulu (npm start).');
 for (const r of rows) {
-  const who = r.role === 'DM' ? 'DM'
-    : r.role === 'Kontributor' ? `Kontributor wiki: ${r.name}`
-    : `${r.char_id} ${r.char_name} (${r.class})`;
+  const who = r.role === 'DM' ? 'DM' : `${r.char_id} ${r.char_name} (${r.class})`;
   console.log(`${r.code}  ${who}`);
 }

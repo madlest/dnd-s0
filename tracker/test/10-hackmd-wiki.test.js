@@ -24,12 +24,10 @@ module.exports = async (t) => {
   const saved = { ...process.env };
   try {
     Object.assign(process.env, { HACKMD_ORIGIN: origin, HACKMD_CACHE_MS: '0' });
-    delete process.env.OUTLINE_URL; delete process.env.OUTLINE_API_KEY;
     const rules = require('../src/rules');
     const { noteRef } = require('../src/sheet-tabs');
     delete require.cache[require.resolve(path.join(__dirname, '../src/wiki'))];
     const wiki = require('../src/wiki');
-    check('mode daftar (bukan Outline)', wiki.MODE === 'hedgedoc');
 
     const entry = (title, links, folder, order) => {
       const refs = links.map(noteRef);
@@ -86,7 +84,7 @@ module.exports = async (t) => {
     check('note di luar daftar ditolak', (await wiki.page('tim~Lain')).status === 404);
     check('link situs lain ditolak di tab Wiki', noteRef('https://evil.example/@tim/x') === null);
   } finally {
-    for (const k of ['HACKMD_ORIGIN', 'HACKMD_CACHE_MS', 'OUTLINE_URL', 'OUTLINE_API_KEY']) { if (k in saved) process.env[k] = saved[k]; else delete process.env[k]; }
+    for (const k of ['HACKMD_ORIGIN', 'HACKMD_CACHE_MS']) { if (k in saved) process.env[k] = saved[k]; else delete process.env[k]; }
     srv.close();
   }
 };

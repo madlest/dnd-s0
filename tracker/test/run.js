@@ -13,19 +13,14 @@ const { io } = require('socket.io-client');
 
 const PORT = Number(process.env.PORT || 8792);
 const BASE = `http://127.0.0.1:${PORT}`;
-// Pengaturan login wiki khusus uji (bukan rahasia asli).
+// Server palsu untuk uji (bukan layanan asli).
 const WIKI = {
-  secret: 'uji-rahasia-wiki-0123456789',
-  redirect: 'https://wiki.contoh.test/auth/oauth2/callback',
-  url: 'https://wiki.contoh.test',
-  fakePort: PORT + 2, // HedgeDoc palsu untuk uji tampilan wiki
-  outlinePort: PORT + 3, // Outline palsu (dipakai langsung oleh 8-outline.test.js)
-  hackmdPort: PORT + 4, // HackMD palsu (dipakai langsung oleh 10-hackmd-wiki.test.js)
-  outlineSecret: 'uji-rahasia-outline-0123456789',
-  outlineRedirect: 'https://outline.contoh.test/auth/oidc.callback',
+  fakePort: PORT + 2, // HackMD palsu untuk server uji (wiki contoh + Class Lists)
+  hackmdPort: PORT + 4, // HackMD palsu kedua (dipakai langsung oleh 10-hackmd-wiki.test.js)
 };
+WIKI.url = `http://127.0.0.1:${WIKI.fakePort}`;
 
-// Isi catatan di HedgeDoc palsu: /<id>/download → markdown. 'privat' → 403 seperti catatan privat.
+// Isi note di HackMD palsu: /<id>/download → markdown. 'privat' → 403 seperti note privat.
 const FAKE_NOTES = {
   'contoh-aturan': [
     '---', 'tags: uji', '---',
@@ -33,7 +28,7 @@ const FAKE_NOTES = {
     '## Warrior', 'HP awal {{Warrior.HPMax}}, Shield Slam {{ warrior . shield slam . mp }} MP, boost {{Warrior.ShieldSlam.Boost.MP}}.',
     '### Detail', 'Herb {{Item.Healing Herb.PulihHP}} HP, Tenet {{Status.Tenet.MaksStack}}.',
     '## Lain', 'Salah {{Warrior.Tidak.Ada}}, rahasia {{Warrior.[CONTOH] Extra Skill Rahasia.MP}}.',
-    '<script>alert(1)</script>', '[link](https://wiki.contoh.test/contoh-aturan#x) [jahat](javascript:alert(1))',
+    '<script>alert(1)</script>', `[link](${WIKI.url}/contoh-aturan) [jahat](javascript:alert(1))`,
     '{%hackmd @tim/gaya %}', '<style>', '.markdown-body { color: red; }', '</style>',
     ':::spoiler Boost (pilih satu)', '* (+10 MP) ==Target **Stun**==', ':::info', 'Di dalam', ':::', ':::',
     '```', 'kode ==tetap== :::spoiler', '```',
@@ -74,9 +69,7 @@ function startServer(dataDir) {
     const child = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'server.js')], {
       env: {
         ...process.env, DATA_DIR: dataDir, PORT: String(PORT), HOST: '127.0.0.1',
-        WIKI_OAUTH_SECRET: WIKI.secret, WIKI_OAUTH_REDIRECT: WIKI.redirect, WIKI_URL: WIKI.url,
-        WIKI_INTERNAL_URL: `http://127.0.0.1:${WIKI.fakePort}`, SHEET_ID: '',
-        OUTLINE_OAUTH_SECRET: WIKI.outlineSecret, OUTLINE_OAUTH_REDIRECT: WIKI.outlineRedirect,
+        HACKMD_ORIGIN: WIKI.url, SHEET_ID: '',
         CLASSLIST_URL: `http://127.0.0.1:${WIKI.fakePort}/@tim/ClassLists`,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -131,7 +124,7 @@ async function as(code) {
 }
 
 (async () => {
-  for (const p of [PORT, WIKI.fakePort, WIKI.outlinePort, WIKI.hackmdPort]) {
+  for (const p of [PORT, WIKI.fakePort, WIKI.hackmdPort]) {
     if (await portInUse(p)) {
       console.error(`Port ${p} sedang dipakai (mungkin server demo). Hentikan dulu, lalu jalankan uji lagi.`);
       process.exit(2);

@@ -1,10 +1,6 @@
 // wiki.js — tampilkan catatan wiki di tracker, dengan penanda angka diganti data aturan.
 //
-// Sumber catatan:
-//   - Outline (kalau OUTLINE_URL & OUTLINE_API_KEY diisi): daftar = semua collection/dokumen yang
-//     bisa dibaca user Outline pemilik kunci API (user "Pemain", peran Guest). DM membagikan
-//     collection ke "Pemain" = collection itu tampil di tracker, lengkap dengan foldernya.
-//   - HedgeDoc (lama): daftar dari tab "Wiki" di Sheet.
+// Sumber catatan: HackMD (lewat link /download, tanpa API & kuota). Daftar dari tab "Wiki" di Sheet.
 //
 // Penanda (huruf besar/kecil & spasi diabaikan):
 //   {{Warrior.HPMax}}                 statistik class: HPMax, MPMax, AC, INIT, ATKMelee, ATKRanged, DEF, Gerakan, Jangkauan, Grup
@@ -19,20 +15,10 @@ const crypto = require('crypto');
 const MarkdownIt = require('markdown-it');
 const rules = require('./rules');
 
-const WIKI_INTERNAL = (process.env.WIKI_INTERNAL_URL || '').replace(/\/+$/, ''); // dari server tracker ke HedgeDoc
-const WIKI_URL = (process.env.WIKI_URL || '').replace(/\/+$/, ''); // alamat publik wiki
-const OUTLINE_URL = (process.env.OUTLINE_URL || '').replace(/\/+$/, ''); // dari server tracker ke Outline
-const OUTLINE_API_KEY = process.env.OUTLINE_API_KEY || '';
-const MODE = OUTLINE_URL && OUTLINE_API_KEY ? 'outline' : 'hedgedoc';
-// Outline memakai FORCE_HTTPS: permintaan internal (http) harus mengaku datang lewat HTTPS
-// (sama seperti yang dikirim nginx), kalau tidak ditolak 405.
-const OUTLINE_HEADERS = { Authorization: `Bearer ${OUTLINE_API_KEY}`, 'X-Forwarded-Proto': 'https' };
-const CACHE_MS = 10 * 1000;
 
-// html: false → HTML mentah di catatan tidak dijalankan (aman). breaks: true seperti HedgeDoc.
+// html: false → HTML mentah di catatan tidak dijalankan (aman). breaks: true seperti HackMD.
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
 md.use(containerPlugin);
-md.use(togglePlugin);
 md.use(headingIdPlugin);
 
 /**
@@ -66,41 +52,7 @@ function headingIdPlugin(mdi) {
 }
 
 /**
- * Toggle block Outline: "+++" (3 atau lebih) ... "+++" dengan jumlah sama.
- * Paragraf pertama di dalamnya = judul yang selalu terlihat (<summary>).
- */
-function togglePlugin(mdi) {
-  const lineAt = (state, n) => state.src.slice(state.bMarks[n] + state.tShift[n], state.eMarks[n]);
-  mdi.block.ruler.before('fence', 'toggle', (state, startLine, endLine, silent) => {
-    if (state.sCount[startLine] - state.blkIndent >= 4) return false;
-    const m = /^(\+{3,})\s*$/.exec(lineAt(state, startLine));
-    if (!m) return false;
-    if (silent) return true;
-    let next = startLine;
-    while (++next < endLine) if (lineAt(state, next).trim() === m[1]) break;
-    const oldMax = state.lineMax;
-    state.lineMax = next;
-    const open = state.push('toggle_open', 'details', 1);
-    open.block = true;
-    open.map = [startLine, next];
-    const first = state.tokens.length;
-    state.md.block.tokenize(state, startLine + 1, next);
-    // Paragraf pertama jadi <summary>.
-    if (state.tokens[first] && state.tokens[first].type === 'paragraph_open') {
-      state.tokens[first].tag = 'summary';
-      const close = state.tokens.findIndex((t, i) => i > first && t.type === 'paragraph_close' && t.level === state.tokens[first].level);
-      if (close > 0) state.tokens[close].tag = 'summary';
-    }
-    state.push('toggle_close', 'details', -1).block = true;
-    state.lineMax = oldMax;
-    state.line = Math.min(next + 1, endLine);
-    return true;
-  }, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
-  mdi.renderer.rules.toggle_open = () => '<details class="spoiler">\n';
-}
-
-/**
- * Blok ":::" ala HackMD/HedgeDoc (dibuat sendiri, tanpa library tambahan):
+ * Blok ":::" ala HackMD (dibuat sendiri, tanpa library tambahan):
  *   :::spoiler Judul ... :::   → <details> yang bisa dibuka
  *   :::info / warning / success / danger ... ::: → kotak berwarna
  * Boleh bersarang.
@@ -229,23 +181,19 @@ function resolve(inner) {
 }
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * Ubah markdown catatan jadi HTML aman.
  * @param {string} source isi catatan
- * @param {object} [links] { ids: Set id catatan di daftar, urls: Map url Outline → id,
- *   map: Map alamat note → id, self: id catatan ini (untuk link "#Bagian" di catatan yang sama) }
+ * @param {object} [links] { map: Map alamat note → id, self: id catatan ini (untuk link "#Bagian" di catatan yang sama) }
  * @returns {{ html, unresolved, toc: {level, text, id}[] }} toc = heading H1–H3 (id tanpa awalan "h-")
  */
 function render(source, links = {}) {
-  const ids = links.ids || new Set();
-  const urls = links.urls || new Map();
   const nonce = crypto.randomBytes(4).toString('hex');
   const text = preprocess(String(source).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, ''), nonce); // buang metadata YAML
 
   // Penanda diganti token dulu, lalu token diganti <span> setelah markdown diubah jadi HTML.
-  // Editor Outline kadang menulis "\{\{...\}\}", jadi garis miring terbalik diabaikan.
+  // Editor kadang menulis "\{\{...\}\}", jadi garis miring terbalik diabaikan.
   const found = [];
   const withTokens = text.replace(/\\?\{\\?\{([^{}\n]{1,120}?)\\?\}\\?\}/g, (all, inner) => {
     const clean = inner.replace(/\\(.)/g, '$1').trim();
@@ -284,69 +232,13 @@ function render(source, links = {}) {
   }
   // [TOC] ala HackMD → tempat daftar isi (diisi di browser, bisa dilipat).
   html = html.replace(new RegExp(`<p>TOC${nonce}X</p>`, 'g'), '<div class="wiki-toc-inline"></div>');
-  // Link Outline (/doc/judul-xxxx, relatif atau lengkap) ke dokumen di daftar → buka di tracker.
-  const base = WIKI_URL ? `(?:${reEsc(WIKI_URL)})?` : '';
-  html = html.replace(new RegExp(`href="${base}(/doc/[A-Za-z0-9_-]+)(#[^"]*)?"`, 'g'),
-    (all, url) => (urls.has(url) ? `href="/wiki#${urls.get(url)}"` : all));
-  // Gambar Outline butuh login → diambil lewat tracker.
-  html = html.replace(/src="(?:[^"]*)\/api\/attachments\.redirect\?id=([0-9a-f-]{36})"/g, 'src="/api/wiki-file/$1"');
-  if (WIKI_URL) {
-    // HedgeDoc: link ke catatan lain yang ada di daftar → buka di tracker.
-    html = html.replace(new RegExp(`href="${reEsc(WIKI_URL)}/([A-Za-z0-9_-]+)(#[^"]*)?"`, 'g'),
-      (all, id) => (ids.has(id) ? `href="/wiki#${id}"` : all));
-    // Gambar upload HedgeDoc dengan alamat relatif.
-    html = html.replace(/src="\/uploads\//g, `src="${esc(WIKI_URL)}/uploads/`);
-  }
   // Link keluar dibuka di tab baru.
   html = html.replace(/<a href="(https?:)/g, '<a target="_blank" rel="noopener noreferrer" href="$1');
 
   return { html, unresolved: found.filter((f) => f.value === undefined).map((f) => f.inner), toc: env.headings };
 }
 
-// ===== Sumber: Outline =====
-
-async function outline(method, body) {
-  const r = await fetch(`${OUTLINE_URL}/api/${method}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...OUTLINE_HEADERS },
-    body: JSON.stringify(body || {}),
-    signal: AbortSignal.timeout(8000),
-  });
-  if (r.status === 401) throw new Error('Kunci API Outline tidak berlaku.');
-  if (r.status === 403 || r.status === 404) throw Object.assign(new Error('Dokumen tidak bisa dibaca tracker.'), { status: 404 });
-  if (!r.ok) throw new Error(`Outline membalas ${r.status}.`);
-  return (await r.json()).data;
-}
-
-let treeCache = { at: 0, value: null };
-
-/** Pohon folder: [{ title, children: [{ id, title, url, children }] }] (disimpan 10 detik). */
-async function outlineTree() {
-  if (treeCache.value && Date.now() - treeCache.at < CACHE_MS) return treeCache.value;
-  const cols = [];
-  for (let offset = 0; ; offset += 100) {
-    const page = await outline('collections.list', { limit: 100, offset });
-    cols.push(...page);
-    if (page.length < 100) break;
-  }
-  const strip = (n) => ({ id: n.id, title: n.title || 'Tanpa judul', url: n.url, children: (n.children || []).map(strip) });
-  const tree = [];
-  for (const c of cols.sort((a, b) => String(a.index || '').localeCompare(String(b.index || '')) || a.name.localeCompare(b.name))) {
-    const docs = await outline('collections.documents', { id: c.id });
-    tree.push({ title: c.name, children: docs.map(strip) });
-  }
-  treeCache = { at: Date.now(), value: tree };
-  return tree;
-}
-
-function flatten(tree) {
-  const out = [];
-  const walk = (nodes) => { for (const n of nodes) { if (n.id) out.push(n); walk(n.children || []); } };
-  walk(tree);
-  return out;
-}
-
-// ===== Sumber: HedgeDoc (lama) =====
+// ===== Sumber: HackMD =====
 
 const cache = new Map(); // id → { at, text }
 const HACKMD_CACHE_MS = Number(process.env.HACKMD_CACHE_MS ?? 2 * 60 * 1000);
@@ -354,7 +246,6 @@ const HACKMD_CACHE_MS = Number(process.env.HACKMD_CACHE_MS ?? 2 * 60 * 1000);
 /** Hapus simpanan isi note (tombol "Segarkan" DM). */
 function clearCache() {
   cache.clear();
-  treeCache = { at: 0, value: null };
 }
 
 /**
@@ -362,7 +253,7 @@ function clearCache() {
  * kalau HackMD gagal, versi terakhir tetap ditampilkan (stale = true).
  */
 async function fetchPage(meta) {
-  if (!meta.src) return { text: await fetchNote(meta.id), stale: false };
+  if (!meta.src) throw new Error('Link note belum diisi di tab Wiki.');
   const hit = cache.get(meta.id);
   if (hit && Date.now() - hit.at < HACKMD_CACHE_MS) return { text: hit.text, stale: false };
   try {
@@ -382,32 +273,12 @@ async function fetchPage(meta) {
   }
 }
 
-/** Ambil isi catatan dari HedgeDoc (disimpan 10 detik). */
-async function fetchNote(id) {
-  const hit = cache.get(id);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.text;
-  if (!WIKI_INTERNAL) throw new Error('Wiki belum diatur di server (WIKI_INTERNAL_URL).');
-  const r = await fetch(`${WIKI_INTERNAL}/${encodeURIComponent(id)}/download`, {
-    redirect: 'manual',
-    signal: AbortSignal.timeout(5000),
-  });
-  if (r.status === 403 || r.status === 401 || (r.status >= 300 && r.status < 400)) {
-    throw new Error('Catatan ini tidak bisa dibaca tamu (izinnya privat). Ubah izinnya di wiki.');
-  }
-  if (r.status === 404) throw new Error('Catatan tidak ditemukan di wiki. Cek link di tab Wiki.');
-  if (!r.ok) throw new Error(`Wiki membalas ${r.status}.`);
-  const text = await r.text();
-  cache.set(id, { at: Date.now(), text });
-  return text;
-}
-
 // ===== Dipakai server.js =====
 
 const errMsg = (err) => (err.name === 'TimeoutError' ? 'Wiki tidak menjawab.' : err.message);
 
 /** Daftar catatan sebagai pohon folder. */
 async function tree() {
-  if (MODE === 'outline') return outlineTree();
   // Daftar dari tab Wiki di Sheet; kolom Folder "A/B" = folder bertingkat.
   const root = { children: [] };
   for (const p of rules.wikiPages()) {
@@ -458,7 +329,6 @@ const plain = (html) => decode(html
  * @returns {Promise<{id, title, tags, error?, sections: {id, heading, level, text}[]}[]>}
  */
 async function index() {
-  if (MODE === 'outline') return [];
   const pages = rules.wikiPages();
   return Promise.all(pages.map(async (meta) => {
     try {
@@ -489,51 +359,18 @@ async function index() {
  */
 async function page(id, forDM = false) {
   try {
-    if (MODE === 'outline') {
-      const all = flatten(await outlineTree());
-      const meta = all.find((n) => n.id === id);
-      if (!meta) return { status: 404, error: 'Catatan ini tidak ada di daftar wiki.' };
-      const doc = await outline('documents.info', { id });
-      const urls = new Map(all.map((n) => [n.url, n.id]));
-      const { html, unresolved, toc } = render(doc.text || '', { urls });
-      return { status: 200, id, title: doc.title || meta.title, html, unresolved, toc, editUrl: forDM && WIKI_URL ? `${WIKI_URL}${meta.url}` : null };
-    }
     const pages = rules.wikiPages();
     const meta = pages.find((p) => p.id === id);
     if (!meta) return { status: 404, error: 'Catatan ini tidak ada di daftar wiki.' };
     const { text, stale } = await fetchPage(meta);
     const map = new Map();
     for (const p of pages) for (const a of p.aliases || []) map.set(a, p.id);
-    const { html, unresolved, toc } = render(text, { ids: new Set(pages.map((p) => p.id)), map, self: id });
-    const editUrl = !forDM ? null : meta.edit || (WIKI_URL && !meta.src ? `${WIKI_URL}/${id}` : null);
+    const { html, unresolved, toc } = render(text, { map, self: id });
+    const editUrl = forDM ? meta.edit || null : null;
     return { status: 200, id, title: meta.title, html, unresolved, toc, tags: parseTags(text), editUrl, stale };
   } catch (err) {
     return { status: err.status || 502, error: errMsg(err) };
   }
 }
 
-/**
- * Ambil file/gambar dari Outline untuk ditampilkan di tracker (pemain tidak punya akun Outline).
- * Hanya file yang bisa dibaca user "Pemain" di Outline.
- * @returns {Promise<Response|null>}
- */
-async function file(id) {
-  if (MODE !== 'outline' || !/^[0-9a-f-]{36}$/.test(id)) return null;
-  const first = await fetch(`${OUTLINE_URL}/api/attachments.redirect?id=${id}`, {
-    headers: OUTLINE_HEADERS,
-    redirect: 'manual',
-    signal: AbortSignal.timeout(15000),
-  });
-  if (first.ok) return first;
-  const loc = first.headers.get('location');
-  if (first.status < 300 || first.status >= 400 || !loc) return null;
-  // Alamat file (bertanda tangan) diarahkan ke jaringan internal, bukan lewat internet.
-  const target = new URL(loc, OUTLINE_URL);
-  const internal = new URL(OUTLINE_URL);
-  if (WIKI_URL && target.origin === new URL(WIKI_URL).origin) { target.protocol = internal.protocol; target.host = internal.host; }
-  if (target.origin !== internal.origin) return null; // hanya file dari Outline sendiri
-  const r = await fetch(target, { headers: { 'X-Forwarded-Proto': 'https' }, signal: AbortSignal.timeout(15000) });
-  return r.ok ? r : null;
-}
-
-module.exports = { render, page, tree, file, resolve, clearCache, index, parseTags, WIKI_URL, MODE };
+module.exports = { render, page, tree, resolve, clearCache, index, parseTags };

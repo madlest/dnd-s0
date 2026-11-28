@@ -438,27 +438,6 @@ function statusBulk(user, p) {
   return { broadcast: ALL, message: `Status diubah untuk ${done.length} target.${skipped.length ? ` Dilewati: ${skipped.join('; ')}.` : ''}` };
 }
 
-// ===== Kode khusus wiki (Kontributor) — DM saja =====
-
-/** Buat kode Kontributor baru: hanya bisa login ke wiki untuk mengedit. */
-function wikiUserAdd(user, p) {
-  requireDM(user);
-  const name = cleanText(p.name, 40, 'Nama');
-  if (stmt.wikiUserByName.get(name)) throw new ActionError(`Nama "${name}" sudah dipakai.`);
-  stmt.wikiUserInsert.run(newUniqueCode(), name);
-  return DM_ONLY;
-}
-
-/** Hapus kode Kontributor. Kodenya langsung tidak bisa dipakai login lagi. */
-function wikiUserRemove(user, p) {
-  requireDM(user);
-  db.transaction(() => {
-    stmt.wikiUserDelete.run(p.id);
-    stmt.deleteOrphanSessions.run();
-  })();
-  return DM_ONLY;
-}
-
 // ===== Log (DM) =====
 
 /**
@@ -914,7 +893,6 @@ module.exports = {
   logRemove,
   encCreate, encEdit, encDelete, encAddChar, enemyMove, encRemovePart, encSetInitiative, encStart, encNext, encPrev, encEnd, encAction,
   actionReport, reportResolve,
-  wikiUserAdd, wikiUserRemove,
   cast, adjust, useItem, setItemQty,
   enemyAdd, enemyAdjust, enemyEdit, enemyRemove,
   statusAdd, statusUpdate, statusRemove, statusBulk,

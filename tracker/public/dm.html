@@ -187,17 +187,6 @@
             <ul class="archive-list" id="archiveList"></ul>
           </details>
 
-          <div id="wikiUsersSection" hidden>
-          <div class="section-title">Akses wiki (Kontributor)</div>
-          <div class="card wiki-users">
-            <p class="muted small">Kode ini hanya bisa dipakai untuk login & mengedit wiki. Pemain tidak bisa mengedit wiki. DM login wiki dengan kode DM.</p>
-            <ul id="wikiUsers"></ul>
-            <form class="enemy-add" id="wikiForm">
-              <label class="grow">Nama <input name="name" required maxlength="40" placeholder="Nama kontributor"></label>
-              <button type="submit" class="primary">Buat kode</button>
-            </form>
-          </div>
-          </div>
         </section>
       </div>
 
@@ -534,8 +523,6 @@
       const charNames = Object.fromEntries(state.characters.map((c) => [c.id, c.char_name || c.id]));
       renderLog($('log'), state.log, { showChar: true, charNames, onDelete: (e) => send('logRemove', { id: e.id }) });
       $('logClear').hidden = !state.log.length;
-      $('wikiUsersSection').hidden = !state.wikiLogin;
-      renderWikiUsers(state.wikiUsers);
       renderSync(state.sync);
       renderClassList(state.classlist);
     }
@@ -733,27 +720,6 @@
       if ($('encCharSelect').value) send('encAddChar', { id: encId(), charId: $('encCharSelect').value });
     });
     twoClick($('encDelete'), 'Hapus encounter', 'Yakin? Musuhnya ikut terhapus', () => send('encDelete', { id: encId() }));
-
-    // Daftar Kontributor wiki. Hapus = klik dua kali.
-    let wikiKey = '';
-    function renderWikiUsers(users) {
-      const key = JSON.stringify(users);
-      if (key === wikiKey) return;
-      wikiKey = key;
-      const ul = $('wikiUsers');
-      if (!users.length) { ul.replaceChildren(el('li', { class: 'muted small' }, 'Belum ada kontributor.')); return; }
-      ul.replaceChildren(...users.map((u) => {
-        const del = el('button', { type: 'button', class: 'ghost danger small' }, 'Hapus');
-        twoClick(del, 'Hapus', 'Yakin?', () => send('wikiUserRemove', { id: u.id }));
-        return el('li', {}, el('span', { class: 'grow' }, u.name), el('code', {}, u.code), del);
-      }));
-    }
-
-    $('wikiForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const f = e.target;
-      if (await send('wikiUserAdd', { name: f.elements.name.value })) f.reset();
-    });
 
     $('enemyForm').addEventListener('submit', async (e) => {
       e.preventDefault();
