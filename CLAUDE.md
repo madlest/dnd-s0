@@ -1,7 +1,7 @@
 # CLAUDE.md — DnD S0 Tracker
 
 Panduan untuk Claude saat bekerja di repo ini. Baca sampai habis sebelum mengubah kode. Gambaran umum untuk manusia ada di `README.md`.
-Keadaan terakhir: **2026-11-29** (semua fitur di bawah sudah di-deploy ke VM, 347 uji lulus). Daftar revisi berikutnya: `TODO.md`.
+Keadaan terakhir: **2026-11-29 malam** — semua fitur di bawah sudah di-deploy ke VM & di-push (commit terakhir `ad3e67a`), **425 uji lulus**, tidak ada perubahan tertunda. Urutan kerja berikutnya: `TODO.md` (berikutnya **nomor 2: skill milik karakter / tahap 3** `docs/rencana-database.md`). Cadangan DB di VM: `~/dnd-s0/backups/` (backup **hanya saat perlu**, mis. sebelum deploy yang membawa migrasi — bukan harian; keputusan pemilik repo). Kode Admin produksi: `~/dnd-s0/admin-code.txt` di VM (jangan tampilkan di chat).
 
 ## Tentang proyek
 
@@ -21,6 +21,8 @@ Web app tracker karakter untuk campaign D&D homebrew **DnD S0**. Sistemnya memak
 - **Tanya dulu sebelum deploy / mengubah apa pun di VM** (nginx, firewall, service, container). Hapus data permanen hanya dengan "ya, hapus" yang jelas.
 - Commit & push ke GitHub boleh setelah fitur selesai dan uji lulus (selama ini selalu diminta/diizinkan).
 - Uji di browser: pakai **satu** alamat lokal `http://127.0.0.1:8792`, jangan ganti-ganti port/host.
+- **Cek tampilan dengan screenshot** setiap mengubah UI (pemilik repo menilai kerapian/kesejajaran secara visual). Claude in Chrome sering tidak tersedia → pakai **Brave headless** lewat skrip CDP di scratchpad (lihat memori `ui-screenshots-brave`), ukuran 1440×900 dan HP 390×844.
+- Server demo laptop WAJIB dijalankan dengan Node 26 (`export PATH="$HOME/.local/opt/node/bin:$PATH"`); dengan Node 18 bawaan, demo langsung mati (better-sqlite3).
 
 ## Sumber data aturan (HackMD)
 
