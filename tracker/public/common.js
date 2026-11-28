@@ -267,7 +267,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
           opts.dm && el('button', { type: 'button', text: '−', 'aria-label': `Kurangi ${r.item}`, onclick: () => send('setItemQty', { charId: ch.id, item: r.item, qty: r.qty - 1 }) }),
           opts.dm && el('button', { type: 'button', text: '+', 'aria-label': `Tambah ${r.item}`, onclick: () => send('setItemQty', { charId: ch.id, item: r.item, qty: r.qty + 1 }) }),
           usable && el('button', {
-            type: 'button', class: 'use', text: def && def.healHp ? `Pakai (+${def.healHp} HP)` : 'Pakai',
+            type: 'button', class: 'use', text: def && def.useEffect ? `Pakai (${def.useEffect.replace(/; /g, ', ')})` : 'Pakai',
             onclick: async () => { if (await send('useItem', { charId: ch.id, item: r.item })) toast(`${r.item} dipakai.`); },
           }),
         ),

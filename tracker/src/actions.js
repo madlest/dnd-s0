@@ -168,8 +168,10 @@ const ALL = Symbol('all');
 // ===== Inventory =====
 
 /**
- * Pakai 1 item. Pemain (miliknya) atau DM. Item dengan healHp langsung menambah HP.
- * Item "Habis Dipakai" = Tidak (mis. alat) tidak berkurang jumlahnya.
+ * Pakai 1 item. Pemain (miliknya) atau DM. "Efek Pakai" item langsung diterapkan ke pemakai:
+ * ±HP / ±MP (dibatasi 0..maks), pasang/lepas status. Item "Habis Dipakai" = Tidak (mis. alat) tidak berkurang.
+ * Kalau satu efek gagal (mis. status khusus class lain), pemakaian dibatalkan seluruhnya.
+ * TODO(rules): overheal / Temp HP belum ada aturannya.
  */
 function useItem(user, p) {
   const ch = charIn(user, p.charId);
@@ -185,14 +187,24 @@ function useItem(user, p) {
     if (consume && row.qty === 1) stmt.invDelete.run(ch.id, name);
     else if (consume) stmt.invSet.run(ch.id, name, row.qty - 1);
 
-    let change = consume ? `${name} -1` : `${name} (tidak habis)`;
-    if (def && def.healHp) {
-      const fresh = stmt.getChar.get(ch.id);
-      const hp = Math.min(fresh.hp_max, fresh.hp + def.healHp);
-      stmt.setHpMp.run({ id: ch.id, hp, mp: fresh.mp });
-      change += `, +${hp - fresh.hp} HP (${fresh.hp} → ${hp})`;
+    const parts = [consume ? `${name} -1` : `${name} (tidak habis)`];
+    for (const e of (def && def.effects) || []) {
+      if (e.type === 'hp' || e.type === 'mp') {
+        const fresh = stmt.getChar.get(ch.id);
+        const before = fresh[e.type];
+        const after = Math.max(0, Math.min(fresh[`${e.type}_max`], before + e.amount));
+        stmt.setHpMp.run({ id: ch.id, hp: fresh.hp, mp: fresh.mp, [e.type]: after });
+        const label = e.type.toUpperCase();
+        parts.push(`${after - before >= 0 ? '+' : ''}${after - before} ${label} (${before} → ${after})`);
+      } else if (e.type === 'status+') {
+        statusAdd(user, { target: 'char', id: ch.id, status: e.status, turns: e.turns });
+        parts.push(`+${e.status}${e.turns ? ` ${e.turns}t` : ''}`);
+      } else if (e.type === 'status-') {
+        const st = stmt.statusFind.get('char', ch.id, e.status);
+        if (st) { stmt.statusDelete.run(st.id); parts.push(`−${e.status}`); }
+      }
     }
-    stmt.insertLog.run(cid(user), ch.id, actorName(user), `Pakai ${name}`, change);
+    stmt.insertLog.run(cid(user), ch.id, actorName(user), `Pakai ${name}`, parts.join(', '));
     return ch.id;
   })();
 }

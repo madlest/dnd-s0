@@ -41,6 +41,28 @@ module.exports = async (t) => {
   await p1.emit2('useItem', { charId: 'K1', item: 'Jimat Kakek' });
   check('item "Habis Dipakai = Tidak" tidak berkurang', (p1.last().inventory.find((i) => i.item === 'Jimat Kakek') || {}).qty === 1);
 
+  // ===== Efek Pakai =====
+  check('efek pakai tidak dikenal ditolak', /tidak dikenal/.test((await dm.emit2('defSave', { kind: 'item', values: { name: 'Aneh', useEffect: '+5 emas' } })).error || ''));
+  check('status di efek pakai harus ada di daftar', /tidak ada di daftar/.test((await dm.emit2('defSave', { kind: 'item', values: { name: 'Aneh', useEffect: '+Kebal Dewa 2t' } })).error || ''));
+  await dm.emit2('defSave', { kind: 'item', values: { name: 'Ramuan Campur', useEffect: '+15 hp ; -5 MP; +stun 1t' } });
+  check('efek pakai dirapikan (huruf, nama status)', item('Ramuan Campur')?.useEffect === '+15 HP; -5 MP; +Stun 1t');
+  await dm.emit2('adjust', { charId: 'K1', stat: 'hp', mode: 'set', value: 10 });
+  await dm.emit2('adjust', { charId: 'K1', stat: 'mp', mode: 'set', value: 3 });
+  await dm.emit2('setItemQty', { charId: 'K1', item: 'Ramuan Campur', qty: 2 });
+  await p1.emit2('useItem', { charId: 'K1', item: 'Ramuan Campur' });
+  const ch = p1.last().character;
+  check('Pakai: +15 HP, −5 MP (dibatasi 0), pasang Stun 1t', ch.hp === 25 && ch.mp === 0 &&
+    p1.last().statuses.some((x) => x.status === 'Stun' && x.turns === 1) && p1.last().inventory.find((i) => i.item === 'Ramuan Campur').qty === 1);
+  check('log pemakaian menyebut semua efek', p1.last().log.some((l) => l.action === 'Pakai Ramuan Campur' && /\+15 HP/.test(l.change) && /MP/.test(l.change) && /Stun/.test(l.change)));
+  check('status tidak bertumpuk sudah aktif → pemakaian dibatalkan utuh', !!(await p1.emit2('useItem', { charId: 'K1', item: 'Ramuan Campur' })).error &&
+    p1.last().inventory.find((i) => i.item === 'Ramuan Campur').qty === 1 && p1.last().character.hp === 25);
+  await dm.emit2('defSave', { kind: 'item', id: item('Ramuan Campur').id, values: { useEffect: '-Stun' } });
+  await p1.emit2('useItem', { charId: 'K1', item: 'Ramuan Campur' });
+  check('efek "-Status" melepas status', !p1.last().statuses.some((x) => x.status === 'Stun'));
+  await dm.emit2('defDelete', { kind: 'item', id: item('Ramuan Campur').id });
+  await dm.emit2('adjust', { charId: 'K1', stat: 'hp', mode: 'set', value: 999 });
+  await dm.emit2('adjust', { charId: 'K1', stat: 'mp', mode: 'set', value: 999 });
+
   // ===== Ganti nama → inventori ikut =====
   await dm.emit2('defSave', { kind: 'item', id: j.id, values: { name: 'Jimat Nenek' } });
   await wait();
@@ -59,7 +81,7 @@ module.exports = async (t) => {
 
   // ===== Impor CSV (baris diurai di browser) =====
   const imp = await dm.emit2('defImport', { kind: 'item', rows: [
-    { Nama: 'Air Mineral Botol', 'Pulih HP': '1', Deskripsi: 'Bisa langsung diminum.' },
+    { Nama: 'Air Mineral Botol', 'Pulih HP': '1', Deskripsi: 'Bisa langsung diminum.' }, // kolom lama Pulih HP → "+1 HP"
     { Nama: 'Kolom Lama', Efek: 'kolom Efek lama tetap terbaca' },
     { Nama: 'Jimat Nenek', Harga: '200' },
     { Nama: 'Salah', 'Pulih HP': 'x' },
@@ -67,6 +89,7 @@ module.exports = async (t) => {
     { Nama: 'air mineral botol' },
   ] });
   check('impor: baru + diperbarui + yang salah dilewati', imp.ok && imp.data.added === 2 && imp.data.updated === 1 && item('Kolom Lama')?.effect === 'kolom Efek lama tetap terbaca' && imp.data.errors.length === 3);
+  check('kolom lama Pulih HP → Efek Pakai', item('Air Mineral Botol').useEffect === '+1 HP');
   check('impor hanya mengubah kolom yang ada di file', item('Jimat Nenek').price === 200 && item('Jimat Nenek').lore === 'Bau kemenyan.');
   await dm.emit2('defImport', { kind: 'item', rows: [{ Nama: 'Jimat Nenek', Harga: '', Lore: '' }] });
   check('impor: sel kosong tidak menghapus isi lama', item('Jimat Nenek').price === 200 && item('Jimat Nenek').lore === 'Bau kemenyan.');

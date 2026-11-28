@@ -707,3 +707,4 @@ label.check { display: inline-flex; flex-direction: row; align-items: center; ga
 .data-import { margin-bottom: 12px; border-color: var(--mp); }
 .chip.vis-terkunci { color: var(--accent); }
 .chip.vis-dm { color: var(--hp); }
+.use-eff { font-size: 12px; color: var(--accent); white-space: nowrap; }

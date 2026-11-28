@@ -35,14 +35,20 @@ db.exec(`
   );
   CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `);
+// Efek Pakai (2026-11-29): teks efek otomatis saat item dipakai, mis. "+15 HP; +10 MP; +Regen 2t; -Racun".
+// Menggantikan "Pulih HP" (heal_hp lama → "+N HP"; heal_hp tetap diisi jumlah HP untuk penanda wiki lama).
+if (!db.prepare('PRAGMA table_info(item_defs)').all().some((c) => c.name === 'use_effect')) {
+  db.exec("ALTER TABLE item_defs ADD COLUMN use_effect TEXT NOT NULL DEFAULT ''");
+  db.exec("UPDATE item_defs SET use_effect = '+' || heal_hp || ' HP' WHERE heal_hp > 0");
+}
 
 const q = {
   items: db.prepare('SELECT * FROM item_defs WHERE world_id = ? ORDER BY name COLLATE NOCASE'),
   item: db.prepare('SELECT * FROM item_defs WHERE id = ?'),
   itemByName: db.prepare('SELECT * FROM item_defs WHERE world_id = ? AND name = ? COLLATE NOCASE'),
-  itemInsert: db.prepare(`INSERT INTO item_defs (world_id, name, category, effect, heal_hp, usable, consumable, price, lore, lore_visibility, contributor, evolves_to, evolve_note, tags)
-    VALUES (@world_id, @name, @category, @effect, @heal_hp, @usable, @consumable, @price, @lore, @lore_visibility, @contributor, @evolves_to, @evolve_note, @tags)`),
-  itemUpdate: db.prepare(`UPDATE item_defs SET name = @name, category = @category, effect = @effect, heal_hp = @heal_hp, usable = @usable,
+  itemInsert: db.prepare(`INSERT INTO item_defs (world_id, name, category, effect, use_effect, heal_hp, usable, consumable, price, lore, lore_visibility, contributor, evolves_to, evolve_note, tags)
+    VALUES (@world_id, @name, @category, @effect, @use_effect, @heal_hp, @usable, @consumable, @price, @lore, @lore_visibility, @contributor, @evolves_to, @evolve_note, @tags)`),
+  itemUpdate: db.prepare(`UPDATE item_defs SET name = @name, category = @category, effect = @effect, use_effect = @use_effect, heal_hp = @heal_hp, usable = @usable,
     consumable = @consumable, price = @price, lore = @lore, lore_visibility = @lore_visibility, contributor = @contributor,
     evolves_to = @evolves_to, evolve_note = @evolve_note, tags = @tags WHERE id = @id`),
   itemDelete: db.prepare('DELETE FROM item_defs WHERE id = ?'),
@@ -67,13 +73,64 @@ const q = {
 
 class DefError extends Error {}
 
+// ===== Efek Pakai =====
+// Bagian dipisah ";" (atau baris baru). Bentuk yang dikenal:
+//   +15 HP / -5 HP / +10 MP / -3 MP   → ubah HP/MP pemakai (dibatasi 0..maks)
+//   +Regen 2t / +Regen                → pasang status (turn opsional; status harus ada di daftar dunia)
+//   -Racun                            → lepas status
+// TODO(rules): dadu (mis. "+1d6 HP") belum dihitung otomatis — tulis di Deskripsi, ubah HP manual.
+const RES_RE = /^([+-])\s*(\d{1,4})\s*(HP|MP)$/i;
+const ST_ADD_RE = /^\+\s*(.+?)(?:\s+(\d{1,2})\s*t(?:urn)?)?$/i;
+const ST_DEL_RE = /^-\s*(.+)$/;
+
+/** Urai teks Efek Pakai (tanpa memeriksa nama status). */
+function parseEffects(text) {
+  const out = [];
+  for (const raw of String(text || '').split(/[;\n]+/)) {
+    const part = raw.trim();
+    if (!part) continue;
+    let m = RES_RE.exec(part);
+    if (m) { out.push({ type: m[3].toLowerCase(), amount: Number(m[2]) * (m[1] === '-' ? -1 : 1) }); continue; }
+    // Angka + satuan selain HP/MP (mis. "+5 emas", "+1d6 HP") belum didukung.
+    if (/^[+-]\s*\d/.test(part)) { out.push({ type: 'bad', text: part }); continue; }
+    m = ST_ADD_RE.exec(part);
+    if (m) { out.push({ type: 'status+', status: m[1].trim(), turns: m[2] ? Number(m[2]) : null }); continue; }
+    m = ST_DEL_RE.exec(part);
+    if (m) { out.push({ type: 'status-', status: m[1].trim() }); continue; }
+    out.push({ type: 'bad', text: part });
+  }
+  return out;
+}
+
+/** Teks rapi dari efek: "+15 HP; +Regen 2t". */
+function effectsText(list) {
+  return list.map((e) => (e.type === 'hp' || e.type === 'mp' ? `${e.amount > 0 ? '+' : ''}${e.amount} ${e.type.toUpperCase()}`
+    : e.type === 'status+' ? `+${e.status}${e.turns ? ` ${e.turns}t` : ''}` : `-${e.status}`)).join('; ');
+}
+
+/** Periksa & rapikan Efek Pakai untuk disimpan. Nama status diganti ke nama di daftar dunia. */
+function cleanUseEffect(worldId, text) {
+  const list = parseEffects(txt(text, 300, 'Efek pakai'));
+  for (const e of list) {
+    if (e.type === 'bad') throw new DefError(`Efek pakai "${e.text}" tidak dikenal (angka hanya untuk HP/MP; dadu belum didukung). Contoh: +15 HP; +10 MP; +Regen 2t; -Racun`);
+    if (e.type === 'status+' || e.type === 'status-') {
+      const st = q.statusByName.get(worldId, e.status);
+      if (!st) throw new DefError(`Status "${e.status}" di efek pakai tidak ada di daftar status dunia ini.`);
+      e.status = st.name;
+    }
+  }
+  return { text: effectsText(list), hp: list.filter((e) => e.type === 'hp').reduce((a, e) => a + e.amount, 0) };
+}
+
 // ===== Bentuk data untuk aplikasi (sama dengan bentuk lama di rules.js, plus kolom baru) =====
 
 const splitList = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
 
 function itemOut(r) {
   return {
-    id: r.id, name: r.name, category: r.category, effect: r.effect, healHp: r.heal_hp,
+    id: r.id, name: r.name, category: r.category, effect: r.effect,
+    useEffect: r.use_effect, effects: parseEffects(r.use_effect).filter((e) => e.type !== 'bad'),
+    healHp: Math.max(0, r.heal_hp), // jumlah HP dari Efek Pakai (penanda wiki {{Item.X.PulihHP}})
     usable: !!r.usable, notUsable: !r.usable, consumable: !!r.consumable, price: r.price,
     lore: r.lore, loreVisibility: r.lore_visibility, contributor: r.contributor,
     evolvesTo: r.evolves_to, evolveNote: r.evolve_note, tags: splitList(r.tags),
@@ -138,7 +195,7 @@ function importLegacy(worldId) {
     for (const it of raw.items || []) {
       if (q.itemByName.get(worldId, it.name)) continue;
       q.itemInsert.run({
-        world_id: worldId, name: it.name, category: '', effect: it.effect || '', heal_hp: it.healHp || 0,
+        world_id: worldId, name: it.name, category: '', effect: it.effect || '', use_effect: it.healHp ? `+${it.healHp} HP` : '', heal_hp: it.healHp || 0,
         usable: it.notUsable ? 0 : 1, consumable: it.notUsable ? 0 : 1, price: null, lore: '', lore_visibility: 'semua',
         contributor: '', evolves_to: '', evolve_note: '', tags: '',
       });
@@ -189,12 +246,13 @@ function visibility(v) {
 const cleanTags = (v) => splitList(txt(v, 200, 'Tag')).map((t) => t.replace(/^#/, '').toLowerCase()).filter((t, i, a) => a.indexOf(t) === i).join(', ');
 
 /**
- * Nilai item dari form/CSV. Kunci boleh nama kolom (CSV: "Nama", "Pulih HP", …) atau nama field (name, healHp, …).
+ * Nilai item dari form/CSV. Kunci boleh nama kolom (CSV: "Nama", "Efek Pakai", …) atau nama field (name, useEffect, …).
+ * Kolom lama "Pulih HP" (angka) masih diterima → "+N HP".
  * Kolom yang tidak ada → nilai lama (cur) atau bawaan.
  */
 // "Efek" = nama lama kolom Deskripsi (CSV/Sheet lama tetap terbaca).
 const ITEM_COLS = {
-  name: ['name', 'Nama'], category: ['category', 'Kategori'], effect: ['effect', 'Deskripsi', 'Efek'], healHp: ['healHp', 'Pulih HP'],
+  name: ['name', 'Nama'], category: ['category', 'Kategori'], effect: ['effect', 'Deskripsi', 'Efek'], useEffect: ['useEffect', 'Efek Pakai'], healHp: ['healHp', 'Pulih HP'],
   usable: ['usable', 'Bisa Dipakai'], consumable: ['consumable', 'Habis Dipakai'], price: ['price', 'Harga'],
   lore: ['lore', 'Lore'], loreVisibility: ['loreVisibility', 'Visibilitas Lore'], contributor: ['contributor', 'Dititipkan Oleh'],
   evolvesTo: ['evolvesTo', 'Berevolusi Jadi'], evolveNote: ['evolveNote', 'Syarat Evolusi'], tags: ['tags', 'Tag'],
@@ -219,7 +277,14 @@ function itemRow(worldId, values, cur) {
     name: has('name') || !cur ? txt(v.name, 60, 'Nama item', true) : cur.name,
     category: has('category') ? txt(v.category, 40, 'Kategori') : cur?.category ?? '',
     effect: has('effect') ? txt(v.effect, 300, 'Deskripsi') : cur?.effect ?? '',
-    heal_hp: has('healHp') ? int(v.healHp, 0, 9999, 'Pulih HP', 0) : cur?.heal_hp ?? 0,
+    ...(() => {
+      let text;
+      if (has('useEffect')) text = v.useEffect;
+      else if (has('healHp')) { const n = int(v.healHp, 0, 9999, 'Pulih HP', 0); text = n ? `+${n} HP` : ''; }
+      else return { use_effect: cur?.use_effect ?? '', heal_hp: cur?.heal_hp ?? 0 };
+      const c = cleanUseEffect(worldId, text);
+      return { use_effect: c.text, heal_hp: c.hp };
+    })(),
     usable: (has('usable') ? bool(v.usable, 'Bisa Dipakai', true) : cur ? !!cur.usable : true) ? 1 : 0,
     consumable: (has('consumable') ? bool(v.consumable, 'Habis Dipakai', true) : cur ? !!cur.consumable : true) ? 1 : 0,
     price: has('price') ? int(v.price, 0, 9999999, 'Harga', null) : cur?.price ?? null,
@@ -340,14 +405,14 @@ function importRows(kind, worldId, rows) {
 
 // ===== Salinan ke Google Sheet / CSV: judul kolom & baris =====
 
-const ITEM_HEADERS = ['Nama', 'Kategori', 'Deskripsi', 'Pulih HP', 'Bisa Dipakai', 'Habis Dipakai', 'Harga', 'Lore', 'Visibilitas Lore', 'Dititipkan Oleh', 'Berevolusi Jadi', 'Syarat Evolusi', 'Tag'];
+const ITEM_HEADERS = ['Nama', 'Kategori', 'Deskripsi', 'Efek Pakai', 'Bisa Dipakai', 'Habis Dipakai', 'Harga', 'Lore', 'Visibilitas Lore', 'Dititipkan Oleh', 'Berevolusi Jadi', 'Syarat Evolusi', 'Tag'];
 const STATUS_HEADERS = ['Nama', 'Kategori', 'Deskripsi', 'Maks Stack', 'Class'];
 const yaTidak = (b) => (b ? 'Ya' : 'Tidak');
 const VIS_OUT = { semua: 'Semua', dm: 'DM', terkunci: 'Terkunci' };
 
 function exportRows(kind, worldId) {
   if (kind === 'item') {
-    return items(worldId).map((i) => [i.name, i.category, i.effect, i.healHp || '', yaTidak(i.usable), yaTidak(i.consumable),
+    return items(worldId).map((i) => [i.name, i.category, i.effect, i.useEffect, yaTidak(i.usable), yaTidak(i.consumable),
       i.price ?? '', i.lore, VIS_OUT[i.loreVisibility], i.contributor, i.evolvesTo, i.evolveNote, i.tags.join(', ')]);
   }
   return statuses(worldId).map((s) => [s.name, s.category, s.desc, s.maxStack ?? '', s.classes.join(', ')]);
@@ -355,5 +420,5 @@ function exportRows(kind, worldId) {
 
 module.exports = {
   items, playerItems, statuses, getItem, getStatus, worldOfCampaign, importLegacy,
-  save, remove, importRows, exportRows, ITEM_HEADERS, STATUS_HEADERS, DefError,
+  save, remove, importRows, exportRows, parseEffects, ITEM_HEADERS, STATUS_HEADERS, DefError,
 };
