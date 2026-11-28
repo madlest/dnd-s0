@@ -1,0 +1,94 @@
+# Rencana Database (multi-campaign)
+
+Keputusan pemilik repo (2026-11-29):
+
+- Mesin: **tetap SQLite** (better-sqlite3), skema dirombak. Dirancang supaya bisa pindah ke PostgreSQL nanti.
+- **Data diedit di tracker** (halaman admin). Google Sheet hanya **ekspor satu arah** (salinan/backup).
+- **Satu tracker, banyak campaign.** Kode login terikat ke satu campaign.
+
+- **Setiap DM boleh membuat campaign baru** (otomatis jadi DM di sana, dengan kode DM baru). **Admin** (pemilik situs) melihat & mengelola semua campaign (daftar, arsip, buat kode DM).
+- **Kode login terpisah per campaign**, format baru: **huruf awal peran + 5 karakter huruf/angka** — `A` Admin, `D` DM, `P` Pemain (mis. `D7KQ2M`, `P3XH9A`). Tanpa huruf mirip (O/0, I/1/L). **Semua kode lama diganti** saat tahap 1 dideploy (kode lama langsung tidak berlaku).
+- **Satu mata uang per campaign** dulu (nama + singkatan diatur per campaign).
+- **Atribut awal DnD S0**: STR, DEX, CON, INT, WIS, CHA (substat menyusul; campaign lain bisa beda).
+- **Peran Kontributor, mode wiki Outline/HedgeDoc, dan `oauth.js` dihapus.**
+
+Status dokumen: **disetujui arah besarnya**; tahap 1 menunggu izin mulai.
+
+## Gambaran besar
+
+```
+campaigns ─┬─ access (kode login: Admin / DM / Pemain)  ── sessions
+           ├─ characters ─┬─ inventory ──(opsional)── item_defs
+           │              ├─ char_skills ───────────── skill_defs ── boost_defs / feat_defs
+           │              ├─ char_attributes ───────── attribute_defs
+           │              └─ status_active ─────────── status_defs
+           ├─ enemies ──(opsional)── enemy_defs (bestiary)
+           ├─ encounters ── encounter_participants, action_reports
+           ├─ wiki_pages
+           └─ log
+```
+
+Setiap data campaign memakai kolom `campaign_id`. Server **selalu** menyaring berdasarkan campaign dari kode login. Campaign A tidak bisa melihat atau mengubah data campaign B.
+
+## Tabel
+
+### Campaign & akses
+
+| Tabel | Kolom penting | Catatan |
+|---|---|---|
+| `campaigns` | id, slug, name, currency_name ("Gold"), currency_short ("G"), classlist_url, sheet_id, archived | Pengaturan per campaign. `classlist_url`/`sheet_id` kosong = tidak dipakai. |
+| `access` | + `campaign_id` (kosong untuk Admin), role **Admin** / DM / Pemain, kode `A`/`D`/`P` + 5 | Admin tidak terikat campaign. DM membuat campaign baru → kode DM baru untuk campaign itu. |
+
+Socket.IO: room `dm:<campaign>` dan `char:<id>`. Broadcast hanya ke campaign yang berubah.
+
+### Data master (per campaign, bisa disalin ke campaign lain)
+
+| Tabel | Kolom penting | Menggantikan |
+|---|---|---|
+| `item_defs` | name, category, effect, lore (kutipan), heal_hp, usable, consumable, price, tags | Tab Item di Sheet |
+| `status_defs` | name, group (buff / debuff / dot / class / other), desc, max_stack, classes, cap (`TODO(rules)`) | Tab Status |
+| `skill_defs` | class (kosong = umum), slot, name, mp, hp, desc, unlock_level, **extra** (Extra Skill, DM saja), source (classlist / manual) | Class Lists + tab ExtraSkill |
+| `boost_defs`, `feat_defs` | skill_id, mp, per, effect / level, effect | Class Lists |
+| `class_defs` | name, alias, group, hp_max, mp_max, ac, init, atk, def, move, reach, source | Class Lists |
+| `enemy_defs` | name, hp_max, mp_max, ac, attrs, notes, wiki_ref | (baru) — "tambah musuh dari referensi" |
+| `attribute_defs` | key, name, kind (atribut / substat), order | (baru) — daftar atribut beda per campaign |
+| `wiki_pages` | title, url, folder, order, visibility (semua / DM) | Tab Wiki |
+
+Class Lists di HackMD **tetap otomatis dibaca tiap 5 menit**, lalu disimpan ke `class_defs` / `skill_defs` dengan `source = classlist`. Skill buatan DM (`source = manual`) tidak tertimpa.
+
+### Karakter
+
+| Tabel / kolom | Isi |
+|---|---|
+| `characters` + `campaign_id`, `description`, `lore`, `money` | HP/MP/atribut **milik karakter**; class hanya nilai awal. `money` = dompet dalam mata uang campaign. |
+| `char_attributes` | char_id, key, value (atribut & substat) |
+| `char_skills` | char_id, skill_id, origin (class / dm / permintaan), state (aktif / diminta / ditolak) | Skill yang menempel ke karakter; **DM menambahkan langsung**, **pemain meminta → DM menyetujui**. |
+| `inventory` + `item_def_id` (opsional) | Item dari daftar atau item bebas (nama saja). |
+
+Tabel lain (`enemies`, `encounters`, `encounter_participants`, `action_reports`, `status_active`, `log`) hanya mendapat `campaign_id`.
+
+## Google Sheet setelah ini
+
+1. **Impor sekali**: isi tab Item, Status, ExtraSkill, Wiki, Karakter, Akses, Inventori, StatusAktif → masuk ke DB campaign "DnD S0".
+2. Sinkron dua arah **dimatikan**. Diganti **ekspor satu arah** (app → Sheet) tiap beberapa menit, kalau `sheet_id` campaign diisi.
+3. Editan di Sheet **tidak lagi** masuk ke tracker. Ini perubahan kebiasaan untuk DM.
+
+## Tahapan (tiap tahap: uji → commit → izin deploy)
+
+1. **Fondasi campaign** — tabel `campaigns`, `campaign_id` di semua tabel, kode terikat campaign, room per campaign, peran Admin, **format kode baru (semua kode diganti)**, buang Kontributor/Outline/HedgeDoc. Data lama → campaign **"DnD S0"**. Sinkron Sheet sementara tetap jalan, hanya untuk DnD S0. Tampilan: halaman login sama; DM dapat menu "Campaign" (buat campaign baru); Admin dapat daftar semua campaign.
+2. **Data master + halaman "Data" (DM)** — item, status, bestiary: tabel yang bisa dicari & diedit. Impor dari Sheet. Sheet jadi ekspor satu arah.
+3. **Class & skill di DB** — Class Lists → DB; skill buatan DM; **skill menempel ke karakter** (penugasan DM + permintaan pemain).
+4. **Karakter** — deskripsi/lore, atribut & substat (kanan atas kartu), mata uang & dompet per campaign.
+5. **Wiki per campaign** — daftar wiki di DB, akses per campaign. Lore yang bisa dibuka menyusul.
+
+Sesudah itu baru fitur di atasnya: item DB yang bisa dicari, shop, musuh dari bestiary, dan lain-lain (lihat `TODO.md`).
+
+## Keamanan data saat migrasi
+
+- Sebelum migrasi pertama di VM: **salin file database** (`sqlite3 .backup`) ke folder cadangan di volume.
+- Migrasi berjalan otomatis saat server menyala (seperti `addColumnIfMissing` sekarang), dalam satu transaksi. Kalau gagal, server berhenti dan data lama tidak berubah.
+- Usul tambahan: **backup harian** otomatis (simpan 14 hari).
+
+## Pertanyaan terbuka
+
+- Substat DnD S0 apa saja? (tahap 4)
