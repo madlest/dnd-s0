@@ -1,4 +1,5 @@
-// data-tab.js — tab "Data" di dashboard DM: daftar item & status MILIK DUNIA (dipakai semua campaign di dunia itu).
+// data-tab.js — tab "Data" di dashboard DM: daftar item, status & skill MILIK DUNIA (dipakai semua campaign di dunia itu).
+// Skill dari Class Lists / Extra Skill: isinya hanya dibaca (ubah di HackMD / Sheet); kolom milik tracker bisa diubah.
 // Cari, saring, tambah, ubah, hapus, impor/ekspor CSV. Semua pemeriksaan isian tetap di server (defs.js).
 /* global el, toast */
 
@@ -56,6 +57,46 @@ const DATA_KINDS = {
       ['classes', 'Khusus class (pisah koma)', 'text', { maxlength: 200, placeholder: 'kosong = semua; mis. Paladin' }],
     ],
     blank: {},
+  },
+  skill: {
+    label: 'Skill',
+    of: (st) => st.skillDefs,
+    headers: ['Class', 'Slot', 'Nama', 'Biaya MP', 'Biaya HP', 'Deskripsi', 'Boost', 'Feat', 'Syarat Level', 'Bisa Dipelajari', 'Class Pelajar', 'Harga Poin', 'Tag', 'Sumber'],
+    toCsv: (s) => [s.cls, s.slot, s.name, s.mp, s.hp, s.desc, s.boosts, s.feats, s.levelReq ?? '', s.learnable ? 'Ya' : 'Tidak',
+      (s.learnClasses || []).join(', '), s.learnCost, (s.tags || []).join(', '), s.sourceLabel],
+    // Dicocokkan dengan Class + Nama (nama skill boleh sama di class berbeda).
+    keyOf: (s) => `${String(s.cls ?? s.Class ?? '').toLowerCase()}/${String(s.name ?? s.Nama ?? '').toLowerCase()}`,
+    search: (s) => [s.name, s.cls, s.slot, s.desc, s.boosts, s.feats, s.sourceLabel, ...(s.tags || []), s.missing ? 'hilang' : ''].join(' '),
+    cat: (s) => s.cls || 'Umum',
+    catAll: 'Semua class',
+    columns: ['Nama', 'Class', 'Slot', 'Biaya', 'Syarat', 'Pelajari', 'Sumber'],
+    cells: (s) => [
+      el('strong', {}, s.name, s.missing ? el('span', { class: 'chip warn', title: 'Tidak ada lagi di sumbernya. Sambungkan ke skill baru atau hapus.' }, '⚠ hilang') : ''),
+      s.cls || 'Umum',
+      s.slot || '—',
+      [s.mp && `${s.mp} MP`, s.hp && `${s.hp} HP`].filter(Boolean).join(' + ') || (s.slot === 'Passive' ? '—' : '0 MP'),
+      s.levelReq ?? s.level ? `Lv ${s.levelReq ?? s.level}` : '',
+      s.learnable ? `${s.learnCost} poin` : '',
+      el('span', { class: `chip src-${s.source}` }, s.sourceLabel),
+    ],
+    // content: true = isi skill (hanya bisa diubah untuk skill buatan DM)
+    fields: [
+      ['name', 'Nama', 'text', { required: true, maxlength: 60, content: true }],
+      ['cls', 'Class', 'select', { content: true, options: (st) => [['', 'Umum (tanpa class)'], ...Object.keys(st.rules.classes).map((c) => [c, c])] }],
+      ['slot', 'Slot', 'select', { content: true, options: ['Passive', 'Cantrip 1', 'Cantrip 2', 'Spell Tier 1', 'Spell Tier 2', 'Spell Tier 3', 'Lainnya'].map((x) => [x, x]) }],
+      ['mp', 'Biaya MP', 'number', { min: 0, max: 999, content: true }],
+      ['hp', 'Biaya HP', 'number', { min: 0, max: 999, content: true }],
+      ['levelReq', 'Syarat level', 'number', { min: 1, max: 99, placeholder: 'langsung terbuka' }],
+      ['learnCost', 'Harga skill point', 'number', { min: 0, max: 99 }],
+      ['tags', 'Tag (pisah koma)', 'text', { maxlength: 200 }],
+      ['learnClasses', 'Class pelajar (pisah koma)', 'text', { maxlength: 300, placeholder: 'kosong = semua class' }],
+      ['learnable', 'Bisa dipelajari (muncul di "Pelajari skill")', 'check'],
+      ['desc', 'Deskripsi', 'textarea', { maxlength: 2000, rows: 3, content: true }],
+      ['boosts', 'Boost (satu per baris)', 'textarea', { rows: 2, content: true, placeholder: '(+10 MP) Target terkena Stun\n(Per 10 MP) +1 pukulan' }],
+      ['feats', 'Feat (satu per baris)', 'textarea', { rows: 2, content: true, placeholder: 'Level 3: efek feat' }],
+    ],
+    blank: { source: 'manual', slot: 'Cantrip 1', mp: 0, hp: 0, learnCost: 1 },
+    canDelete: (s) => s.source === 'manual' || s.missing,
   },
 };
 
@@ -143,7 +184,13 @@ function createDataTab(host, send) {
     drawImport();
   });
 
-  const list = () => (state ? (kind === 'item' ? state.rules.items : state.rules.statuses) || [] : []);
+  const list = () => {
+    if (!state) return [];
+    const d = DATA_KINDS[kind];
+    return (d.of ? d.of(state) : kind === 'item' ? state.rules.items : state.rules.statuses) || [];
+  };
+  const catOf = (x) => (DATA_KINDS[kind].cat ? DATA_KINDS[kind].cat(x) : x.category || '');
+  const keyOf = (x) => (DATA_KINDS[kind].keyOf ? DATA_KINDS[kind].keyOf(x) : String(x.name ?? x.Nama ?? '').toLowerCase());
 
   function exportCsv() {
     const d = DATA_KINDS[kind];
@@ -157,11 +204,12 @@ function createDataTab(host, send) {
     if (!pendingImport) { importHost.replaceChildren(); return; }
     const p = pendingImport;
     const d = DATA_KINDS[p.kind];
-    const names = new Set(list().map((x) => x.name.toLowerCase()));
-    const upd = p.rows.filter((r) => names.has(String(r.Nama || '').toLowerCase())).length;
+    const names = new Set(list().filter((x) => !x.missing).map(keyOf));
+    const upd = p.rows.filter((r) => names.has(keyOf(r))).length;
     importHost.replaceChildren(el('div', { class: 'card data-import' },
       el('p', {}, el('strong', {}, `Impor ${d.label}: ${p.name}`)),
-      el('p', { class: 'small' }, `${p.rows.length} baris · ${p.rows.length - upd} baru · ${upd} memperbarui ${d.label.toLowerCase()} yang namanya sama (hanya sel yang terisi; sel kosong = tidak diubah).`),
+      el('p', { class: 'small' }, `${p.rows.length} baris · ${p.rows.length - upd} baru · ${upd} memperbarui ${d.label.toLowerCase()} yang ${p.kind === 'skill' ? 'class & namanya' : 'namanya'} sama (hanya sel yang terisi; sel kosong = tidak diubah).`),
+      p.kind === 'skill' ? el('p', { class: 'small muted' }, 'Skill dari Class Lists / Extra Skill: hanya kolom Syarat Level, Bisa Dipelajari, Class Pelajar, Harga Poin & Tag yang dipakai. Yang tidak cocok jadi skill buatan DM.') : '',
       p.unknown.length ? el('p', { class: 'small muted' }, `Kolom tidak dikenal (diabaikan): ${p.unknown.join(', ')}`) : '',
       el('p', { class: 'small muted' }, `Kolom yang dikenal: ${d.headers.join(', ')}. Ya/Tidak untuk kolom pilihan.`),
       el('div', { class: 'admin-actions' },
@@ -176,29 +224,52 @@ function createDataTab(host, send) {
     editing = { id: row ? row.id : null };
     const d = DATA_KINDS[kind];
     const cur = row || d.blank;
+    const readOnly = kind === 'skill' && cur.source !== 'manual'; // isi skill Class Lists / Extra Skill hanya dibaca
     const inputs = {};
-    const fields = d.fields.map(([key, label, type, opt = {}]) => {
+    const fields = d.fields.filter(([key]) => !(readOnly && ['boosts', 'feats'].includes(key))).map(([key, label, type, opt = {}]) => {
       let input;
       const v = cur[key];
       if (type === 'textarea') input = el('textarea', { rows: opt.rows || 2, maxlength: opt.maxlength, placeholder: opt.placeholder || '' }, v ?? '');
       else if (type === 'check') input = el('input', { type: 'checkbox', checked: v ? true : null });
       else if (type === 'select') {
-        input = el('select', {}, opt.options.map(([val, txt]) => el('option', { value: val }, txt)));
-        input.value = v || opt.options[0][0];
+        const base = typeof opt.options === 'function' ? opt.options(state) : opt.options;
+        const opts = v && !base.some(([val]) => val === v) ? [...base, [v, v]] : base; // mis. slot "Extra Skill" (hanya dibaca)
+        input = el('select', {}, opts.map(([val, txt]) => el('option', { value: val }, txt)));
+        input.value = v ?? opts[0][0];
       } else {
         input = el('input', { type, maxlength: opt.maxlength, min: opt.min, max: opt.max, placeholder: opt.placeholder || '', required: opt.required || null,
           value: Array.isArray(v) ? v.join(', ') : v ?? '' });
       }
       inputs[key] = input;
-      if (opt.list) {
+      if (readOnly && opt.content) { input.disabled = true; input.title = `Ubah di ${cur.source === 'extra' ? 'tab ExtraSkill Sheet' : 'note Class Lists (HackMD)'}`; }
+      if (opt.list && !input.disabled) {
         const wrapBox = el('span', { class: 'st-name grow' }, input);
-        attachPicker(input, () => opt.list.map((n) => ({ name: n }))); // dari common.js
+        attachPicker(input, () => (typeof opt.list === 'function' ? opt.list(state) : opt.list).map((n) => ({ name: n }))); // dari common.js
         return el('label', { class: 'data-field' }, label, wrapBox);
       }
       if (type === 'check') return el('label', { class: 'check data-field' }, input, label);
       return el('label', { class: `data-field${type === 'textarea' ? ' wide' : ''}` }, label, input);
     });
-    const del = row ? el('button', { type: 'button', class: 'ghost danger' }, 'Hapus') : '';
+    const del = row && (!d.canDelete || d.canDelete(row)) ? el('button', { type: 'button', class: 'ghost danger' }, 'Hapus') : '';
+    // Skill: Salin jadi skill buatan DM; skill yang hilang → Sambungkan ke skill lain (ganti nama di sumbernya).
+    let skillTools = '';
+    if (row && kind === 'skill') {
+      const copyBtn = el('button', { type: 'button', onclick: async () => {
+        const res = await send('skillCopy', { id: row.id });
+        if (res && res.data) { const made = list().find((x) => x.id === res.data.id); if (made) openForm(made); }
+      } }, '⧉ Salin jadi skill buatan DM');
+      let linkBox = '';
+      if (row.missing) {
+        const targets = list().filter((x) => !x.missing && x.source === row.source && x.id !== row.id);
+        const pick = el('select', { 'aria-label': 'Skill tujuan' }, el('option', { value: '' }, 'Sambungkan ke…'),
+          ...targets.map((x) => el('option', { value: x.id }, `${x.cls || 'Umum'} / ${x.name}`)));
+        linkBox = el('span', { class: 'data-unlock' }, pick, el('button', { type: 'button', onclick: async () => {
+          if (!pick.value) { toast('Pilih skill tujuan dulu.', 'error'); return; }
+          if (await send('skillLink', { fromId: row.id, toId: Number(pick.value) })) closeForm();
+        } }, 'Sambungkan'));
+      }
+      skillTools = el('span', { class: 'data-unlock' }, copyBtn, linkBox);
+    }
     // Lore terkunci: buka untuk SEMUA pemain campaign ini (per karakter: tombol di inventori kartu pemain).
     let unlockAll = '';
     if (row && kind === 'item' && row.lore && row.loreVisibility === 'terkunci') {
@@ -209,7 +280,7 @@ function createDataTab(host, send) {
           isOpen ? '🔒 Kunci lagi untuk semua' : '🔓 Buka lore untuk semua pemain campaign ini'),
         nChars ? el('span', { class: 'muted small' }, ` · sudah dibuka untuk ${nChars} karakter`) : '');
     }
-    if (row) {
+    if (del) {
       let armed = null;
       del.addEventListener('click', async () => {
         if (!armed) { del.textContent = 'Yakin? Klik lagi'; armed = setTimeout(() => { armed = null; del.textContent = 'Hapus'; }, 3000); return; }
@@ -220,17 +291,23 @@ function createDataTab(host, send) {
     const form = el('form', { class: 'card data-form', onsubmit: async (e) => {
       e.preventDefault();
       const values = {};
-      for (const [key, , type] of d.fields) values[key] = type === 'check' ? inputs[key].checked : inputs[key].value;
+      for (const [key, , type] of d.fields) if (inputs[key] && !inputs[key].disabled) values[key] = type === 'check' ? inputs[key].checked : inputs[key].value;
       const res = await send('defSave', { kind, id: row ? row.id : null, values });
       if (res) closeForm();
     } },
-    el('div', { class: 'data-form-head' }, el('strong', {}, row ? `Ubah ${d.label}: ${row.name}` : `${d.label} baru`),
-      row && kind === 'item' ? el('span', { class: 'muted small' }, 'Ganti nama → inventori semua campaign di dunia ini ikut berganti.') : ''),
+    el('div', { class: 'data-form-head' }, el('strong', {}, row ? `Ubah ${d.label}: ${row.name}` : `${d.label} baru${kind === 'skill' ? ' (buatan DM)' : ''}`),
+      row && kind === 'item' ? el('span', { class: 'muted small' }, 'Ganti nama → inventori semua campaign di dunia ini ikut berganti.') : '',
+      kind === 'skill' ? el('span', { class: 'muted small' }, readOnly
+        ? `Dari ${cur.sourceLabel}: isi skill diubah di ${cur.source === 'extra' ? 'tab ExtraSkill Sheet' : 'note Class Lists (HackMD)'}. Di sini hanya syarat level, harga poin, bisa dipelajari & tag.${cur.missing ? ' ⚠ Skill ini sudah tidak ada di sumbernya.' : ''}`
+        : 'Class diisi = otomatis dimiliki semua karakter class itu. Kosong = skill umum (diberikan DM / dipelajari).') : ''),
+    readOnly && (cur.boosts || cur.feats) ? el('div', { class: 'small muted data-ro' },
+      cur.boosts ? el('p', {}, el('strong', {}, 'Boost: '), cur.boosts.split('\n').join(' · ')) : '',
+      cur.feats ? el('p', {}, el('strong', {}, 'Feat: '), cur.feats.split('\n').join(' · ')) : '') : '',
     el('div', { class: 'data-fields' }, fields),
     el('div', { class: 'admin-actions' },
       el('button', { type: 'submit', class: 'primary' }, 'Simpan'),
       el('button', { type: 'button', class: 'ghost', onclick: closeForm }, 'Batal'),
-      del, unlockAll));
+      del, unlockAll, skillTools));
     formHost.replaceChildren(form);
     form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     inputs.name.focus({ preventScroll: true });
@@ -244,19 +321,25 @@ function createDataTab(host, send) {
   function draw(force) {
     if (!state) return;
     const d = DATA_KINDS[kind];
+    const w = state.campaign && state.campaign.world;
+    worldNote.textContent = kind === 'skill'
+      ? `Skill dunia "${w ? w.name : '?'}". Skill Class Lists dibaca dari HackMD (tiap 30 menit); Extra Skill dari tab ExtraSkill Sheet (hanya DM).`
+      : `Data dunia "${w ? w.name : '?'}" — dipakai semua campaign di dunia ini. Tab Item & Status di Google Sheet hanya salinan.`;
+    q.placeholder = kind === 'skill' ? 'Cari skill, class, deskripsi, tag…' : 'Cari nama, deskripsi, lore, tag…';
     kindBtns.forEach((b, i) => b.setAttribute('aria-pressed', String(Object.keys(DATA_KINDS)[i] === kind)));
     const all = list();
     // Pilihan saring: kategori yang ada.
-    const cats = [...new Set(all.map((x) => x.category || ''))].sort((a, b) => a.localeCompare(b));
+    const cats = [...new Set(all.map(catOf))];
+    if (!d.cat) cats.sort((a, b) => a.localeCompare(b)); // skill: urutan class seperti di Class Lists
     const fsig = JSON.stringify([kind, cats]);
     if (filter.dataset.sig !== fsig) {
       const keep = filter.dataset.sig ? filter.value : '*'; // pertama kali: selalu "Semua kategori"
-      filter.replaceChildren(el('option', { value: '*' }, 'Semua kategori'), ...cats.map((c) => el('option', { value: c }, c || '(tanpa kategori)')));
+      filter.replaceChildren(el('option', { value: '*' }, d.catAll || 'Semua kategori'), ...cats.map((c) => el('option', { value: c }, c || '(tanpa kategori)')));
       filter.value = cats.includes(keep) ? keep : '*';
       filter.dataset.sig = fsig;
     }
     const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const rows = all.filter((x) => (filter.value === '*' || (x.category || '') === filter.value)
+    const rows = all.filter((x) => (filter.value === '*' || catOf(x) === filter.value)
       && words.every((w) => d.search(x).toLowerCase().includes(w)));
     const key = JSON.stringify([kind, rows, shown]);
     if (!force && key === lastKey) return;
@@ -276,8 +359,6 @@ function createDataTab(host, send) {
   return {
     render(next) {
       state = next;
-      const w = state.campaign && state.campaign.world;
-      worldNote.textContent = `Data dunia "${w ? w.name : '?'}" — dipakai semua campaign di dunia ini. Tab Item & Status di Google Sheet hanya salinan.`;
       // Data yang sedang diubah dihapus orang lain → tutup form.
       if (editing && editing.id != null && !list().some((x) => x.id === editing.id)) closeForm();
       draw(false);

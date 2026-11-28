@@ -4,6 +4,7 @@ const rules = require('./rules');
 const defs = require('./defs');
 const { db, stmt, newUniqueCode, nextCharId, ensureDefaultEncounter, worldOf } = require('./db');
 const skills = require('./skills');
+const skillEdit = require('./skill-edit');
 
 class ActionError extends Error {}
 
@@ -81,7 +82,7 @@ function cast(user, p) {
 
   // Hanya skill class karakter itu sendiri. Extra Skill tidak bisa di-cast lewat sini.
   const skill = rules.getSkill(p.skillId);
-  if (!skill || skill.cls !== ch.class || skill.worldId !== skills.ruleWorld(worldOf(ch.campaign_id))) throw new ActionError('Skill tidak valid untuk class ini.');
+  if (!skill || skill.cls !== ch.class || !skills.skillInWorld({ source: skill.source, world_id: skill.worldId }, worldOf(ch.campaign_id))) throw new ActionError('Skill tidak valid untuk class ini.');
   if (skill.slot === 'Passive') throw new ActionError('Skill Passive tidak perlu di-cast.');
 
   let boost = null;
@@ -981,13 +982,13 @@ function viaDefs(fn) {
   }
 }
 
-const KIND_LABEL = { item: 'Item', status: 'Status' };
+const KIND_LABEL = { item: 'Item', status: 'Status', skill: 'Skill' };
 
-/** Tambah / ubah satu item atau status. p = { kind: 'item'|'status', id?, values } */
+/** Tambah / ubah satu item, status, atau skill. p = { kind: 'item'|'status'|'skill', id?, values } */
 function defSave(user, p) {
   requireDM(user);
   const w = wid(user);
-  const r = viaDefs(() => defs.save(p.kind, w, p.values || {}, p.id));
+  const r = viaDefs(() => (p.kind === 'skill' ? skillEdit.save(w, p.values || {}, p.id) : defs.save(p.kind, w, p.values || {}, p.id)));
   stmt.insertLog.run(cid(user), null, actorName(user), `Data ${KIND_LABEL[p.kind]} ${r.created ? 'ditambah' : 'diubah'}`, r.name);
   return { broadcast: ALL, world: w, message: `${KIND_LABEL[p.kind]} "${r.name}" ${r.created ? 'ditambahkan' : 'disimpan'}.`, data: { id: r.id } };
 }
@@ -996,7 +997,7 @@ function defSave(user, p) {
 function defDelete(user, p) {
   requireDM(user);
   const w = wid(user);
-  const name = viaDefs(() => defs.remove(p.kind, w, p.id));
+  const name = viaDefs(() => (p.kind === 'skill' ? skillEdit.remove(w, p.id) : defs.remove(p.kind, w, p.id)));
   stmt.insertLog.run(cid(user), null, actorName(user), `Data ${KIND_LABEL[p.kind]} dihapus`, name);
   return { broadcast: ALL, world: w, message: `${KIND_LABEL[p.kind]} "${name}" dihapus dari daftar.` };
 }
@@ -1005,11 +1006,29 @@ function defDelete(user, p) {
 function defImport(user, p) {
   requireDM(user);
   const w = wid(user);
-  const r = viaDefs(() => defs.importRows(p.kind, w, p.rows));
+  const r = viaDefs(() => (p.kind === 'skill' ? skillEdit.importRows(w, p.rows) : defs.importRows(p.kind, w, p.rows)));
   if (!r.added && !r.updated) throw new ActionError(`Tidak ada yang masuk. ${r.errors.slice(0, 5).join('; ')}`);
   stmt.insertLog.run(cid(user), null, actorName(user), `Impor ${KIND_LABEL[p.kind]}`, `${r.added} baru, ${r.updated} diperbarui${r.errors.length ? `, ${r.errors.length} dilewati` : ''}`);
   const more = r.errors.length ? ` Dilewati ${r.errors.length}: ${r.errors.slice(0, 5).join('; ')}${r.errors.length > 5 ? '; …' : ''}` : '';
   return { broadcast: ALL, world: w, message: `Impor selesai: ${r.added} baru, ${r.updated} diperbarui.${more}`, data: r };
+}
+
+/** Skill yang hilang dari Class Lists/Sheet → sambungkan ke skill lain (ganti nama). p = { fromId, toId } */
+function skillLink(user, p) {
+  requireDM(user);
+  const w = wid(user);
+  const r = viaDefs(() => skillEdit.link(w, p.fromId, p.toId));
+  stmt.insertLog.run(cid(user), null, actorName(user), 'Skill disambungkan', `${r.from} → ${r.to}`);
+  return { broadcast: ALL, world: w, message: `"${r.from}" disambungkan ke "${r.to}".` };
+}
+
+/** Salin skill jadi skill buatan DM (bisa diedit bebas). p = { id } */
+function skillCopy(user, p) {
+  requireDM(user);
+  const w = wid(user);
+  const r = viaDefs(() => skillEdit.copy(w, p.id));
+  stmt.insertLog.run(cid(user), null, actorName(user), 'Data Skill ditambah', `${r.name} (salinan)`);
+  return { broadcast: ALL, world: w, message: `Salinan "${r.name}" dibuat (skill buatan DM).`, data: { id: r.id } };
 }
 
 // ===== Lore terkunci & item berevolusi (DM) =====
@@ -1151,6 +1170,6 @@ module.exports = {
   enemyAdd, enemyAdjust, enemyEdit, enemyRemove,
   statusAdd, statusUpdate, statusRemove, statusBulk,
   campaignCreate, campaignEdit, dmCodeAdd, dmCodeRemove,
-  defSave, defDelete, defImport, loreUnlock, itemEvolve,
+  defSave, defDelete, defImport, skillLink, skillCopy, loreUnlock, itemEvolve,
   canEdit, statusClassProblem, ActionError, DM_ONLY, ALL, ADMIN,
 };

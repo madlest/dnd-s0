@@ -60,6 +60,16 @@ module.exports = async (t) => {
   check('skill kembali dengan id lama (boost juga)', dm.last().rules.skills.find((s) => s.name === 'Pukul Dari Note')?.id === sk.id &&
     dm.last().rules.boosts.some((b) => b.id === boost.id) && dm.last().log.some((l) => /Skill kembali: Warrior\/Pukul Dari Note/.test(l.change)));
 
+  // Ganti nama di HackMD → skill lama hilang → DM "Sambungkan": kolom milik tracker pindah ke skill baru.
+  await dm.emit2('defSave', { kind: 'skill', id: sk.id, values: { learnCost: '4', levelReq: '2' } });
+  await put(NOTE.replace('Pukul Dari Note', 'Pukul Baru'));
+  await dm.emit2('refreshSources', {});
+  const baru = dm.last().skillDefs.find((s) => s.name === 'Pukul Baru');
+  check('skill lama ditandai hilang di tab Data', dm.last().skillDefs.find((s) => s.id === sk.id)?.missing === true && baru && !baru.missing);
+  const ln = await dm.emit2('skillLink', { fromId: sk.id, toId: baru.id });
+  const after = dm.last().skillDefs.find((s) => s.id === baru.id);
+  check('Sambungkan: kolom tracker pindah, skill lama terhapus', ln.ok && after.learnCost === 4 && after.levelReq === 2 && !dm.last().skillDefs.some((s) => s.id === sk.id));
+
   await put('# Melee\n## Warrior\n### Stats\n| HP | 1/1 |\n| MP | 1/1 |\n### Skills\n');
   await dm.emit2('refreshSources', {});
   check('note rusak (skill hilang) ditolak, versi lama tetap', dm.last().rules.skills.some((s) => s.name === 'Tebas') && /Versi lama|versi lama/.test(dm.last().classlist.error || ''));

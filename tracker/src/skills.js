@@ -143,18 +143,42 @@ function ruleWorld(worldId) {
 function bundle(worldId) {
   const w = ruleWorld(worldId);
   if (w == null) return { classes: {}, skills: [], boosts: [], feats: [], extraSkills: [] };
-  if (cache.has(w)) return cache.get(w);
-  const rows = q.skills.all(w).filter((s) => !s.missing);
+  const own = worldId ?? w;
+  if (cache.has(own)) return cache.get(own);
+  const rows = rowsFor(own).filter((s) => !s.missing);
   const live = new Set(rows.filter((s) => s.source !== 'extra').map((s) => s.id));
+  const boosts = own === w ? q.boosts.all(w) : [...q.boosts.all(w), ...q.boosts.all(own)];
+  const feats = own === w ? q.feats.all(w) : [...q.feats.all(w), ...q.feats.all(own)];
   const b = {
     classes: Object.fromEntries(q.classes.all(w).filter((c) => !c.missing).map((c) => [c.name, classOut(c)])),
     skills: rows.filter((s) => s.source !== 'extra').map(skillOut),
-    boosts: q.boosts.all(w).filter((x) => live.has(x.skill_id)).map(boostOut),
-    feats: q.feats.all(w).filter((x) => live.has(x.skill_id)).map(featOut),
+    boosts: boosts.filter((x) => live.has(x.skill_id)).map(boostOut),
+    feats: feats.filter((x) => live.has(x.skill_id)).map(featOut),
     extraSkills: rows.filter((s) => s.source === 'extra').map(extraOut), // DM-ONLY
   };
-  cache.set(w, b);
+  cache.set(own, b);
   return b;
+}
+
+/**
+ * Baris skill untuk dunia ini: skill Class Lists & Extra Skill dari dunia aturannya (ruleWorld)
+ * + skill buatan DM milik dunia ini sendiri. Termasuk yang hilang (missing). Urut: class, sumber, urutan note.
+ */
+function rowsFor(worldId) {
+  const w = ruleWorld(worldId);
+  if (w == null) return [];
+  const own = worldId ?? w;
+  const clsOrd = new Map(q.classes.all(w).map((c, i) => [lc(c.name), i]));
+  const srcOrd = { classlist: 0, manual: 1, extra: 2 };
+  const rows = [...q.skills.all(w).filter((s) => s.source !== 'manual'), ...q.skillsOf.all(own, 'manual')];
+  const co = (s) => (s.cls ? clsOrd.get(lc(s.cls)) ?? 999 : 1000);
+  return rows.sort((a, b) => co(a) - co(b) || srcOrd[a.source] - srcOrd[b.source] || a.ord - b.ord || a.id - b.id);
+}
+
+/** Skill ini boleh dipakai/diedit dari dunia ini? */
+function skillInWorld(row, worldId) {
+  if (!row) return false;
+  return row.source === 'manual' ? row.world_id === (worldId ?? ruleWorld(worldId)) : row.world_id === ruleWorld(worldId);
 }
 
 /** Skill (bukan Extra Skill, bukan yang hilang) menurut id. */
@@ -309,6 +333,7 @@ function hasClassData(worldId) {
 }
 
 module.exports = {
+  q, rowsFor, skillInWorld, lc,
   bundle, getSkill, getBoost, findSkill, ruleWorld, firstWorldId, hasClassData,
   importClassList, importExtra, clearCache,
 };
