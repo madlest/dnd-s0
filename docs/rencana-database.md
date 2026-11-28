@@ -27,6 +27,11 @@ Item (revamp inventori):
 
 - Kolom **lore/keterangan tambahan** (kutipan kecil), bisa `terkunci` → tampil "???" sampai dibuka.
 - Kolom **"Dititipkan oleh"**: item titipan dari developer / viewer (tampil kecil di detail item).
+- Lore **bisa dilipat** (tertutup secara bawaan, tidak mengganggu yang sudah membaca). Lore yang **baru dibuka** diberi tanda "Baru" sampai dibuka sekali (diingat per browser).
+
+## Dunia (diputuskan 2026-11-29)
+
+**Data master milik dunia**: item, status, bestiary, class/skill/boost/feat, atribut, wiki dipakai bersama semua campaign di dunia yang sama. Isi sesi (karakter, HP/MP, inventori, musuh yang sedang dipakai, encounter, log, unlock) tetap per campaign. Tabel `worlds` (nama) dibuat di tahap 2; "DnD S0" jadi dunia pertama; campaign baru memilih dunia (atau membuat dunia baru).
 
 ## Gambaran besar
 
@@ -106,6 +111,6 @@ Sesudah itu baru fitur di atasnya: item DB yang bisa dicari, shop, musuh dari be
 ## Pertanyaan terbuka
 
 - Interface pengelolaan data (halaman "Data" untuk DM/Admin): bentuknya — lihat tahap 2.
-- Dunia: apakah data master (item, status, bestiary, class) juga ikut dunia (dipakai bersama campaign di dunia itu), atau tetap per campaign?
+
 
 - Substat DnD S0 apa saja? (tahap 4)
