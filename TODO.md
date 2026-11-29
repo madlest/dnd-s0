@@ -1,6 +1,6 @@
 # TODO — Revisi Tracker
 
-Diperbarui 2026-11-29 (nomor 6 selesai). Status: `[ ]` belum · `[~]` sebagian · `?` perlu diperjelas pemilik repo dulu.
+Diperbarui 2026-11-29 (nomor 6, ekspor Class Lists & pecah dm.html selesai). Status: `[ ]` belum · `[~]` sebagian · `?` perlu diperjelas pemilik repo dulu.
 Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi). Rencana database: `docs/rencana-database.md`.
 
 ## Urutan kerja
@@ -54,11 +54,11 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 - [ ] **Cap** status — `TODO(rules)`, menunggu aturan.
 - [ ] Tag karakter **NPC** ? — sementara cukup "Dimainkan DM" (party) / musuh.
 - [ ] Siapkan untuk **long campaign**; tunggu feedback playtest.
-- [ ] **Ekspor Class Lists dari database → markdown** (format note Class Lists, tanpa Extra Skill) untuk disalin-tempel ke HackMD. **Tanpa token API** (keputusan pemilik repo 2026-11-29).
+- [x] **Ekspor Class Lists → markdown** (tab Data → Skill → "Ekspor Class Lists"): **note asli tanpa Extra Skill** (format utuh) + **dari database** (teks polos, tanpa skill buatan DM). Tanpa token API (keputusan 2026-11-29: keduanya).
 
 ### Perawatan kode
 
-- [ ] Pecah skrip `dm.html` (±850 baris) ke file terpisah seperti `data-tab.js`.
+- [x] Pecah skrip `dm.html` ke `dm-core.js`, `dm-cards.js`, `dm-encounter.js`, `dm-requests.js`, `dm-campaign.js`, `dm.js` (terakhir).
 - [x] Skrip demo & screenshot disimpan di repo: `tools/demo.js`, `tools/shot.js`.
 
 ## Pertanyaan untuk pemilik repo

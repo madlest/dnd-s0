@@ -14,6 +14,8 @@ const actions = require('./actions');
 const defs = require('./defs');
 const wiki = require('./wiki');
 const wikiDb = require('./wiki-db');
+const skills = require('./skills');
+const classListExport = require('./classlist-export');
 
 // Sinkron Google Sheets: aktif kalau SHEET_ID & file kunci service account diisi.
 const SHEET_ID = process.env.SHEET_ID || '';
@@ -480,6 +482,17 @@ io.on('connection', (socket) => {
     const charId = socket.data.as || (current.role === 'Pemain' ? current.char_id : null);
     const rows = charId ? stmt.logBeforeChar.all(charId, from, limit) : stmt.logBeforeCamp.all(current.campaign_id, from, limit);
     reply({ ok: true, entries: rows, more: rows.length === limit });
+  });
+
+  // DM: ekspor Class Lists ke markdown (hanya baca; untuk disalin ke HackMD). Extra Skill tidak pernah ikut.
+  socket.on('classListExport', (payload, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const current = whoIs(socket.data.token);
+    if (!current || current.role !== 'DM' || socket.data.viewOnly || socket.data.as) return reply({ error: 'Hanya DM yang boleh melakukan ini.' });
+    const worldId = defs.worldOfCampaign(current.campaign_id);
+    // Note asli hanya untuk dunia yang class-nya dari note Class Lists (sementara: dunia pertama).
+    const raw = classList && skills.ruleWorld(worldId) === skills.firstWorldId() ? classList.rawText() : null;
+    reply({ ok: true, data: { note: raw ? classListExport.noteWithoutExtra(raw) : null, db: classListExport.fromDatabase(worldId) } });
   });
 
   // DM: ambil ulang Class Lists & isi wiki sekarang (tanpa menunggu jadwal).

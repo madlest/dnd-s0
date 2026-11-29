@@ -327,7 +327,7 @@ function createDataTab(host, send) {
 
   const worldNote = el('p', { class: 'muted small' });
   const kindBtns = Object.entries(DATA_KINDS).map(([k, d]) => el('button', {
-    type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; editing = null; shown = PAGE; filter.value = '*'; draw(true); },
+    type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; editing = null; shown = PAGE; mdOpen = false; filter.value = '*'; draw(true); },
   }, d.label));
   const q = el('input', { type: 'search', placeholder: 'Cari nama, deskripsi, lore, tag…', 'aria-label': 'Cari data', class: 'grow' });
   const filter = el('select', { 'aria-label': 'Saring kategori' });
@@ -347,8 +347,8 @@ function createDataTab(host, send) {
   const worldBox = el('span', { class: 'data-unlock', hidden: true }, worldPick,
     el('button', { type: 'button', onclick: () => { if (worldPick.value) send('statCopyWorld', { fromWorld: Number(worldPick.value) }); } }, 'Impor dari dunia lain'));
   toolbar.insertBefore(worldBox, count);
-  // Bestiary: ekspor markdown untuk ditempel ke note HackMD "Bestiary".
-  const mdBtn = el('button', { type: 'button', hidden: true, onclick: () => { mdOpen = !mdOpen; drawMd(); } }, 'Ekspor markdown');
+  // Bestiary / Skill: ekspor markdown untuk ditempel ke note HackMD "Bestiary" / "Class Lists".
+  const mdBtn = el('button', { type: 'button', hidden: true, onclick: toggleMd }, 'Ekspor markdown');
   toolbar.insertBefore(mdBtn, worldBox);
   const mdHost = el('div');
   let mdOpen = false;
@@ -389,25 +389,70 @@ function createDataTab(host, send) {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
+  // Ekspor Class Lists (tab Skill): diambil dari server saat dibuka. mode 'note' = note asli tanpa Extra Skill, 'db' = dari database.
+  let clExport = null;
+  let clMode = 'note';
+  async function loadClassList() {
+    clExport = { loading: true };
+    drawMd();
+    const res = await send('classListExport', {});
+    clExport = res && res.data ? res.data : null;
+    if (clExport && !clExport.note) clMode = 'db';
+    if (!clExport) mdOpen = false;
+    drawMd();
+  }
+  function toggleMd() {
+    mdOpen = !mdOpen;
+    if (mdOpen && kind === 'skill') loadClassList(); else drawMd();
+  }
+
+  function mdContent() {
+    if (kind === 'bestiary') {
+      return { title: 'Markdown Bestiary (untuk note HackMD)', file: 'bestiary.md', text: bestiaryMarkdown(state),
+        note: 'Catatan DM, link wiki & deskripsi "DM saja" tidak ikut. Stat, skill & deskripsi terkunci IKUT — jadikan note HackMD privat kalau pemain tidak boleh membacanya.' };
+    }
+    if (kind !== 'skill' || !clExport || clExport.loading) return null;
+    const text = clMode === 'note' ? clExport.note : clExport.db;
+    return {
+      title: 'Markdown Class Lists (untuk note HackMD)', file: clMode === 'note' ? 'class-lists.md' : 'class-lists-database.md', text: text || '',
+      note: clMode === 'note'
+        ? 'Note Class Lists terakhir yang terbaca tracker, persis — hanya bagian "Extra Skill" yang dibuang. Tempel menggantikan isi note untuk menghapus Extra Skill dari HackMD.'
+        : 'Dibangun dari database: class, skill, Boost & Feat (teks polos — sorotan, tebal, link, alias "// …", Senjata/Item & <style> tidak ada). Extra Skill & skill buatan DM tidak ikut.',
+      modes: [['note', 'Note asli tanpa Extra Skill', !clExport.note], ['db', 'Dari database', false]],
+    };
+  }
+
   function drawMd() {
-    if (!mdOpen || kind !== 'bestiary') { mdHost.replaceChildren(); mdHost.dataset.text = ''; return; }
-    const text = bestiaryMarkdown(state);
-    if (mdHost.dataset.text === text && mdHost.firstChild) return; // tidak berubah: jangan gambar ulang (seleksi tetap)
-    mdHost.dataset.text = text;
-    const area = el('textarea', { rows: 12, readonly: true, class: 'md-out', 'aria-label': 'Markdown bestiary' }, text);
+    const show = mdOpen && (kind === 'bestiary' || kind === 'skill');
+    if (!show) { mdHost.replaceChildren(); mdHost.dataset.text = ''; return; }
+    if (kind === 'skill' && clExport && clExport.loading) { mdHost.replaceChildren(el('p', { class: 'muted small' }, 'Memuat Class Lists…')); mdHost.dataset.text = ''; return; }
+    const c = mdContent();
+    if (!c) { mdHost.replaceChildren(); mdHost.dataset.text = ''; return; }
+    const sig = `${c.file}\n${c.text}`;
+    if (mdHost.dataset.text === sig && mdHost.firstChild) return; // tidak berubah: jangan gambar ulang (seleksi tetap)
+    mdHost.dataset.text = sig;
+    const text = c.text;
+    const area = el('textarea', { rows: 12, readonly: true, class: 'md-out', 'aria-label': c.title }, text);
+    const modes = c.modes ? el('div', { class: 'work-nav md-modes' }, c.modes.map(([m, label, off]) => el('button', {
+      type: 'button', 'aria-pressed': String(m === clMode), disabled: off || null,
+      title: off ? 'Belum ada note Class Lists yang terbaca (Class Lists tidak dipakai di dunia ini, atau tekan "Segarkan sekarang").' : '',
+      onclick: () => { clMode = m; drawMd(); },
+    }, label))) : '';
     mdHost.replaceChildren(el('div', { class: 'card data-import' },
-      el('p', {}, el('strong', {}, 'Markdown Bestiary (untuk note HackMD)')),
-      el('p', { class: 'small muted' }, 'Catatan DM, link wiki & deskripsi "DM saja" tidak ikut. Stat, skill & deskripsi terkunci IKUT — jadikan note HackMD privat kalau pemain tidak boleh membacanya.'),
+      el('p', {}, el('strong', {}, c.title)),
+      modes,
+      el('p', { class: 'small muted' }, c.note),
       area,
       el('div', { class: 'admin-actions' },
         el('button', { type: 'button', class: 'primary', onclick: async () => {
           try { await navigator.clipboard.writeText(text); toast('Markdown disalin.'); } catch { area.select(); toast('Tekan Ctrl+C untuk menyalin.', 'error'); }
         } }, 'Salin'),
         el('button', { type: 'button', onclick: () => {
-          const a = el('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' })), download: 'bestiary.md' });
+          const a = el('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' })), download: c.file });
           document.body.append(a); a.click(); a.remove();
           setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         } }, 'Unduh .md'),
+        kind === 'skill' ? el('button', { type: 'button', class: 'ghost', onclick: loadClassList }, 'Muat ulang') : '',
         el('button', { type: 'button', class: 'ghost', onclick: () => { mdOpen = false; drawMd(); } }, 'Tutup'))));
   }
 
@@ -581,7 +626,8 @@ function createDataTab(host, send) {
     q.placeholder = kind === 'wiki' ? 'Cari judul, folder, link…' : kind === 'lore' ? 'Cari nama, isi lore…' : kind === 'bestiary' ? 'Cari musuh, kategori, skill, tag…' : kind === 'skill' ? 'Cari skill, class, deskripsi, tag…' : kind === 'stat' ? 'Cari stat…' : 'Cari nama, deskripsi, lore, tag…';
     const worlds = state.otherWorlds || [];
     worldBox.hidden = kind !== 'stat' || !worlds.length;
-    mdBtn.hidden = kind !== 'bestiary';
+    mdBtn.hidden = kind !== 'bestiary' && kind !== 'skill';
+    mdBtn.textContent = kind === 'skill' ? 'Ekspor Class Lists' : 'Ekspor markdown';
     if (mdOpen) drawMd();
     const wsig = JSON.stringify(worlds);
     if (worldPick.dataset.sig !== wsig) {

@@ -28,6 +28,8 @@ module.exports = async (t) => {
   check('awal: note belum ada → status error, aturan contoh tetap', !!dm.last().classlist.error && dm.last().rules.skills.some((s) => s.name === 'Battlecry'));
 
   check('pemain tidak bisa Segarkan', !!(await p1.emit2('refreshSources', {})).error);
+  const ex0 = await dm.emit2('classListExport', {});
+  check('ekspor sebelum note terbaca: note asli kosong, dari database ada', ex0.ok && ex0.data.note === null && /## Warrior/.test(ex0.data.db));
   await put(NOTE);
   await dm.emit2('refreshSources', {});
   const st = dm.last();
@@ -35,6 +37,18 @@ module.exports = async (t) => {
   check('status Class Lists OK + jumlah', !st.classlist.error && st.classlist.counts.skills === 2);
   check('Extra Skill dari note TIDAK ikut', !JSON.stringify(st.rules).includes('Note Rahasia'));
   const pr = p1.last().rules;
+  // Ekspor Class Lists → markdown (tanpa token API): note asli tanpa Extra Skill + dari database.
+  check('pemain tidak bisa ekspor Class Lists', !!(await p1.emit2('classListExport', {})).error);
+  const ex = (await dm.emit2('classListExport', {})).data;
+  check('ekspor note asli: format utuh, Extra Skill dibuang', ex.note.includes('## Warrior // Petarung') && ex.note.includes('* (+3 MP) Lebih keras.') &&
+    !/Extra Skill|Note Rahasia|Level 3/.test(ex.note));
+  const { parseClassList } = require('../src/classlist');
+  const back = parseClassList(ex.db);
+  const sameSkills = back.skills.map((s) => [s.cls, s.slot, s.name, s.mp, s.hp, s.desc]);
+  const dbSkills = st.rules.skills.filter((s) => s.source === 'classlist').map((s) => [s.cls, s.slot, s.name, s.mp, s.hp, s.desc]);
+  check('ekspor dari database terbaca lagi sama persis', !back.warnings.length && JSON.stringify(sameSkills) === JSON.stringify(dbSkills) &&
+    back.classes[0].hpMax === 60 && back.classes[0].ac === 13 && back.boosts.length === 1 && back.boosts[0].mp === 3, `${back.skills.length} skill, ${back.warnings.length} peringatan`);
+  check('ekspor dari database tanpa Extra Skill', !/Extra Skill|Note Rahasia|Battlecry/.test(ex.db.replace('tanpa Extra Skill', '')));
   check('pemain dapat skill baru', pr.skills.some((s) => s.name === 'Pukul Dari Note') && !JSON.stringify(p1.states).includes('Note Rahasia'));
 
   const sk = pr.skills.find((s) => s.name === 'Pukul Dari Note');

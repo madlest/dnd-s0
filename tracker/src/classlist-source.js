@@ -58,6 +58,8 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
       if (good && data.skills.length < good.skills.length * minRatio) {
         throw new Error(`Class Lists: jumlah skill turun drastis (${good.skills.length} → ${data.skills.length}). Versi lama tetap dipakai; cek note-nya.`);
       }
+      // Teks note apa adanya (untuk "Ekspor Class Lists → note asli tanpa Extra Skill"); hanya versi yang lolos pemeriksaan.
+      if (kvGet.get('classlist_raw')?.value !== text) kvSet.run('classlist_raw', text);
       if (JSON.stringify(data) !== JSON.stringify(good)) {
         good = data;
         kvSet.run('classlist', JSON.stringify(data));
@@ -82,6 +84,8 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
     start(ms = 30 * 60 * 1000) { if (!timer) timer = setInterval(refresh, ms); },
     stop() { clearInterval(timer); timer = null; },
     status: () => ({ ...status }),
+    /** Teks note Class Lists terakhir yang benar (masih berisi Extra Skill → buang dulu sebelum ditampilkan). */
+    rawText: () => kvGet.get('classlist_raw')?.value ?? null,
   };
 }
 
