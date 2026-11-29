@@ -412,7 +412,7 @@ a.button.small { font-size: 13px; min-height: 30px; padding: 2px 10px; }
 .chip-enemy { color: var(--hp); border-color: var(--hp); }
 .enc-add-char { display: flex; gap: 8px; margin-top: 8px; }
 .enc-add-char select { flex: 1; min-width: 0; }
-.enc-notes > summary { cursor: pointer; list-style: none; }
+.enc-notes > summary { cursor: pointer; }
 .enc-notes textarea { width: 100%; font: inherit; color: inherit; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; resize: vertical; }
 
 /* ===== Giliran (pemain) ===== */
@@ -639,6 +639,7 @@ main.player-main { max-width: 1120px; display: grid; grid-template-columns: minm
 @media (max-width: 960px) {
   main.player-main { max-width: 640px; grid-template-columns: minmax(0, 1fr); gap: 0; }
   .p-right { position: static; }
+  .p-right #invHost > .section-title:first-child { margin-top: 22px; } /* HP: jarak dari daftar skill di atasnya */
 }
 
 /* Nama skill lebih terang */
@@ -953,3 +954,7 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 .st-tag.st-other { border-color: var(--border); background: var(--panel-2); }
 .data-table td > .st-tag, .data-table td > .chip { display: inline-block; line-height: 18px; padding-top: 0; padding-bottom: 0; margin-top: 1px; white-space: nowrap; }
 .data-table td { line-height: 20px; }
+
+/* Bestiary: tiap stat/skill tidak terpotong di tengah ("STR 8" tetap satu baris) */
+.data-table .nowrap-item { white-space: nowrap; }
+.data-table .stat-list { display: flex; flex-wrap: wrap; gap: 0 10px; }

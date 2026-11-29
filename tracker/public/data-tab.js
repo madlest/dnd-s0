@@ -139,7 +139,7 @@ const DATA_KINDS = {
       el('strong', {}, b.name, b.wiki ? el('a', { href: b.wiki, target: '_blank', rel: 'noopener', class: 'small', title: 'Buka link wiki', onclick: (e) => e.stopPropagation() }, ' 📖') : ''),
       b.category || '—',
       String(b.hpMax), b.mpMax ?? '—', b.ac ?? '—',
-      b.stats.length ? el('span', { class: 'small' }, b.stats.map((x) => `${x.short || x.name} ${x.value}`).join(' · ')) : '—',
+      b.stats.length ? el('span', { class: 'small stat-list' }, b.stats.map((x) => el('span', { class: 'nowrap-item' }, `${x.short || x.name} ${x.value}`))) : '—',
       b.skills.length ? el('span', { class: 'small', title: b.skillsText }, b.skills.map((x) => x.name).join(', ')) : '—',
       b.desc ? el('span', { class: `chip vis-${b.descVisibility}`, title: b.desc }, { semua: 'Deskripsi', dm: 'Deskripsi · DM', terkunci: 'Deskripsi · 🔒' }[b.descVisibility]) : '',
     ],
@@ -260,7 +260,7 @@ function createDataTab(host, send) {
 
   const worldNote = el('p', { class: 'muted small' });
   const kindBtns = Object.entries(DATA_KINDS).map(([k, d]) => el('button', {
-    type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; editing = null; shown = PAGE; filter.value = ''; draw(true); },
+    type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; editing = null; shown = PAGE; filter.value = '*'; draw(true); },
   }, d.label));
   const q = el('input', { type: 'search', placeholder: 'Cari nama, deskripsi, lore, tag…', 'aria-label': 'Cari data', class: 'grow' });
   const filter = el('select', { 'aria-label': 'Saring kategori' });
