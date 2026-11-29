@@ -2,7 +2,7 @@
 //
 // Tiap 6 jam dicek: kalau cadangan terbaru lebih tua dari BACKUP_DAYS (bawaan 7 hari) atau belum ada, buat cadangan baru
 // dengan better-sqlite3 .backup() (aman walau server sedang dipakai). Simpan BACKUP_KEEP terakhir (bawaan 8 = ±2 bulan).
-// Folder: BACKUP_DIR (di VM: /backups = ~/dnd-s0/backups di host), bawaan <DATA_DIR>/backups. BACKUP_DAYS=0 = mati.
+// Folder: BACKUP_DIR (di VM: /backups = ~/dnd-s0/backups/auto di host), bawaan <DATA_DIR>/backups. BACKUP_DAYS=0 = mati.
 const fs = require('fs');
 const path = require('path');
 const { db } = require('./db');

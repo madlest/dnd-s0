@@ -67,5 +67,5 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 - **↶ Batalkan** (kolom log): membatalkan aksi DM terakhir (damage, status, item, giliran, dompet, …). Hanya satu tingkat, dan tidak bisa kalau sesudahnya ada perubahan lain (mis. pemain Cast). Data tab Data, kode login, dan tambah/hapus karakter tidak termasuk.
 - **Ringkasan sesi** (kolom log): log sesi terakhir dalam bentuk markdown untuk note Session di HackMD. "Versi untuk pemain" tanpa HP & aksi musuh.
 - **👁 Lihat sebagai pemain** di kartu: melihat persis tampilan pemain itu (tombol tidak bisa dipakai).
-- **Cadangan database** dibuat otomatis tiap minggu di VM (`~/dnd-s0/backups`, 8 terakhir).
+- **Cadangan database** dibuat otomatis tiap minggu di VM (`~/dnd-s0/backups/auto`, 8 terakhir).
 :::

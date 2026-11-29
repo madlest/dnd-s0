@@ -20,7 +20,7 @@ const undo = require('./undo');
 const recap = require('./recap');
 const { createBackups } = require('./backup');
 
-// Cadangan database mingguan (backup.js). Di VM BACKUP_DIR=/backups (= ~/dnd-s0/backups di host).
+// Cadangan database mingguan (backup.js). Di VM BACKUP_DIR=/backups (= ~/dnd-s0/backups/auto di host).
 const backups = createBackups({
   dir: process.env.BACKUP_DIR || path.join(DATA_DIR, 'backups'),
   days: Number(process.env.BACKUP_DAYS ?? 7),

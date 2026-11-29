@@ -18,13 +18,13 @@ services:
       SHEET_ID: ${SHEET_ID:-}
       GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google.json
       SHEET_TZ: Asia/Makassar
-      # Cadangan database mingguan, 8 terakhir (src/backup.js). Folder host ~/dnd-s0/backups (harus milik uid 1000).
+      # Cadangan database mingguan, 8 terakhir (src/backup.js). Folder host ~/dnd-s0/backups/auto (harus milik uid 1000 = user node container).
       BACKUP_DIR: /backups
     volumes:
       - tracker-data:/data
       # Kunci service account: di VM ada di ~/dnd-s0/secrets/ (di luar folder yang di-rsync).
       - ../secrets/google.json:/run/secrets/google.json:ro
-      - ../backups:/backups
+      - ../backups/auto:/backups
     ports:
       - "127.0.0.1:8792:8792"
 
