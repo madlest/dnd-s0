@@ -126,7 +126,6 @@
       document.getElementById('dmBanner').hidden = false;
       document.getElementById('repHint').textContent = 'Isi dari hasil di meja. Kamu DM: langsung diterapkan.';
       document.getElementById('repSubmit').textContent = 'Terapkan';
-      document.getElementById('repTypeInter').hidden = true; // DM menceritakan interaksi langsung di meja
     }
     const moneyOf = (st) => (st.campaign && (st.campaign.currencyShort || st.campaign.currencyName)) || 'G';
     const inEncounter = () => last && last.encounter && last.encounter.order.some((x) => x.me);
@@ -179,7 +178,7 @@
       if (targetId != null) sel.value = String(targetId);
       repForm.elements.hit.value = '1';
       for (const n of ['amount', 'status', 'turns', 'note', 'roll']) repForm.elements[n].value = '';
-      applyRepType(dmMode && kind === 'interaksi' ? 'damage' : kind, targetId != null);
+      applyRepType(kind, targetId != null);
       repForm.hidden = false;
       repForm.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       (kind === 'interaksi' ? repForm.elements.note : repForm.elements.amount).focus({ preventScroll: true });
@@ -192,8 +191,14 @@
       const f = repForm.elements;
       if (dmMode) {
         // DM: langsung terapkan lewat Aksi cepat (pelaku = karakter ini).
-        if (f.hit.value !== '1') { repForm.hidden = true; toast('Meleset — tidak ada perubahan.'); return; }
         const me = last.encounter.order.find((x) => x.me);
+        if (f.jenis.value === 'interaksi') {
+          const ok = await send('encAction', { id: last.encounter.id, actorPartId: me ? me.id : null, targetPartId: f.target.value,
+            kind: 'interaksi', note: f.note.value, roll: f.roll.value }); // status: pasang dari kartu bila perlu (kolom efek tersembunyi)
+          if (ok) { repForm.hidden = true; toast('Interaksi dicatat.'); }
+          return;
+        }
+        if (f.hit.value !== '1') { repForm.hidden = true; toast('Meleset — tidak ada perubahan.'); return; }
         const done = await send('encAction', {
           id: last.encounter.id, actorPartId: me ? me.id : null, targetPartId: f.target.value,
           kind: f.jenis.value === 'heal' ? 'heal' : 'damage', amount: f.amount.value, status: f.status.value, turns: f.turns.value,

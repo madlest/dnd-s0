@@ -875,6 +875,22 @@ function encAction(user, p) {
   if (!target || target.encounter_id !== enc.id) throw new ActionError('Target tidak ada di encounter ini.');
   const actor = p.actorPartId ? stmt.partGet.get(Number(p.actorPartId)) : null;
   if (p.actorPartId && (!actor || actor.encounter_id !== enc.id)) throw new ActionError('Pelaku tidak ada di encounter ini.');
+  // Interaksi (karakter dimainkan DM): langsung tercatat — TANPA damage/heal, status opsional (seperti laporan interaksi yang diterima).
+  if (p.kind === 'interaksi') {
+    const note = String(p.note ?? '').trim().slice(0, 300);
+    if (!note) throw new ActionError('Tulis apa yang dilakukan.');
+    const roll = optionalInt(p.roll, -99, 999, 'Angka dadu');
+    const statusName = String(p.status ?? '').trim();
+    const text = reportSummary({ kind: 'interaksi', note, roll }, partName(target));
+    db.transaction(() => {
+      const who = actor ? partName(actor) : 'DM';
+      const actorChar = actor && actor.kind === 'char' ? actor.ref_id : null;
+      stmt.insertLog.run(cid(user), actorChar, who, 'Interaksi', text);
+      if (target.kind === 'char' && target.ref_id !== actorChar) stmt.insertLog.run(cid(user), target.ref_id, who, 'Interaksi', text);
+      if (statusName) statusAdd(user, { target: target.kind, id: target.ref_id, status: statusName, turns: p.turns });
+    })();
+    return ALL;
+  }
   const amount = p.amount === '' || p.amount == null ? 0 : parseIntIn(p.amount, 0, 9999, 'Jumlah');
   applyAction(user, { actor, target, kind: p.kind, amount, status: p.status, turns: p.turns });
   return ALL;

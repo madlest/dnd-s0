@@ -78,6 +78,17 @@ module.exports = async (t) => {
   check('"lihat sebagai" memuat riwayat karakter itu saja', vp.ok && vp.entries.every((e) => e.char_id === 'K2'));
   view.close();
 
+  // Interaksi langsung oleh DM (karakter dimainkan DM): tercatat, tanpa damage/heal.
+  await dm.emit2('encAddChar', { id: encId, charId: 'K1' });
+  const me = enc().participants.find((x) => x.kind === 'char' && x.ref_id === 'K1');
+  const hpFoe = D().enemies.find((e) => e.name === 'Penjaga Gerbang').hp;
+  check('interaksi DM tanpa catatan ditolak', !!(await dm.emit2('encAction', { id: encId, actorPartId: me.id, targetPartId: foe().id, kind: 'interaksi', note: '' })).error);
+  const ia = await dm.emit2('encAction', { id: encId, actorPartId: me.id, targetPartId: foe().id, kind: 'interaksi', note: 'Mengancam penjaga', roll: 15, amount: 50 });
+  await wait();
+  check('interaksi DM tercatat, HP musuh tetap', ia.ok && D().enemies.find((e) => e.name === 'Penjaga Gerbang').hp === hpFoe &&
+    p1.last().log.some((l) => l.action === 'Interaksi' && /Mengancam penjaga/.test(l.change) && /dadu 15/.test(l.change)));
+  check('pemain tidak bisa encAction interaksi', !!(await p1.emit2('encAction', { id: encId, targetPartId: foe().id, kind: 'interaksi', note: 'x' })).error);
+
   await dm.emit2('encEnd', { id: encId });
   await dm.emit2('encDelete', { id: encId });
   await dm.emit2('enemyRemove', { id: other.id });
