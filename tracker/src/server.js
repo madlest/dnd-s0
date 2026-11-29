@@ -8,6 +8,7 @@ const rules = require('./rules');
 const skillEdit = require('./skill-edit');
 const charSkills = require('./char-skills');
 const sheet = require('./char-sheet');
+const bestiary = require('./bestiary');
 const { db, stmt, login, whoIs, logout, seedIfEmpty, seedInventoryIfEmpty, ensureDefaultEncounter, firstCampaignId, worldOf, adminCodeJustCreated } = require('./db');
 const actions = require('./actions');
 const defs = require('./defs');
@@ -171,7 +172,16 @@ function playerEncounter(charId, campaignId) {
   const enc = stmt.encRunning.get(campaignId);
   if (!enc) return null;
   const order = stmt.partOf.all(enc.id)
-    .map((pt) => ({ id: pt.id, name: participantName(pt), kind: pt.kind, current: pt.id === enc.current_participant, me: pt.kind === 'char' && pt.ref_id === charId }))
+    .map((pt) => {
+      const x = { id: pt.id, name: participantName(pt), kind: pt.kind, current: pt.id === enc.current_participant, me: pt.kind === 'char' && pt.ref_id === charId };
+      // Musuh dari bestiary: HANYA deskripsi yang boleh dilihat (atau "???" kalau terkunci). Tanpa HP/AC/stat/skill.
+      if (pt.kind === 'enemy') {
+        const e = stmt.enemyGet.get(Number(pt.ref_id));
+        const info = e && bestiary.playerInfo(e, campaignId, charId);
+        if (info) Object.assign(x, info);
+      }
+      return x;
+    })
     .filter((x) => x.name);
   return { id: enc.id, name: enc.name, round: enc.round, order };
 }
@@ -236,7 +246,10 @@ function dmState(cid) {
     dmCodes: stmt.dmCodes.all(cid).map((r) => r.code), // DM-ONLY
     characters: stmt.allChars.all(cid),
     inventory,
-    enemies: stmt.enemyAll.all(cid), // DM-ONLY
+    // DM-ONLY. Musuh dari bestiary: + stat salinan + data bestiary (skill, deskripsi, link wiki).
+    enemies: stmt.enemyAll.all(cid).map((e) => ({ ...e, stats: bestiary.enemyStatsOf(e, worldOf(cid)), def: bestiary.enemyDef(e, worldOf(cid)) })),
+    bestiary: bestiary.list(worldOf(cid)), // DM-ONLY: tab Data → Bestiary + "Tambah dari bestiary"
+    bestiaryUnlocks: bestiary.unlocksOf(cid), // DM-ONLY: deskripsi musuh yang sudah dibuka
     statuses: { char: groupStatus(stmt.statusCharsOf.all(cid)), enemy: groupStatus(stmt.statusEnemiesOf.all(cid)) }, // status musuh = DM-ONLY
     // Item & status dunia campaign ini (lengkap untuk DM, termasuk lore DM-only & syarat evolusi).
     rules: { ...rules.dmRules(worldOf(cid)), items: defs.items(worldOf(cid)), statuses: defs.statuses(worldOf(cid)) },
@@ -416,7 +429,8 @@ io.on('connection', (socket) => {
   socket.on('enemyMove', handle(actions.enemyMove));
   socket.on('logRemove', handle(actions.logRemove));
   for (const ev of ['campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillOrder', 'skillPoints', 'skillRequest', 'skillRequestCancel', 'skillRequestResolve', 'skillRespec', 'loreUnlock', 'itemEvolve',
-    'statCopyWorld', 'statSet', 'charText', 'charWikiHidden', 'walletAdjust', 'walletRequest', 'walletRequestCancel', 'walletRequestResolve']) socket.on(ev, handle(actions[ev]));
+    'statCopyWorld', 'statSet', 'charText', 'charWikiHidden', 'walletAdjust', 'walletRequest', 'walletRequestCancel', 'walletRequestResolve',
+    'enemyStatSet', 'enemySkillUse', 'enemyDescUnlock']) socket.on(ev, handle(actions[ev]));
   for (const ev of ['encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encAddEnemy', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction']) {
     socket.on(ev, handle(actions[ev]));
   }

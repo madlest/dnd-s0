@@ -7,6 +7,7 @@ const skills = require('./skills');
 const skillEdit = require('./skill-edit');
 const charSkills = require('./char-skills');
 const sheet = require('./char-sheet');
+const bestiary = require('./bestiary');
 
 class ActionError extends Error {}
 
@@ -243,14 +244,19 @@ function enemyAdd(user, p) {
   requireDM(user);
   // Tanpa encounter = masuk "Penjelajahan" (tiap orang tetap punya giliran).
   const enc = getEncounter(user, p.encounterId == null || p.encounterId === '' ? ensureDefaultEncounter(cid(user)) : p.encounterId);
-  const name = cleanText(p.name, 40, 'Nama musuh');
-  const hpMax = parseIntIn(p.hpMax, 1, 99999, 'HP');
-  const mpMax = optionalInt(p.mpMax, 0, 99999, 'MP');
-  const ac = optionalInt(p.ac, 0, 99, 'AC');
+  // Dari bestiary (defId): isian kosong = nilai bestiary; stat & catatan DM disalin, asalnya diingat (skill/deskripsi).
+  const def = p.defId == null || p.defId === '' ? null : bestiary.get(wid(user), p.defId);
+  if (p.defId != null && p.defId !== '' && !def) throw new ActionError('Musuh bestiary tidak ditemukan.');
+  const blank = (v) => v == null || v === '';
+  const name = cleanText(blank(p.name) && def ? def.name : p.name, 40, 'Nama musuh');
+  const hpMax = parseIntIn(blank(p.hpMax) && def ? def.hpMax : p.hpMax, 1, 99999, 'HP');
+  const mpMax = optionalInt(p.mpMax === undefined && def ? def.mpMax : p.mpMax, 0, 99999, 'MP');
+  const ac = optionalInt(p.ac === undefined && def ? def.ac : p.ac, 0, 99, 'AC');
   const count = parseIntIn(p.count ?? 1, 1, 20, 'Jumlah');
   db.transaction(() => {
     for (let i = 1; i <= count; i++) {
       const info = stmt.enemyInsert.run(enc.campaign_id, count > 1 ? `${name} ${i}` : name, hpMax, hpMax, mpMax, mpMax, ac, enc.id);
+      if (def) bestiary.linkEnemy(info.lastInsertRowid, def);
       // Musuh baru otomatis ikut giliran encounter-nya.
       if (enc) stmt.partAdd.run(enc.id, 'enemy', String(info.lastInsertRowid), null);
     }
@@ -313,6 +319,59 @@ function removeEnemy(id) {
   }
   stmt.enemyDelete.run(id);
   stmt.statusDeleteTarget.run('enemy', String(id));
+  bestiary.enemyRemoved(id);
+}
+
+/** DM mengubah stat musuh (salinan dari bestiary, atau stat baru). p = { id, statId, value, mode: 'delta'|'set' } */
+function enemyStatSet(user, p) {
+  requireDM(user);
+  const e = enemyIn(user, p.id);
+  viaDefs(() => bestiary.setEnemyStat(e, wid(user), p.statId, p.value, p.mode));
+  return DM_ONLY;
+}
+
+/**
+ * DM memakai skill musuh (dari bestiary): MP (dan HP) musuh dikurangi; kurang = ditolak. Passive tidak dipakai.
+ * TODO(rules): biaya skill musuh mengikuti aturan cast pemain (castCost/payCost) — belum ada Boost untuk musuh.
+ * p = { id, skillId }
+ */
+function enemySkillUse(user, p) {
+  requireDM(user);
+  const e = enemyIn(user, p.id);
+  const def = bestiary.enemyDef(e, wid(user));
+  const s = def && def.skills.find((x) => x.id === Number(p.skillId));
+  if (!s) throw new ActionError('Skill musuh tidak ditemukan (mungkin baru diubah di bestiary).');
+  if (s.passive) throw new ActionError('Skill Passive tidak perlu dipakai.');
+  if (s.mp > 0 && e.mp_max == null) throw new ActionError(`${e.name} tidak punya MP (skill ini butuh ${s.mp} MP).`);
+  const after = payCost({ hp: e.hp, mp: e.mp ?? 0 }, { mp: s.mp, hp: s.hp });
+  db.transaction(() => {
+    if (s.mp) stmt.enemySetMp.run(after.mp, e.id);
+    if (s.hp) stmt.enemySetHp.run(after.hp, e.id);
+    const cost = bestiary.costText(s);
+    stmt.insertLog.run(cid(user), null, actorName(user), 'Cast musuh', `${e.name} · ${s.name}${cost ? ` (−${cost.replace(' + ', ', −')})` : ''}`);
+  })();
+  return { broadcast: DM_ONLY, message: `${e.name}: ${s.name}${s.mp ? ` · MP ${e.mp} → ${after.mp}` : ''}${s.hp ? ` · HP ${e.hp} → ${after.hp}` : ''}` };
+}
+
+/**
+ * Buka / kunci lagi deskripsi musuh bestiary (visibilitas "terkunci") untuk satu karakter atau seluruh campaign.
+ * p = { defId, charId? (kosong = semua), unlock: true|false }
+ */
+function enemyDescUnlock(user, p) {
+  requireDM(user);
+  const def = bestiary.get(wid(user), p.defId);
+  if (!def) throw new ActionError('Musuh bestiary tidak ditemukan.');
+  if (!def.desc) throw new ActionError(`${def.name} belum punya deskripsi.`);
+  if (def.descVisibility !== 'terkunci') throw new ActionError(`Deskripsi ${def.name} tidak terkunci (visibilitas: ${def.descVisibility === 'dm' ? 'DM saja' : 'semua'}).`);
+  const ch = p.charId ? charIn(user, p.charId) : null;
+  const on = p.unlock !== false;
+  db.transaction(() => {
+    bestiary.setDescUnlocked(cid(user), ch ? ch.id : null, def.id, on);
+    const what = `${on ? 'Info musuh terbuka' : 'Info musuh dikunci lagi'}: ${def.name}`;
+    if (ch) stmt.insertLog.run(cid(user), ch.id, actorName(user), what, '');
+    else for (const c of stmt.activeChars.all(cid(user))) stmt.insertLog.run(cid(user), c.id, actorName(user), what, 'untuk semua');
+  })();
+  return { broadcast: ALL, message: `${on ? 'Deskripsi dibuka' : 'Deskripsi dikunci lagi'}: ${def.name}${ch ? ` (${charLabel(ch)})` : ' (semua pemain)'}.` };
 }
 
 // ===== Status aktif =====
@@ -989,10 +1048,10 @@ function viaDefs(fn) {
   }
 }
 
-const KIND_LABEL = { item: 'Item', status: 'Status', skill: 'Skill', stat: 'Stat' };
-const DEF_SAVE = { skill: (w, v, id) => skillEdit.save(w, v, id), stat: (w, v, id) => sheet.saveStat(w, v, id) };
-const DEF_REMOVE = { skill: (w, id) => skillEdit.remove(w, id), stat: (w, id) => sheet.removeStat(w, id) };
-const DEF_IMPORT = { skill: (w, rows) => skillEdit.importRows(w, rows), stat: (w, rows) => sheet.importStats(w, rows) };
+const KIND_LABEL = { item: 'Item', status: 'Status', skill: 'Skill', stat: 'Stat', bestiary: 'Bestiary' };
+const DEF_SAVE = { skill: (w, v, id) => skillEdit.save(w, v, id), stat: (w, v, id) => sheet.saveStat(w, v, id), bestiary: (w, v, id) => bestiary.save(w, v, id) };
+const DEF_REMOVE = { skill: (w, id) => skillEdit.remove(w, id), stat: (w, id) => sheet.removeStat(w, id), bestiary: (w, id) => bestiary.remove(w, id) };
+const DEF_IMPORT = { skill: (w, rows) => skillEdit.importRows(w, rows), stat: (w, rows) => sheet.importStats(w, rows), bestiary: (w, rows) => bestiary.importRows(w, rows) };
 
 /** Tambah / ubah satu item, status, atau skill. p = { kind: 'item'|'status'|'skill', id?, values } */
 function defSave(user, p) {
@@ -1482,7 +1541,7 @@ module.exports = {
   encCreate, encEdit, encDelete, encAddChar, encAddEnemy, enemyMove, encRemovePart, encSetInitiative, encStart, encNext, encPrev, encEnd, encAction,
   actionReport, reportResolve,
   cast, adjust, useItem, setItemQty,
-  enemyAdd, enemyAdjust, enemyEdit, enemyRemove,
+  enemyAdd, enemyAdjust, enemyEdit, enemyRemove, enemyStatSet, enemySkillUse, enemyDescUnlock,
   statusAdd, statusUpdate, statusRemove, statusBulk,
   campaignCreate, campaignEdit, dmCodeAdd, dmCodeRemove,
   defSave, defDelete, defImport, skillLink, skillCopy, skillGrant, skillRevoke, skillLock, charLevel,

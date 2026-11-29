@@ -1,6 +1,6 @@
 # TODO — Revisi Tracker
 
-Diperbarui 2026-11-29 (nomor 4 selesai). Status: `[ ]` belum · `[~]` sebagian · `?` perlu diperjelas pemilik repo dulu.
+Diperbarui 2026-11-29 (nomor 5 selesai). Status: `[ ]` belum · `[~]` sebagian · `?` perlu diperjelas pemilik repo dulu.
 Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi). Rencana database: `docs/rencana-database.md`.
 
 ## Urutan kerja
@@ -37,8 +37,9 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 
 ### 5. Bestiary
 
-- [ ] Daftar musuh milik dunia (HP, MP, AC, atribut, catatan, link wiki) di tab Data.
-- [ ] **Tambah musuh dari bestiary** (setup encounter lebih cepat).
+- [x] Daftar musuh milik dunia di tab Data → **Bestiary**: nama, kategori, HP, MP, AC, stat dunia, deskripsi (semua / terkunci / DM), catatan DM, link wiki, tag, **skill terstruktur** (`Nama (5 MP + 2 HP): deskripsi`, Passive). Impor/ekspor CSV + **ekspor markdown** untuk note HackMD (tanpa catatan DM) + tab Bestiary di Sheet (keputusan 2026-11-29).
+- [x] **Tambah musuh dari bestiary** (pilih nama di form Tambah): salinan HP/MP/AC/stat/catatan, ingat asalnya → skill (tombol **Pakai** kurangi MP/HP musuh), deskripsi & link wiki ikut bestiary. Stat musuh bisa diubah di kartu.
+- [x] **Deskripsi musuh untuk pemain**: di daftar musuh encounter (klik nama); terkunci = "???" sampai DM membuka (per karakter / semua).
 
 ### 6. Wiki per dunia (tahap 5)
 

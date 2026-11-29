@@ -839,9 +839,15 @@ function createLearnBox(send) {
   return { node, render };
 }
 
-/** Kartu musuh (DM-only): HP + slider, AC, catatan, ubah, hapus. */
-function createEnemyCard(initial, send, statusDefs, initialStatuses) {
+/**
+ * Kartu musuh (DM-only): HP + slider, AC, catatan, ubah, hapus.
+ * Musuh dari bestiary (en.def): + stat salinan (klik → − [jumlah] + Set), skill dengan tombol Pakai (MP/HP musuh berkurang),
+ * deskripsi + link wiki + buka deskripsi terkunci untuk satu karakter / semua pemain.
+ * update(en, statuses, extra) — extra = { chars: [{ id, name }], unlocks: [{ defId, charId }] }.
+ */
+function createEnemyCard(initial, send, statusDefs, initialStatuses, initialExtra = {}) {
   let en = initial;
+  let extra = initialExtra;
   // Status khusus class (Tenet, Crest, ...) tidak untuk musuh.
   const statusBox = createStatusBox('enemy', () => en.id, (statusDefs || []).filter((d) => !(d.classes || []).length), send, { foldForm: true });
   const title = el('h3', { class: 'enemy-name' });
@@ -883,14 +889,113 @@ function createEnemyCard(initial, send, statusDefs, initialStatuses) {
     },
   });
 
-  const root = el('div', { class: 'card enemy' },
-    el('div', { class: 'char-head' }, el('div', {}, title, chips), del),
-    statusBox.node,
-    meter.node, mpMeter.node, notes, editBox);
+  // --- Stat (salinan dari bestiary) di kanan atas, seperti kartu karakter ---
+  const attrBox = el('div', { class: 'attr-box' });
+  const pickRow = el('div', { class: 'attr-edit', hidden: true });
+  let picked = null;
+  let pickedSig = '';
+  function renderAttrs() {
+    const list = en.stats || [];
+    attrBox.hidden = !list.length;
+    if (picked != null && !list.some((x) => x.id === picked)) picked = null;
+    attrBox.replaceChildren(el('div', { class: 'attr-grid' }, list.map((x) => el('button', {
+      type: 'button', class: 'attr-tile', title: `${[x.name, x.desc].filter(Boolean).join(' — ')} (klik untuk mengubah)`, 'aria-pressed': String(picked === x.id),
+      onclick: () => { picked = picked === x.id ? null : x.id; renderAttrs(); },
+    }, el('span', { class: 'attr-k' }, x.short || x.name), el('span', { class: 'attr-v' }, String(x.value))))));
+    const x = list.find((y) => y.id === picked);
+    pickRow.hidden = !x;
+    if (!x) { pickedSig = ''; return; }
+    const cur = `${x.name}: ${x.value}`;
+    if (pickedSig === String(x.id)) { pickRow.querySelector('.attr-edit-cur').textContent = cur; return; }
+    pickedSig = String(x.id);
+    const ctl = amtControl(x.short || x.name, (value, mode) => send('enemyStatSet', { id: en.id, statId: x.id, value, mode }));
+    pickRow.replaceChildren(el('span', { class: 'attr-edit-cur' }, cur), ctl.node,
+      el('button', { type: 'button', class: 'ghost small', 'aria-label': 'Tutup', title: 'Tutup', onclick: () => { picked = null; renderAttrs(); } }, '✕'));
+    ctl.input.focus({ preventScroll: true });
+  }
 
-  function update(next, statuses) {
+  // --- Skill musuh (dari bestiary): baris ringkas + Pakai; klik baris = deskripsi ---
+  const skillBox = el('div', { class: 'skills enemy-skills' });
+  const SKILL_OPEN = new Set();
+  let skillSig = '';
+  function renderSkills() {
+    const list = (en.def && en.def.skills) || [];
+    const sig = JSON.stringify([list, en.mp, en.hp, en.mp_max]);
+    if (sig === skillSig) return;
+    skillSig = sig;
+    skillBox.hidden = !list.length;
+    skillBox.replaceChildren(...list.map((sk) => {
+      const cost = sk.passive ? 'Passive' : [sk.mp && `${sk.mp} MP`, sk.hp && `${sk.hp} HP`].filter(Boolean).join(' + ') || '0 MP';
+      const short = (sk.mp && (en.mp_max == null || (en.mp ?? 0) < sk.mp)) || (sk.hp && en.hp < sk.hp);
+      const btn = sk.passive ? null : el('button', {
+        type: 'button', class: 'primary small', text: 'Pakai', disabled: short || null,
+        title: short ? 'MP/HP musuh tidak cukup' : `Kurangi ${cost} dari ${en.name}`,
+        onclick: async (e) => { e.preventDefault(); const r = await send('enemySkillUse', { id: en.id, skillId: sk.id }); if (r) toast(r.message || `${sk.name} dipakai.`); },
+      });
+      const row = el('details', { class: `skill${sk.passive ? ' passive' : ''}`, open: SKILL_OPEN.has(sk.id) || null },
+        el('summary', { class: 'head' },
+          el('span', { class: 'title' }, el('span', { class: 'name' }, sk.name)),
+          el('span', { class: 'cost', text: cost }),
+          btn || ''),
+        el('div', { class: 'skill-body' }, el('p', { text: sk.desc || 'Tanpa deskripsi.' })));
+      row.addEventListener('toggle', () => { if (row.open) SKILL_OPEN.add(sk.id); else SKILL_OPEN.delete(sk.id); });
+      return row;
+    }));
+  }
+
+  // --- Info bestiary: deskripsi (+ visibilitas), link wiki, buka deskripsi terkunci ---
+  const infoBox = el('details', { class: 'fold enemy-info' });
+  const infoSum = el('summary');
+  const infoBody = el('div');
+  infoBox.append(infoSum, infoBody);
+  const unlockPick = el('select', { 'aria-label': 'Buka deskripsi untuk' });
+  let infoSig = '';
+  function renderInfo() {
+    const d = en.def;
+    infoBox.hidden = !d;
+    if (!d) return;
+    const opened = (extra.unlocks || []).filter((u) => u.defId === d.id);
+    const chars = extra.chars || [];
+    const sig = JSON.stringify([d.id, d.name, d.desc, d.descVisibility, d.wiki, d.category, opened, chars]);
+    if (sig === infoSig) return;
+    infoSig = sig;
+    const all = opened.some((u) => u.charId == null);
+    const who = all ? 'semua pemain' : opened.map((u) => (chars.find((c) => c.id === u.charId) || { name: u.charId }).name).join(', ');
+    infoSum.replaceChildren(`📖 ${d.name}`, d.category ? el('span', { class: 'muted small' }, ` · ${d.category}`) : '');
+    const visText = { semua: 'Terlihat semua pemain', dm: 'DM saja', terkunci: who ? `🔓 Terbuka untuk: ${who}` : '🔒 Terkunci (pemain lihat "???")' }[d.descVisibility];
+    let unlock = '';
+    if (d.desc && d.descVisibility === 'terkunci') {
+      const keep = unlockPick.value;
+      unlockPick.replaceChildren(el('option', { value: '' }, 'Semua pemain'), ...chars.map((c) => el('option', { value: c.id }, c.name)));
+      if ([...unlockPick.options].some((o) => o.value === keep)) unlockPick.value = keep;
+      const isOpen = () => opened.some((u) => (u.charId ?? '') === unlockPick.value);
+      const btn = el('button', { type: 'button', class: 'small' });
+      const label = () => { btn.textContent = isOpen() ? '🔒 Kunci lagi' : '🔓 Buka'; };
+      unlockPick.onchange = label;
+      label();
+      btn.addEventListener('click', () => send('enemyDescUnlock', { defId: d.id, charId: unlockPick.value || null, unlock: !isOpen() }));
+      unlock = el('div', { class: 'data-unlock' }, el('span', { class: 'small muted' }, 'Deskripsi:'), unlockPick, btn);
+    }
+    infoBody.replaceChildren(
+      d.desc ? el('p', { class: 'inv-quote' }, `“${d.desc}”`) : el('p', { class: 'muted small' }, 'Belum ada deskripsi.'),
+      d.desc ? el('p', { class: 'muted small' }, visText) : '',
+      unlock,
+      d.wiki ? el('p', { class: 'small' }, el('a', { href: d.wiki, target: '_blank', rel: 'noopener' }, 'Buka di wiki ↗')) : '');
+  }
+
+  const root = el('div', { class: 'card enemy' },
+    el('div', { class: 'char-head' }, el('div', { class: 'char-id' }, title, chips), attrBox, del),
+    pickRow,
+    statusBox.node,
+    meter.node, mpMeter.node, skillBox, notes, infoBox, editBox);
+
+  function update(next, statuses, nextExtra) {
     en = next;
+    if (nextExtra) extra = nextExtra;
     if (statuses) statusBox.set(statuses);
+    renderAttrs();
+    renderSkills();
+    renderInfo();
     title.textContent = en.name;
     chips.replaceChildren(
       en.ac != null ? el('span', { class: 'chip', text: `AC ${en.ac}` }) : '',

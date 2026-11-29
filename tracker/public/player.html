@@ -110,6 +110,7 @@
     let card = null;
     let learnBox = null; // kotak "Pelajari skill"
     let logView = null; // riwayat: + "Tampilkan lebih lama"
+    const FOE_OPEN = new Set(); // musuh yang deskripsinya sedang dibuka (bertahan walau daftar digambar ulang)
     let rulesKey = '';
     let last = null;
     const repForm = document.getElementById('report');
@@ -376,11 +377,20 @@
       document.title = `${dmMode ? '🎲 ' : viewAs ? '👁 ' : ''}${state.character.char_name} — ${campName}`;
       last = state;
       renderTurn(state.encounter);
+      /** Nama musuh; musuh dari bestiary bisa diklik → deskripsi (atau "???" kalau DM belum membukanya). */
+      function foeName(pt) {
+        if (!pt.desc && !pt.descLocked) return el('span', { class: 'grow' }, pt.name);
+        const d = el('details', { class: 'grow foe-info', open: FOE_OPEN.has(pt.id) || null },
+          el('summary', {}, pt.name, el('span', { class: 'muted small' }, ' ⓘ')),
+          pt.desc ? el('p', { class: 'inv-quote' }, `“${pt.desc}”`) : el('p', { class: 'inv-quote locked' }, '“???”'));
+        d.addEventListener('toggle', () => { if (d.open) FOE_OPEN.add(pt.id); else FOE_OPEN.delete(pt.id); });
+        return d;
+      }
       const foes = (state.encounter?.order || []).filter((pt) => pt.kind === 'enemy');
       document.getElementById('foes').hidden = !foes.length;
       document.getElementById('foeList').replaceChildren(...foes.map((pt) =>
         el('li', { class: 'turn-row' },
-          el('span', { class: 'grow' }, pt.name),
+          foeName(pt),
           pt.current ? el('span', { class: 'chip' }, 'Sedang giliran') : '',
           inEncounter() ? el('button', { type: 'button', class: 'small', 'aria-label': `Aksi ke ${pt.name}`, title: 'Serang, bantu, atau interaksi (bicara, bujuk, periksa, …)',
             onclick: () => openReport('', 'damage', pt.id) }, 'Aksi') : '')));

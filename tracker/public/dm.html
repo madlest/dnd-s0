@@ -163,7 +163,7 @@
             </div>
           </form>
           <form class="card enemy-add" id="enemyForm">
-            <label class="grow">Nama <input name="name" required maxlength="40" placeholder="Goblin"></label>
+            <label class="grow"><span>Nama <span class="muted" id="enemyFromDef"></span></span><input name="name" required maxlength="40" placeholder="Goblin — atau pilih dari bestiary" id="enemyName"></label>
             <label>HP <input name="hpMax" type="number" min="1" required class="qty" inputmode="numeric"></label>
             <label>MP <input name="mpMax" type="number" min="0" class="qty" inputmode="numeric" placeholder="—" title="Kosongkan kalau musuh tidak punya MP"></label>
             <label>AC <input name="ac" type="number" min="0" class="qty" inputmode="numeric"></label>
@@ -592,9 +592,13 @@
       // Musuh milik encounter yang dipilih
       const encId = selected === NO_ENC ? null : Number(selected);
       const enemies = selected === '' ? [] : state.enemies.filter((e) => (e.encounter_id ?? null) === encId);
+      const enemyExtra = {
+        chars: state.characters.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.char_name || c.id })),
+        unlocks: state.bestiaryUnlocks || [],
+      };
       syncCards($('enemies'), enemyCards, enemies,
-        (en) => createEnemyCard(en, send, state.rules.statuses, stOf('enemy', en.id)),
-        (card, en) => card.update(en, stOf('enemy', en.id)));
+        (en) => createEnemyCard(en, send, state.rules.statuses, stOf('enemy', en.id), enemyExtra),
+        (card, en) => card.update(en, stOf('enemy', en.id), enemyExtra));
       for (const en of enemies) turnJoin(enemyCards.get(en.id), 'enemy', en, state);
       const alive = enemies.filter((e) => e.hp > 0).length;
       $('enemyCount').textContent = enemies.length ? `(${alive}/${enemies.length} hidup)` : '';
@@ -883,9 +887,31 @@
       const f = e.target;
       const v = (n) => f.elements[n].value; // f.name = nama form, jadi pakai f.elements
       const encounterId = selected === NO_ENC ? null : encId();
-      const ok = await send('enemyAdd', { name: v('name'), hpMax: v('hpMax'), mpMax: v('mpMax'), ac: v('ac'), count: v('count'), encounterId });
-      if (ok) { f.reset(); f.elements.name.focus(); }
+      const ok = await send('enemyAdd', { name: v('name'), hpMax: v('hpMax'), mpMax: v('mpMax'), ac: v('ac'), count: v('count'), encounterId, defId: enemyDef ? enemyDef.id : null });
+      if (ok) { f.reset(); setEnemyDef(null); f.elements.name.focus(); }
     });
+    // Tambah dari bestiary: pilih nama → HP/MP/AC terisi (boleh diubah); stat, catatan & skill ikut dari bestiary.
+    let enemyDef = null;
+    function setEnemyDef(d) {
+      enemyDef = d;
+      $('enemyFromDef').textContent = d ? '· dari bestiary' : '';
+    }
+    attachPicker($('enemyName'), () => (last && last.bestiary || []).map((d) => ({
+      name: d.name, id: d.id,
+      desc: [d.category, `HP ${d.hpMax}`, d.mpMax != null ? `MP ${d.mpMax}` : '', d.ac != null ? `AC ${d.ac}` : '', d.skills.length ? `${d.skills.length} skill` : ''].filter(Boolean).join(' · '),
+    })), {
+      emptyText: 'Tidak ada di bestiary — nama bebas tetap bisa dipakai.',
+      onChoose: (pick) => {
+        const d = (last.bestiary || []).find((x) => x.id === pick.id);
+        if (!d) return;
+        const f = $('enemyForm');
+        f.elements.hpMax.value = d.hpMax;
+        f.elements.mpMax.value = d.mpMax ?? '';
+        f.elements.ac.value = d.ac ?? '';
+        setEnemyDef(d);
+      },
+    });
+    $('enemyName').addEventListener('input', () => { if (enemyDef && $('enemyName').value.trim() !== enemyDef.name) setEnemyDef(null); });
 
     twoClick($('logClear'), 'Hapus semua', 'Yakin hapus semua log?', () => send('logRemove', { all: true }));
 

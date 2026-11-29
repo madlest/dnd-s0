@@ -117,7 +117,8 @@ module.exports = async (t) => {
     check('baris Sheet lama TIDAK masuk ke tracker', !stmt.getChar.get('K1') && !stmt.getAccess.get('DKODE1') && !stmt.invGet.get('K1', 'Healing Herb'));
     check('tab Karakter = salinan tracker', sheet.rows('Karakter').length === 1 && sheet.rows('Karakter')[0].ID === 'X9');
     check('baris lama Inventori & Akses dikosongkan', !sheet.rows('Inventori').length && !sheet.rows('Akses').length);
-    check('tab Musuh dibuat otomatis', head('Musuh').join() === 'ID,Nama,HP,HP Max,MP,MP Max,AC,Catatan,Encounter');
+    check('tab Musuh dibuat otomatis', head('Musuh').join() === 'ID,Nama,HP,HP Max,MP,MP Max,AC,Catatan,Encounter,Bestiary');
+    check('tab Bestiary dibuat otomatis', head('Bestiary')[0] === 'Nama' && head('Bestiary').includes('STR') && head('Bestiary').includes('Skill'));
     check('judul StatusAktif ditulis ulang', head('StatusAktif').join() === 'ID,Target,ID Target,Status,Stack,Sisa Turn,Catatan');
     check('kolom Log ditambahkan', head('Log').includes('Pelaku'));
     check('tidak ada peringatan "salinan" saat pertama kali', !st.warnings.some((w) => w.includes('salinan dari tracker')));

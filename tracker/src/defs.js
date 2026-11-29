@@ -41,12 +41,31 @@ db.exec(`
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     campaign_id INTEGER NOT NULL,
     char_id     TEXT,
-    kind        TEXT NOT NULL CHECK (kind IN ('item-lore')),
+    kind        TEXT NOT NULL CHECK (kind IN ('item-lore', 'enemy-descr')),
     ref_id      INTEGER NOT NULL,
     created_at  TEXT NOT NULL DEFAULT (datetime('now'))
   );
-  CREATE UNIQUE INDEX IF NOT EXISTS unlocks_one ON unlocks (campaign_id, IFNULL(char_id, ''), kind, ref_id);
 `);
+// Migrasi TODO 5 (Bestiary): jenis 'enemy-descr' (deskripsi musuh yang dibuka DM). CHECK tidak bisa diubah → tabel dibangun ulang.
+if (!db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'unlocks'").get().sql.includes('enemy-descr')) {
+  db.transaction(() => {
+    db.exec(`
+      ALTER TABLE unlocks RENAME TO unlocks_old;
+      DROP INDEX IF EXISTS unlocks_one;
+      CREATE TABLE unlocks (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        campaign_id INTEGER NOT NULL,
+        char_id     TEXT,
+        kind        TEXT NOT NULL CHECK (kind IN ('item-lore', 'enemy-descr')),
+        ref_id      INTEGER NOT NULL,
+        created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO unlocks (id, campaign_id, char_id, kind, ref_id, created_at) SELECT id, campaign_id, char_id, kind, ref_id, created_at FROM unlocks_old;
+      DROP TABLE unlocks_old;
+    `);
+  })();
+}
+db.exec("CREATE UNIQUE INDEX IF NOT EXISTS unlocks_one ON unlocks (campaign_id, IFNULL(char_id, ''), kind, ref_id)");
 
 // Efek Pakai (2026-11-29): teks efek otomatis saat item dipakai, mis. "+15 HP; +10 MP; +Regen 2t; -Racun".
 // Menggantikan "Pulih HP" (heal_hp lama → "+N HP"; heal_hp tetap diisi jumlah HP untuk penanda wiki lama).
@@ -75,7 +94,7 @@ const q = {
   statusDelete: db.prepare('DELETE FROM status_defs WHERE id = ?'),
   unlockAdd: db.prepare('INSERT OR IGNORE INTO unlocks (campaign_id, char_id, kind, ref_id) VALUES (?, ?, ?, ?)'),
   unlockDel: db.prepare("DELETE FROM unlocks WHERE campaign_id = ? AND IFNULL(char_id, '') = IFNULL(?, '') AND kind = ? AND ref_id = ?"),
-  unlocksOf: db.prepare('SELECT * FROM unlocks WHERE campaign_id = ? ORDER BY id'),
+  unlocksOf: db.prepare("SELECT * FROM unlocks WHERE campaign_id = ? AND kind = 'item-lore' ORDER BY id"),
   // Lore yang terbuka untuk karakter ini (miliknya sendiri atau untuk seluruh campaign); paling awal dibuka.
   unlockedFor: db.prepare(`SELECT ref_id, MIN(created_at) AS at FROM unlocks WHERE campaign_id = ? AND kind = 'item-lore'
     AND (char_id IS NULL OR char_id = ?) GROUP BY ref_id`),
@@ -475,5 +494,5 @@ module.exports = {
   items, playerItems, setLoreUnlocked, unlocksOf, statuses, getItem, getStatus, worldOfCampaign, importLegacy,
   save, remove, importRows, exportRows, parseEffects, ITEM_HEADERS, STATUS_HEADERS, DefError,
   // Pemeriksa isian, dipakai juga oleh skill-edit.js
-  check: { txt, int, bool, cleanTags, pickCols, splitList },
+  check: { txt, int, bool, cleanTags, pickCols, splitList, visibility },
 };

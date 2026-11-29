@@ -123,7 +123,91 @@ const DATA_KINDS = {
     ],
     blank: { group: 'Substat', base: 0 },
   },
+  // Bestiary (TODO 5): musuh milik dunia. DM-ONLY kecuali deskripsi (semua / terkunci → dibuka DM / DM saja).
+  bestiary: {
+    label: 'Bestiary',
+    of: (st) => st.bestiary,
+    headers: (st) => [...BEST_BASE, ...bestStatCols(st).map((c) => c.h), ...BEST_TAIL],
+    toCsv: (b, st) => {
+      const vals = new Map(b.stats.map((x) => [x.id, x.value]));
+      return [b.name, b.category, b.hpMax, b.mpMax ?? '', b.ac ?? '', ...bestStatCols(st).map((c) => (vals.has(c.id) ? vals.get(c.id) : '')),
+        b.desc, { semua: 'Semua', terkunci: 'Terkunci', dm: 'DM' }[b.descVisibility], b.skillsText, b.dmNotes, b.wiki, (b.tags || []).join(', ')];
+    },
+    search: (b) => [b.name, b.category, b.desc, b.dmNotes, b.skillsText, ...(b.tags || [])].join(' '),
+    columns: ['Nama', 'Kategori', 'HP', 'MP', 'AC', 'Stat', 'Skill', 'Deskripsi'],
+    cells: (b) => [
+      el('strong', {}, b.name, b.wiki ? el('a', { href: b.wiki, target: '_blank', rel: 'noopener', class: 'small', title: 'Buka link wiki', onclick: (e) => e.stopPropagation() }, ' 📖') : ''),
+      b.category || '—',
+      String(b.hpMax), b.mpMax ?? '—', b.ac ?? '—',
+      b.stats.length ? el('span', { class: 'small' }, b.stats.map((x) => `${x.short || x.name} ${x.value}`).join(' · ')) : '—',
+      b.skills.length ? el('span', { class: 'small', title: b.skillsText }, b.skills.map((x) => x.name).join(', ')) : '—',
+      b.desc ? el('span', { class: `chip vis-${b.descVisibility}`, title: b.desc }, { semua: 'Deskripsi', dm: 'Deskripsi · DM', terkunci: 'Deskripsi · 🔒' }[b.descVisibility]) : '',
+    ],
+    // Satu kotak angka per stat dunia (kosong = musuh ini tidak memakai stat itu).
+    prep: (b) => ({ ...b, ...Object.fromEntries((b.stats || []).map((x) => [`stat:${x.id}`, x.value])) }),
+    fields: (st) => [
+      ['name', 'Nama', 'text', { required: true, maxlength: 40, placeholder: 'mis. Goblin' }],
+      ['category', 'Kategori', 'text', { maxlength: 40, placeholder: 'mis. Goblinoid, Undead, Boss', list: (s2) => [...new Set((s2.bestiary || []).map((b) => b.category).filter(Boolean))] }],
+      ['descVisibility', 'Deskripsi terlihat oleh', 'select', { options: [['terkunci', 'Terkunci (pemain lihat "???")'], ['semua', 'Semua pemain'], ['dm', 'DM saja']] }],
+      ['tags', 'Tag (pisah koma)', 'text', { maxlength: 200 }],
+      // Baris angka ringkas (small): HP, MP, AC, lalu satu kotak per stat dunia (kosong = musuh ini tidak memakai stat itu).
+      ['hpMax', 'HP', 'number', { min: 1, max: 99999, required: true, small: true }],
+      ['mpMax', 'MP', 'number', { min: 0, max: 99999, placeholder: '—', small: true, title: 'Kosong = musuh tanpa MP' }],
+      ['ac', 'AC', 'number', { min: 0, max: 99, placeholder: '—', small: true }],
+      ...bestStatCols(st).map((c) => [`stat:${c.id}`, c.short || c.name, 'number', { min: c.min ?? -999, max: c.max ?? 9999, placeholder: '—', small: true, title: c.name }]),
+      ['wiki', 'Link wiki (DM saja)', 'text', { maxlength: 300, placeholder: 'https://hackmd.io/…#Goblin', wideish: true }],
+      ['desc', 'Deskripsi (pemain melihatnya di daftar musuh encounter)', 'textarea', { maxlength: 2000, rows: 2 }],
+      ['skillsText', 'Skill (satu per baris)', 'textarea', { rows: 4, placeholder: 'Kutukan (5 MP): Target kena Racun.\nLedakan Tulang (8 MP + 2 HP): Damage area.\nKulit Tebal (Passive): -2 damage.' }],
+      ['dmNotes', 'Catatan DM (disalin ke catatan musuh)', 'textarea', { maxlength: 2000, rows: 2, placeholder: 'taktik, loot, kelemahan…' }],
+    ],
+    blank: { descVisibility: 'terkunci' },
+  },
 };
+
+const BEST_BASE = ['Nama', 'Kategori', 'HP', 'MP', 'AC'];
+const BEST_TAIL = ['Deskripsi', 'Visibilitas Deskripsi', 'Skill', 'Catatan DM', 'Link Wiki', 'Tag'];
+/** Kolom stat bestiary (sama dengan server bestiary.js: singkatan, atau nama kalau bentrok). */
+function bestStatCols(st) {
+  const seen = new Set([...BEST_BASE, ...BEST_TAIL]);
+  return (st.statDefs || []).map((s) => {
+    let h = s.short || s.name;
+    if (seen.has(h)) h = s.name;
+    seen.add(h);
+    return { id: s.id, h, name: s.name, short: s.short, min: s.min, max: s.max };
+  });
+}
+
+/**
+ * Bestiary → markdown untuk note HackMD (format mirip Class Lists): # Kategori → ## Nama → ### Stats (tabel) →
+ * ### Deskripsi → ### Skills → #### Nama (biaya). Catatan DM, link wiki & deskripsi "DM saja" TIDAK ikut.
+ */
+function bestiaryMarkdown(st) {
+  const cost = (x) => (x.passive ? 'Passive' : [x.mp && `${x.mp} MP`, x.hp && `${x.hp} HP`].filter(Boolean).join(' + '));
+  const groups = new Map();
+  for (const b of st.bestiary || []) {
+    const k = b.category || 'Lainnya';
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(b);
+  }
+  const cell = (v) => String(v ?? '—').replace(/\|/g, '\\|');
+  const out = ['# Bestiary', ''];
+  for (const [cat, list] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) {
+    out.push(`# ${cat}`, '');
+    for (const b of list) {
+      out.push(`## ${b.name}`, '');
+      if (b.tags.length) out.push(`Tag: ${b.tags.map((x) => `#${x}`).join(' ')}`, '');
+      const head = ['HP', 'MP', 'AC', ...b.stats.map((x) => x.short || x.name)];
+      const vals = [b.hpMax, b.mpMax ?? '—', b.ac ?? '—', ...b.stats.map((x) => x.value)];
+      out.push('### Stats', '', `| ${head.map(cell).join(' | ')} |`, `|${head.map(() => ':-:').join('|')}|`, `| ${vals.map(cell).join(' | ')} |`, '');
+      if (b.desc && b.descVisibility !== 'dm') out.push('### Deskripsi', '', b.desc, '');
+      if (b.skills.length) {
+        out.push('### Skills', '');
+        for (const x of b.skills) out.push(`#### ${x.name}${cost(x) ? ` (${cost(x)})` : ''}`, ...(x.desc ? [x.desc] : []), '');
+      }
+    }
+  }
+  return `${out.join('\n').trim()}\n`;
+}
 
 const PAGE = 50;
 
@@ -196,9 +280,14 @@ function createDataTab(host, send) {
   const worldBox = el('span', { class: 'data-unlock', hidden: true }, worldPick,
     el('button', { type: 'button', onclick: () => { if (worldPick.value) send('statCopyWorld', { fromWorld: Number(worldPick.value) }); } }, 'Impor dari dunia lain'));
   toolbar.insertBefore(worldBox, count);
+  // Bestiary: ekspor markdown untuk ditempel ke note HackMD "Bestiary".
+  const mdBtn = el('button', { type: 'button', hidden: true, onclick: () => { mdOpen = !mdOpen; drawMd(); } }, 'Ekspor markdown');
+  toolbar.insertBefore(mdBtn, worldBox);
+  const mdHost = el('div');
+  let mdOpen = false;
   const table = el('table', { class: 'data-table' });
   const more = el('button', { type: 'button', class: 'ghost', hidden: true, onclick: () => { shown += PAGE; draw(true); } }, 'Tampilkan lebih banyak');
-  host.replaceChildren(worldNote, toolbar, importHost, formHost, el('div', { class: 'data-scroll' }, table), more);
+  host.replaceChildren(worldNote, toolbar, mdHost, importHost, formHost, el('div', { class: 'data-scroll' }, table), more);
 
   q.addEventListener('input', () => { shown = PAGE; draw(true); });
   filter.addEventListener('change', () => { shown = PAGE; draw(true); });
@@ -209,11 +298,13 @@ function createDataTab(host, send) {
     if (f.size > 2 * 1024 * 1024) { toast('File terlalu besar (maks. 2 MB).', 'error'); return; }
     const parsed = parseCsv(await f.text());
     if (!parsed.headers.includes('Nama')) { toast('Kolom "Nama" tidak ada di baris pertama file.', 'error'); return; }
-    const known = DATA_KINDS[kind].headers;
+    const known = headersOf(DATA_KINDS[kind]);
     pendingImport = { name: f.name, kind, rows: parsed.rows, unknown: parsed.headers.filter((h) => !known.includes(h)) };
     drawImport();
   });
 
+  const headersOf = (d) => (typeof d.headers === 'function' ? d.headers(state) : d.headers);
+  const fieldsOf = (d) => (typeof d.fields === 'function' ? d.fields(state) : d.fields);
   const list = () => {
     if (!state) return [];
     const d = DATA_KINDS[kind];
@@ -224,10 +315,32 @@ function createDataTab(host, send) {
 
   function exportCsv() {
     const d = DATA_KINDS[kind];
-    const blob = new Blob([toCsv(d.headers, list().map(d.toCsv))], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob([toCsv(headersOf(d), list().map((x) => d.toCsv(x, state)))], { type: 'text/csv;charset=utf-8' });
     const a = el('a', { href: URL.createObjectURL(blob), download: `${d.label.toLowerCase()}-${(state.campaign.world?.name || 'dunia').replace(/[^\w-]+/g, '_')}.csv` });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  function drawMd() {
+    if (!mdOpen || kind !== 'bestiary') { mdHost.replaceChildren(); mdHost.dataset.text = ''; return; }
+    const text = bestiaryMarkdown(state);
+    if (mdHost.dataset.text === text && mdHost.firstChild) return; // tidak berubah: jangan gambar ulang (seleksi tetap)
+    mdHost.dataset.text = text;
+    const area = el('textarea', { rows: 12, readonly: true, class: 'md-out', 'aria-label': 'Markdown bestiary' }, text);
+    mdHost.replaceChildren(el('div', { class: 'card data-import' },
+      el('p', {}, el('strong', {}, 'Markdown Bestiary (untuk note HackMD)')),
+      el('p', { class: 'small muted' }, 'Catatan DM, link wiki & deskripsi "DM saja" tidak ikut. Stat, skill & deskripsi terkunci IKUT — jadikan note HackMD privat kalau pemain tidak boleh membacanya.'),
+      area,
+      el('div', { class: 'admin-actions' },
+        el('button', { type: 'button', class: 'primary', onclick: async () => {
+          try { await navigator.clipboard.writeText(text); toast('Markdown disalin.'); } catch { area.select(); toast('Tekan Ctrl+C untuk menyalin.', 'error'); }
+        } }, 'Salin'),
+        el('button', { type: 'button', onclick: () => {
+          const a = el('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' })), download: 'bestiary.md' });
+          document.body.append(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        } }, 'Unduh .md'),
+        el('button', { type: 'button', class: 'ghost', onclick: () => { mdOpen = false; drawMd(); } }, 'Tutup'))));
   }
 
   function drawImport() {
@@ -241,7 +354,7 @@ function createDataTab(host, send) {
       el('p', { class: 'small' }, `${p.rows.length} baris · ${p.rows.length - upd} baru · ${upd} memperbarui ${d.label.toLowerCase()} yang ${p.kind === 'skill' ? 'class & namanya' : 'namanya'} sama (hanya sel yang terisi; sel kosong = tidak diubah).`),
       p.kind === 'skill' ? el('p', { class: 'small muted' }, 'Skill dari Class Lists / Extra Skill: hanya kolom Syarat Level, Bisa Dipelajari, Class Pelajar, Harga Poin & Tag yang dipakai. Yang tidak cocok jadi skill buatan DM.') : '',
       p.unknown.length ? el('p', { class: 'small muted' }, `Kolom tidak dikenal (diabaikan): ${p.unknown.join(', ')}`) : '',
-      el('p', { class: 'small muted' }, `Kolom yang dikenal: ${d.headers.join(', ')}. Ya/Tidak untuk kolom pilihan.`),
+      el('p', { class: 'small muted' }, `Kolom yang dikenal: ${headersOf(d).join(', ')}. Ya/Tidak untuk kolom pilihan.`),
       el('div', { class: 'admin-actions' },
         el('button', { type: 'button', class: 'primary', onclick: async () => {
           const res = await send('defImport', { kind: p.kind, rows: p.rows });
@@ -253,10 +366,10 @@ function createDataTab(host, send) {
   function openForm(row) {
     editing = { id: row ? row.id : null };
     const d = DATA_KINDS[kind];
-    const cur = row || d.blank;
+    const cur = row ? (d.prep ? d.prep(row) : row) : d.blank;
     const readOnly = kind === 'skill' && cur.source !== 'manual'; // isi skill Class Lists / Extra Skill hanya dibaca
     const inputs = {};
-    const fields = d.fields.filter(([key, , , o = {}]) => !(readOnly && ['boosts', 'feats'].includes(key))
+    const fields = fieldsOf(d).filter(([key, , , o = {}]) => !(readOnly && ['boosts', 'feats'].includes(key))
       && !(o.onlyExtra && cur.source !== 'extra') && !(o.notExtra && cur.source === 'extra')).map(([key, label, type, opt = {}]) => {
       let input;
       const v = cur[key];
@@ -279,7 +392,7 @@ function createDataTab(host, send) {
         return el('label', { class: 'data-field' }, label, wrapBox);
       }
       if (type === 'check') return el('label', { class: 'check data-field' }, input, label);
-      return el('label', { class: `data-field${type === 'textarea' ? ' wide' : ''}` }, label, input);
+      return el('label', { class: `data-field${type === 'textarea' || opt.wideish ? ' wide' : ''}${opt.small ? ' small-field' : ''}`, title: opt.title || null }, label, input);
     });
     const del = row && (!d.canDelete || d.canDelete(row)) ? el('button', { type: 'button', class: 'ghost danger' }, 'Hapus') : '';
     // Skill: Salin jadi skill buatan DM; skill yang hilang → Sambungkan ke skill lain (ganti nama di sumbernya).
@@ -311,6 +424,15 @@ function createDataTab(host, send) {
           isOpen ? '🔒 Kunci lagi untuk semua' : '🔓 Buka lore untuk semua pemain campaign ini'),
         nChars ? el('span', { class: 'muted small' }, ` · sudah dibuka untuk ${nChars} karakter`) : '');
     }
+    // Bestiary: deskripsi terkunci → buka untuk semua pemain campaign ini (per karakter: di kartu musuh).
+    if (row && kind === 'bestiary' && row.desc && row.descVisibility === 'terkunci') {
+      const isOpen = (state.bestiaryUnlocks || []).some((u) => u.defId === row.id && u.charId == null);
+      const nChars = new Set((state.bestiaryUnlocks || []).filter((u) => u.defId === row.id && u.charId).map((u) => u.charId)).size;
+      unlockAll = el('span', { class: 'data-unlock' },
+        el('button', { type: 'button', onclick: () => send('enemyDescUnlock', { defId: row.id, unlock: !isOpen }) },
+          isOpen ? '🔒 Kunci lagi untuk semua' : '🔓 Buka deskripsi untuk semua pemain campaign ini'),
+        nChars ? el('span', { class: 'muted small' }, ` · sudah dibuka untuk ${nChars} karakter`) : '');
+    }
     if (del) {
       let armed = null;
       del.addEventListener('click', async () => {
@@ -322,7 +444,7 @@ function createDataTab(host, send) {
     const form = el('form', { class: 'card data-form', onsubmit: async (e) => {
       e.preventDefault();
       const values = {};
-      for (const [key, , type] of d.fields) if (inputs[key] && !inputs[key].disabled) values[key] = type === 'check' ? inputs[key].checked : inputs[key].value;
+      for (const [key, , type] of fieldsOf(d)) if (inputs[key] && !inputs[key].disabled) values[key] = type === 'check' ? inputs[key].checked : inputs[key].value;
       const res = await send('defSave', { kind, id: row ? row.id : null, values });
       if (res) closeForm();
     } },
@@ -334,7 +456,7 @@ function createDataTab(host, send) {
     readOnly && (cur.boosts || cur.feats) ? el('div', { class: 'small muted data-ro' },
       cur.boosts ? el('p', {}, el('strong', {}, 'Boost: '), cur.boosts.split('\n').join(' · ')) : '',
       cur.feats ? el('p', {}, el('strong', {}, 'Feat: '), cur.feats.split('\n').join(' · ')) : '') : '',
-    el('div', { class: 'data-fields' }, fields),
+    el('div', { class: 'data-fields' }, groupSmall(fields)),
     el('div', { class: 'admin-actions' },
       el('button', { type: 'submit', class: 'primary' }, 'Simpan'),
       el('button', { type: 'button', class: 'ghost', onclick: closeForm }, 'Batal'),
@@ -342,6 +464,17 @@ function createDataTab(host, send) {
     formHost.replaceChildren(form);
     form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     inputs.name.focus({ preventScroll: true });
+  }
+
+  /** Kotak angka kecil (stat bestiary) dikumpulkan jadi satu baris selebar form. */
+  function groupSmall(nodes) {
+    const small = nodes.filter((n) => n.classList && n.classList.contains('small-field'));
+    if (!small.length) return nodes;
+    const row = el('div', { class: 'data-field wide' }, el('span', {}, 'Angka (stat kosong = tidak dipakai musuh ini)'), el('div', { class: 'stat-fields' }, small));
+    const at = nodes.indexOf(small[0]);
+    const rest = nodes.filter((n) => !small.includes(n));
+    rest.splice(at, 0, row);
+    return rest;
   }
 
   function closeForm() {
@@ -355,12 +488,16 @@ function createDataTab(host, send) {
     const w = state.campaign && state.campaign.world;
     worldNote.textContent = kind === 'skill'
       ? `Skill dunia "${w ? w.name : '?'}". Skill Class Lists dibaca dari HackMD (tiap 30 menit); Extra Skill dari tab ExtraSkill Sheet (hanya DM).`
-      : kind === 'stat'
+      : kind === 'bestiary'
+        ? `Bestiary dunia "${w ? w.name : '?'}" — hanya DM. Tambah musuh dari bestiary di tab Musuh (salinan: HP/MP/AC/stat/catatan disalin; skill, deskripsi & link wiki mengikuti bestiary). Pemain hanya melihat deskripsi (kalau terlihat / sudah dibuka).`
+        : kind === 'stat'
         ? `Stat dunia "${w ? w.name : '?'}" — tampil di kanan atas kartu karakter semua campaign di dunia ini. Nilainya diubah DM di kartu (klik stat). Hapus stat = nilai semua karakter untuk stat itu ikut hilang.`
         : `Data dunia "${w ? w.name : '?'}" — dipakai semua campaign di dunia ini. Google Sheet hanya salinan (diubah di tracker).`;
-    q.placeholder = kind === 'skill' ? 'Cari skill, class, deskripsi, tag…' : kind === 'stat' ? 'Cari stat…' : 'Cari nama, deskripsi, lore, tag…';
+    q.placeholder = kind === 'bestiary' ? 'Cari musuh, kategori, skill, tag…' : kind === 'skill' ? 'Cari skill, class, deskripsi, tag…' : kind === 'stat' ? 'Cari stat…' : 'Cari nama, deskripsi, lore, tag…';
     const worlds = state.otherWorlds || [];
     worldBox.hidden = kind !== 'stat' || !worlds.length;
+    mdBtn.hidden = kind !== 'bestiary';
+    if (mdOpen) drawMd();
     const wsig = JSON.stringify(worlds);
     if (worldPick.dataset.sig !== wsig) {
       worldPick.dataset.sig = wsig;

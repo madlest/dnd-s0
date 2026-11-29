@@ -1,10 +1,11 @@
 // sheet-tabs.js — bentuk tiap tab Google Sheets.
 //
-// Tab salinan (tracker → Sheet): Karakter, Musuh, Akses, Inventori, StatusAktif, Item, Status.
+// Tab salinan (tracker → Sheet): Karakter, Musuh, Akses, Inventori, StatusAktif, Item, Status, Bestiary.
 // Tab aturan (Sheet → tracker): ExtraSkill, Wiki (+ Class, Skill, Boost, Feat kalau CLASSLIST_URL kosong).
 // Tab Log: tracker → Sheet (ditambah di bawah).
 const defs = require('./defs');
 const charSheet = require('./char-sheet');
+const bestiary = require('./bestiary');
 const rules = require('./rules');
 const { db, stmt, firstCampaignId } = require('./db');
 
@@ -67,9 +68,19 @@ const karakter = {
 
 // DM-ONLY: data musuh tidak pernah dikirim ke pemain (Sheet sendiri privat). Encounter = ID encounter.
 const musuh = {
-  headers: () => ['ID', 'Nama', 'HP', 'HP Max', 'MP', 'MP Max', 'AC', 'Catatan', 'Encounter'],
-  numeric: (h) => !['Nama', 'Catatan'].includes(h),
-  rows: () => stmt.enemyAll.all(SC()).map((e) => [e.id, e.name, e.hp, e.hp_max, e.mp, e.mp_max, e.ac, e.notes, e.encounter_id]),
+  headers: () => ['ID', 'Nama', 'HP', 'HP Max', 'MP', 'MP Max', 'AC', 'Catatan', 'Encounter', 'Bestiary'],
+  numeric: (h) => !['Nama', 'Catatan', 'Bestiary'].includes(h),
+  rows: () => {
+    const names = new Map(bestiary.q.all.all(defs.worldOfCampaign(SC())).map((d) => [d.id, d.name]));
+    return stmt.enemyAll.all(SC()).map((e) => [e.id, e.name, e.hp, e.hp_max, e.mp, e.mp_max, e.ac, e.notes, e.encounter_id, names.get(e.def_id) || '']);
+  },
+};
+
+// Bestiary dunia campaign Sheet (DM-ONLY, Sheet privat). Kolom stat dunia di tengah; Skill = satu per baris.
+const bestiaryTab = {
+  headers: () => bestiary.headers(defs.worldOfCampaign(SC())),
+  numeric: (h) => ['HP', 'MP', 'AC'].includes(h) || !['Nama', 'Kategori', 'Deskripsi', 'Visibilitas Deskripsi', 'Skill', 'Catatan DM', 'Link Wiki', 'Tag'].includes(h),
+  rows: () => bestiary.exportRows(defs.worldOfCampaign(SC())),
 };
 
 // DM-ONLY (tab merah): kode login campaign Sheet. Admin tidak pernah ada di Sheet.
@@ -107,7 +118,7 @@ const statusDefs = {
 };
 
 /** Semua tab salinan (tracker → Sheet). Item & Status = data master dunia campaign Sheet (diedit di tab "Data"). */
-const COPY_TABS = { Karakter: karakter, Musuh: musuh, Akses: akses, Inventori: inventori, StatusAktif: statusAktif, Item: itemDefs, Status: statusDefs };
+const COPY_TABS = { Karakter: karakter, Musuh: musuh, Akses: akses, Inventori: inventori, StatusAktif: statusAktif, Item: itemDefs, Status: statusDefs, Bestiary: bestiaryTab };
 
 // ===== Tab aturan (Sheet → tracker) =====
 
