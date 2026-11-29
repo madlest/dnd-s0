@@ -947,3 +947,9 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 .data-field .st-name .pick-wrap { width: 100%; }
 .stat-fields .data-field.small-field { width: 84px; }
 .foe-info > summary { font-size: inherit; color: var(--text); font-weight: inherit; margin: 0; padding: 0; }
+
+/* Chip kelompok status di tab Data (warna dari .st-buff / .st-debuff / …): simetris, sejajar dengan teks baris. */
+.st-tag { display: inline-block; font-size: 12px; line-height: 18px; padding: 0 9px; border-radius: 999px; border-width: 1px; border-style: solid; color: var(--text); white-space: nowrap; vertical-align: top; }
+.st-tag.st-other { border-color: var(--border); background: var(--panel-2); }
+.data-table td > .st-tag, .data-table td > .chip { display: inline-block; line-height: 18px; padding-top: 0; padding-bottom: 0; margin-top: 1px; white-space: nowrap; }
+.data-table td { line-height: 20px; }

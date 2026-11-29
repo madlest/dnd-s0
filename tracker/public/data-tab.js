@@ -47,7 +47,7 @@ const DATA_KINDS = {
     columns: ['Nama', 'Kelompok', 'Deskripsi', 'Maks stack', 'Class'],
     cells: (s) => {
       const g = statusGroupOf(s); // dari common.js
-      return [el('strong', {}, s.name), el('span', { class: `st ${g.cls}` }, s.category || g.label), s.desc || '—', s.maxStack ?? '', (s.classes || []).join(', ')];
+      return [el('strong', {}, s.name), el('span', { class: `st-tag ${g.cls}` }, s.category || g.label), s.desc || '—', s.maxStack ?? '', (s.classes || []).join(', ')];
     },
     fields: [
       ['name', 'Nama', 'text', { required: true, maxlength: 40 }],
