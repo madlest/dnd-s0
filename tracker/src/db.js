@@ -491,6 +491,6 @@ function seedInventoryIfEmpty() {
 const adminCodeJustCreated = () => adminCodeCreated;
 
 module.exports = {
-  db, stmt, login, whoIs, logout, findAccess, newUniqueCode, codeFitsRole, nextCharId,
+  DATA_DIR, db, stmt, login, whoIs, logout, findAccess, newUniqueCode, codeFitsRole, nextCharId,
   ensureDefaultEncounter, firstCampaignId, worldOf, seedIfEmpty, seedInventoryIfEmpty, adminCodeJustCreated,
 };

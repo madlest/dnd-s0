@@ -65,7 +65,7 @@ module.exports = async (t) => {
   check('pemain B melihat karakternya + nama campaign', pb.last().character.id === bea.id && pb.last().campaign.name === 'Kampanye B');
   const lb = await t.login(beaCode);
   const tree = await (await get('/api/wiki', lb.cookie)).json();
-  check('campaign B belum punya wiki (wiki DnD S0 tidak bocor)', !tree.tree[0].children.length);
+  check('campaign B belum punya wiki (wiki DnD S0 tidak bocor): hanya panduan', tree.tree[0].children.length === 1 && tree.tree[0].children[0].id === 'panduan');
   check('note wiki A tidak bisa dibuka dari B', (await get('/api/wiki/contoh-aturan', lb.cookie)).status === 404);
   check('/api/me menyebut campaign', (await (await get('/api/me', lb.cookie)).json()).campaign === 'Kampanye B');
   check('dunia baru: daftar item & status kosong (tidak mewarisi dunia A)', !pb.last().rules.items.length && !D2().rules.statuses.length);

@@ -67,6 +67,7 @@ function render(state) {
   if (!logView) logView = createLogView($('log'), send, logOpts);
   logView.set(state.log);
   $('logClear').hidden = !state.log.length;
+  renderUndo(state.undo);
   renderSync(state.sync);
   renderClassList(state.classlist);
 }
@@ -103,3 +104,13 @@ $('charForm').addEventListener('submit', async (e) => {
 });
 
 twoClick($('logClear'), 'Hapus semua', 'Yakin hapus semua log?', () => send('logRemove', { all: true }));
+
+// Batalkan aksi DM terakhir (undo.js di server). Tidak bisa kalau sesudahnya ada perubahan lain (mis. Cast pemain).
+function renderUndo(u) {
+  $('undoBox').hidden = !u;
+  if (!u) return;
+  $('undoBtn').disabled = !u.ok;
+  $('undoLabel').textContent = u.ok ? u.label : `${u.label} — tidak bisa dibatalkan lagi (ada perubahan sesudahnya)`;
+  $('undoBox').classList.toggle('stale', !u.ok);
+}
+$('undoBtn').addEventListener('click', () => send('undo', {}));

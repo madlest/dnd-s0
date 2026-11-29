@@ -255,10 +255,18 @@
             <button type="button" class="ghost small" id="refreshSources">Segarkan sekarang</button>
           </div>
         </div>
+        <div class="undo-box" id="undoBox" hidden>
+          <button type="button" class="small" id="undoBtn">↶ Batalkan</button>
+          <span class="undo-label small" id="undoLabel"></span>
+        </div>
         <div class="section-row log-head">
           <div class="section-title" style="margin:0">Log semua pemain</div>
-          <button type="button" class="ghost danger small" id="logClear">Hapus semua</button>
+          <span class="log-head-actions">
+            <button type="button" class="ghost small" id="recapBtn">Ringkasan sesi</button>
+            <button type="button" class="ghost danger small" id="logClear">Hapus semua</button>
+          </span>
         </div>
+        <div id="recapHost"></div>
         <ul class="log" id="log"></ul>
       </div>
     </div>
@@ -273,6 +281,7 @@
   <script src="/dm-encounter.js"></script>
   <script src="/dm-requests.js"></script>
   <script src="/dm-campaign.js"></script>
+  <script src="/dm-recap.js"></script>
   <script src="/dm.js"></script>
 </body>
 </html>

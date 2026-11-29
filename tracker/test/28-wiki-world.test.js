@@ -113,7 +113,7 @@ module.exports = async (t) => {
     const other = await dm.emit2('campaignCreate', { name: 'Dunia Lain W', world: 'new', worldName: 'Dunia Uji Wiki' });
     const dmW = other.data && await t.as(other.data.code);
     if (dmW) {
-      check('dunia lain: wiki kosong', !(await get('/api/wiki', await cookie(other.data.code))).tree[0].children.length);
+      check('dunia lain: wiki kosong (hanya panduan)', (await get('/api/wiki', await cookie(other.data.code))).tree[0].children.map((x) => x.id).join() === 'panduan');
       check('dunia lain: tidak bisa menambah note ke dunia ini', !(dmW.last().wikiPages || []).length);
     } else check('campaign dunia baru dibuat', false, JSON.stringify(other));
 

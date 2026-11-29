@@ -1,6 +1,6 @@
 # TODO — Revisi Tracker
 
-Diperbarui 2026-11-29 (nomor 6, ekspor Class Lists & pecah dm.html selesai). Status: `[ ]` belum · `[~]` sebagian · `?` perlu diperjelas pemilik repo dulu.
+Diperbarui 2026-11-29 (nomor 7: saran setelah TODO 6). Status: `[ ]` belum · `[~]` sebagian · `?` perlu diperjelas pemilik repo dulu.
 Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi). Rencana database: `docs/rencana-database.md`.
 
 ## Urutan kerja
@@ -46,6 +46,15 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 - [x] Daftar wiki di database per dunia, diedit di tab Data → **Wiki** (form/CSV; tab Wiki Sheet diimpor sekali lalu jadi salinan). Note untuk semua campaign di dunia itu atau **khusus satu campaign** (keputusan 2026-11-29).
 - [x] **Visibilitas**: per note (semua / terkunci / DM) + blok di note HackMD `:::dm … :::` dan `:::terkunci Nama … :::`. Rahasia sungguhan = **Lore** di tracker (tab Data → Lore, `{{lore:Nama}}`), karena note HackMD terbaca siapa pun yang tahu link-nya.
 - [x] **Buka** per karakter / campaign / **seluruh dunia**, langsung dari halaman wiki (DM) atau form tab Data.
+
+### 7. Saran setelah TODO 6 (2026-11-29)
+
+- [x] **Cadangan database mingguan** di VM (`~/dnd-s0/backups`, 8 terakhir; keputusan: VM saja).
+- [x] **Batalkan aksi DM** terakhir (snapshot campaign, 1 tingkat; ditolak kalau ada perubahan lain sesudahnya).
+- [ ] **Rilis v0.2** (tag + catatan rilis) — setelah deploy.
+- [x] **Panduan pemain** di wiki ("Cara pakai tracker", tombol ❔ Bantuan).
+- [x] **/health** untuk pemantau luar. [ ] Pemilik repo: daftarkan di UptimeRobot (gratis).
+- [x] **Ringkasan sesi** → markdown untuk note Session (versi pemain / DM).
 
 ### Nanti (setelah playtest / aturannya ada)
 

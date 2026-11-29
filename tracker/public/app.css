@@ -627,6 +627,17 @@ button:disabled:not(.primary) { opacity: .45; }
 
 /* Hapus log (DM) */
 .log-head { margin-bottom: 10px; }
+.log-head-actions { display: inline-flex; gap: 6px; }
+.recap-card { margin-bottom: 12px; }
+.recap-card p { margin: 0 0 8px; }
+.recap-range { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.recap-range label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.recap-range input { width: 100%; min-width: 0; }
+.recap-card label.check { white-space: normal; align-self: auto; min-height: 28px; }
+.undo-box { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
+.undo-box button { flex: none; }
+.undo-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.undo-box.stale .undo-label { white-space: normal; color: var(--faint); }
 .log li:has(.log-del) { grid-template-columns: 44px minmax(0, 1fr) auto; }
 .log .log-body { min-width: 0; overflow-wrap: anywhere; }
 .log-del { min-height: 26px; min-width: 26px; padding: 0 6px; font-size: 12px; background: transparent; border-color: transparent; color: var(--faint); opacity: .5; align-self: start; }

@@ -9,13 +9,23 @@ const skillEdit = require('./skill-edit');
 const charSkills = require('./char-skills');
 const sheet = require('./char-sheet');
 const bestiary = require('./bestiary');
-const { db, stmt, login, whoIs, logout, seedIfEmpty, seedInventoryIfEmpty, ensureDefaultEncounter, firstCampaignId, worldOf, adminCodeJustCreated } = require('./db');
+const { DATA_DIR, db, stmt, login, whoIs, logout, seedIfEmpty, seedInventoryIfEmpty, ensureDefaultEncounter, firstCampaignId, worldOf, adminCodeJustCreated } = require('./db');
 const actions = require('./actions');
 const defs = require('./defs');
 const wiki = require('./wiki');
 const wikiDb = require('./wiki-db');
 const skills = require('./skills');
 const classListExport = require('./classlist-export');
+const undo = require('./undo');
+const recap = require('./recap');
+const { createBackups } = require('./backup');
+
+// Cadangan database mingguan (backup.js). Di VM BACKUP_DIR=/backups (= ~/dnd-s0/backups di host).
+const backups = createBackups({
+  dir: process.env.BACKUP_DIR || path.join(DATA_DIR, 'backups'),
+  days: Number(process.env.BACKUP_DAYS ?? 7),
+  keep: Number(process.env.BACKUP_KEEP || 8),
+});
 
 // Sinkron Google Sheets: aktif kalau SHEET_ID & file kunci service account diisi.
 const SHEET_ID = process.env.SHEET_ID || '';
@@ -170,6 +180,28 @@ app.post('/api/wiki-unlock', (req, res) => {
   }
 });
 
+// ===== Health check (untuk pemantau luar, mis. UptimeRobot) =====
+// Publik, jadi TANPA pesan galat / nama / data: hanya ya/tidak + waktu. 200 = semua sehat, 503 = ada yang bermasalah.
+const MIN = 60 * 1000;
+app.get('/health', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  // 2 menit pertama setelah mulai: sinkron/baca pertama mungkin belum selesai, jangan dianggap rusak.
+  const fresh = (iso, ms) => (iso ? Date.now() - Date.parse(iso) < ms : process.uptime() < 120);
+  let dbOk = false;
+  try { dbOk = db.prepare('SELECT 1 AS x').get().x === 1; } catch { /* dbOk tetap false */ }
+  const sh = sheetSync ? sheetSync.status() : null;
+  const cl = classList ? classList.status() : null;
+  const bk = backups.status();
+  const checks = {
+    db: { ok: dbOk },
+    sheet: sh ? { ok: fresh(sh.lastOk, 5 * MIN), lastOk: sh.lastOk } : { ok: true, enabled: false },
+    classlist: cl ? { ok: fresh(cl.lastOk, 2 * 60 * MIN), lastOk: cl.lastOk } : { ok: true, enabled: false },
+    backup: bk.enabled ? { ok: !bk.error && fresh(bk.last, (Number(process.env.BACKUP_DAYS ?? 7) + 1) * 24 * 60 * MIN), last: bk.last } : { ok: true, enabled: false },
+  };
+  const ok = Object.values(checks).every((c) => c.ok);
+  res.status(ok ? 200 : 503).json({ ok, uptimeS: Math.round(process.uptime()), ...checks });
+});
+
 // ===== Halaman =====
 const PUBLIC = path.join(__dirname, '..', 'public');
 app.get('/', (req, res) => res.sendFile(path.join(PUBLIC, 'index.html')));
@@ -301,6 +333,7 @@ function dmState(cid) {
     }),
     unlocks: defs.unlocksOf(cid), // DM-ONLY: lore yang sudah dibuka (per karakter / seluruh campaign)
     log: stmt.recentLog.all(cid, 50),
+    undo: undo.info(cid), // DM-ONLY: aksi DM terakhir yang bisa dibatalkan
     encounters: stmt.encAll.all(cid).map((enc) => ({ // DM-ONLY: termasuk catatan DM
       ...enc,
       participants: stmt.partOf.all(enc.id).map((pt) => ({ ...pt, name: participantName(pt) })).filter((x) => x.name),
@@ -405,7 +438,7 @@ io.on('connection', (socket) => {
   }
 
   // Setiap aksi: cek ulang login (kode bisa saja sudah dicabut DM).
-  function handle(fn) {
+  function handle(fn, ev) {
     return (payload, ack) => {
       const reply = typeof ack === 'function' ? ack : () => {};
       if (socket.data.viewOnly) return reply({ error: 'Mode "Lihat sebagai pemain": hanya tampilan, tombol tidak bisa dipakai.' });
@@ -415,7 +448,10 @@ io.on('connection', (socket) => {
         return socket.disconnect(true);
       }
       try {
+        // Aksi DM yang bisa dibatalkan: foto data campaign sebelum aksi (undo.js).
+        const undoBegin = current.role === 'DM' && current.campaign_id != null && undo.UNDOABLE.has(ev) ? undo.begin(current.campaign_id) : null;
         let result = fn(current, payload || {});
+        if (undoBegin) undo.commit(undoBegin, ev);
         // Aksi boleh mengembalikan { broadcast, message?, data?, campaign? }:
         // message = pesan ringkas untuk yang menekan tombol, data = hasil (mis. kode baru), campaign = campaign lain.
         let message;
@@ -444,32 +480,43 @@ io.on('connection', (socket) => {
     };
   }
 
-  socket.on('cast', handle(actions.cast));
-  socket.on('adjust', handle(actions.adjust));
-  socket.on('useItem', handle(actions.useItem));
-  socket.on('setItemQty', handle(actions.setItemQty));
-  socket.on('enemyAdd', handle(actions.enemyAdd));
-  socket.on('enemyAdjust', handle(actions.enemyAdjust));
-  socket.on('enemyEdit', handle(actions.enemyEdit));
-  socket.on('enemyRemove', handle(actions.enemyRemove));
-  socket.on('statusAdd', handle(actions.statusAdd));
-  socket.on('statusUpdate', handle(actions.statusUpdate));
-  socket.on('statusRemove', handle(actions.statusRemove));
-  socket.on('statusBulk', handle(actions.statusBulk));
-  socket.on('charAdd', handle(actions.charAdd));
-  socket.on('charArchive', handle(actions.charArchive));
-  socket.on('charDelete', handle(actions.charDelete));
-  socket.on('charSetDmPlayed', handle(actions.charSetDmPlayed));
-  socket.on('actionReport', handle(actions.actionReport));
-  socket.on('reportResolve', handle(actions.reportResolve));
-  socket.on('enemyMove', handle(actions.enemyMove));
-  socket.on('logRemove', handle(actions.logRemove));
-  for (const ev of ['campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillOrder', 'skillPoints', 'skillRequest', 'skillRequestCancel', 'skillRequestResolve', 'skillRespec', 'loreUnlock', 'itemEvolve',
+  for (const ev of ['cast', 'adjust', 'useItem', 'setItemQty', 'enemyAdd', 'enemyAdjust', 'enemyEdit', 'enemyRemove',
+    'statusAdd', 'statusUpdate', 'statusRemove', 'statusBulk', 'charAdd', 'charArchive', 'charDelete', 'charSetDmPlayed',
+    'actionReport', 'reportResolve', 'enemyMove', 'logRemove',
+    'campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillOrder', 'skillPoints', 'skillRequest', 'skillRequestCancel', 'skillRequestResolve', 'skillRespec', 'loreUnlock', 'itemEvolve',
     'statCopyWorld', 'statSet', 'charText', 'charWikiHidden', 'walletAdjust', 'walletRequest', 'walletRequestCancel', 'walletRequestResolve',
-    'enemyStatSet', 'enemySkillUse', 'enemyDescUnlock', 'wikiUnlock']) socket.on(ev, handle(actions[ev]));
-  for (const ev of ['encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encAddEnemy', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction']) {
-    socket.on(ev, handle(actions[ev]));
+    'enemyStatSet', 'enemySkillUse', 'enemyDescUnlock', 'wikiUnlock',
+    'encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encAddEnemy', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction']) {
+    socket.on(ev, handle(actions[ev], ev));
   }
+
+  // DM: ringkasan sesi (hanya baca) → markdown untuk note Session di HackMD. Tanpa from/to = sesi terakhir.
+  socket.on('sessionRecap', (payload, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const current = whoIs(socket.data.token);
+    if (!current || current.role !== 'DM' || socket.data.viewOnly || socket.data.as) return reply({ error: 'Hanya DM yang boleh melakukan ini.' });
+    try {
+      const p = payload || {};
+      reply({ ok: true, data: recap.build(current.campaign_id, { from: p.from || null, to: p.to || null, forPlayers: p.forPlayers !== false }) });
+    } catch (err) {
+      reply({ error: err.message });
+    }
+  });
+
+  // DM: batalkan aksi DM terakhir (undo.js). Hanya dari dashboard DM (bukan "Lihat sebagai" / "Mainkan").
+  socket.on('undo', (payload, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const current = whoIs(socket.data.token);
+    if (!current || current.role !== 'DM' || socket.data.viewOnly || socket.data.as) return reply({ error: 'Hanya DM yang boleh melakukan ini.' });
+    try {
+      const label = undo.undo(current.campaign_id);
+      reply({ ok: true, message: `Dibatalkan: ${label}` });
+      broadcastCampaign(current.campaign_id);
+      broadcastAdmin();
+    } catch (err) {
+      reply({ error: err.message });
+    }
+  });
 
   // Riwayat lebih lama (hanya baca): pemain/"lihat sebagai" = riwayat karakternya, DM = log campaign.
   socket.on('logPage', (payload, ack) => {
@@ -554,6 +601,8 @@ if (codes) {
   for (const [who, code] of Object.entries(codes)) console.log(`  ${who.padEnd(3)} : ${code}`);
   console.log('(Lihat lagi kapan saja dengan: npm run codes)\n');
 }
+
+backups.start();
 
 server.listen(PORT, HOST, () => {
   console.log(`Tracker jalan di http://${HOST}:${PORT}`);

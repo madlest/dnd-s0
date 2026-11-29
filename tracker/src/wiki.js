@@ -369,6 +369,12 @@ function extraMarkdown(list) {
   return out.join('\n');
 }
 
+// ===== Halaman buatan tracker: panduan pemakaian (src/guide.md) =====
+// Selalu ada di setiap dunia (juga dunia tanpa note wiki), paling atas. Bagian :::dm hanya terlihat DM.
+const GUIDE_PAGE = { id: 'panduan', title: 'Cara pakai tracker' };
+const GUIDE_FILE = require('path').join(__dirname, 'guide.md');
+const guideText = () => require('fs').readFileSync(GUIDE_FILE, 'utf8');
+
 // ===== Halaman buatan tracker: karakter (profil + skill) =====
 // Satu halaman per karakter aktif di dunia itu, folder "<folder wiki>/Karakter/<campaign>". DM bisa menyembunyikan
 // per karakter (tombol di kartu). Isi dari database (char-sheet.wikiCharacters): tanpa stat, dompet, catatan DM.
@@ -423,8 +429,9 @@ const errMsg = (err) => (err.name === 'TimeoutError' ? 'Wiki tidak menjawab.' : 
 /** Semua halaman yang boleh dilihat penonton: note dunia (+ campaign-nya) + halaman buatan tracker. */
 function viewOf(viewer) {
   const pages = wikiDb.pagesFor(viewer);
-  if (!pages.length) return { pages, ex: null, chars: [] }; // dunia tanpa wiki: tidak ada halaman sama sekali
-  return { pages, ex: extraPage(viewer.worldId, pages), chars: charPages(viewer.worldId, pages) };
+  // Dunia tanpa wiki: hanya panduan (tanpa halaman karakter / Extra Skill).
+  if (!pages.length) return { pages, ex: null, chars: [], guide: GUIDE_PAGE };
+  return { pages, ex: extraPage(viewer.worldId, pages), chars: charPages(viewer.worldId, pages), guide: GUIDE_PAGE };
 }
 
 /** Pilihan render untuk penonton ini. */
@@ -441,13 +448,14 @@ function renderView(viewer) {
 async function sourceOf(meta) {
   if (meta.char) return { text: charMarkdown(meta.char), stale: false };
   if (meta.id === EXTRA_PAGE.id) return { text: extraMarkdown(meta.list), stale: false };
+  if (meta.id === GUIDE_PAGE.id) return { text: guideText(), stale: false };
   return fetchPage(meta);
 }
 
 /** Daftar catatan sebagai pohon folder. Note terkunci diberi locked: true (judul terlihat, isi belum). */
 async function tree(viewer) {
-  const { pages, ex, chars } = viewOf(viewer);
-  const root = { children: [] };
+  const { pages, ex, chars, guide } = viewOf(viewer);
+  const root = { children: [{ id: guide.id, title: guide.title, children: [] }] };
   for (const p of pages) {
     addToTree(root, p.folder || '', {
       id: p.noteId, title: p.title, children: [],
@@ -502,9 +510,9 @@ const plain = (html) => decode(html
  * @returns {Promise<{id, title, tags, error?, sections: {id, heading, level, text}[]}[]>}
  */
 async function index(viewer) {
-  const { pages, ex, chars } = viewOf(viewer);
+  const { pages, ex, chars, guide } = viewOf(viewer);
   const view = renderView(viewer);
-  const all = [...pages, ...(ex ? [ex] : []), ...chars];
+  const all = [guide, ...pages, ...(ex ? [ex] : []), ...chars];
   return Promise.all(all.map(async (meta) => {
     const id = meta.noteId || meta.id;
     if (meta.locked) return { id, title: meta.title, tags: [], sections: [], locked: true };
@@ -539,8 +547,8 @@ const stateOf = (states, key) => states.get(key) || { world: false, campaign: fa
  */
 async function page(id, viewer) {
   try {
-    const { pages, ex, chars } = viewOf(viewer);
-    const meta = (id === EXTRA_PAGE.id ? ex : null) || chars.find((p) => p.id === id) || pages.find((p) => p.noteId === id);
+    const { pages, ex, chars, guide } = viewOf(viewer);
+    const meta = (id === guide.id ? guide : null) || (id === EXTRA_PAGE.id ? ex : null) || chars.find((p) => p.id === id) || pages.find((p) => p.noteId === id);
     if (!meta) return { status: 404, error: 'Catatan ini tidak ada di daftar wiki.' };
     if (meta.locked) {
       return { status: 200, id, title: meta.title, locked: true, html: LOCKED_HTML.replace('Bagian ini', 'Catatan ini'), unresolved: [], toc: [], tags: [], editUrl: null, stale: false };
