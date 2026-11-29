@@ -73,15 +73,16 @@ module.exports = async (t) => {
     const { stmt, db } = require('../src/db');
     const rules = require('../src/rules');
     const actions = require('../src/actions');
+    const charSheet = require('../src/char-sheet');
     const { createSync } = require('../src/sync');
     const { firstCampaignId } = require('../src/db');
     const C1 = firstCampaignId();
     const DM = { role: 'DM', campaign_id: C1 };
 
-    // Data tracker lama (harus terhapus saat "mulai dari Sheet").
+    // Data tracker yang sudah ada: TIDAK boleh terhapus (Sheet hanya salinan, tidak ada lagi "mulai dari Sheet").
     stmt.insertChar.run({ id: 'X9', campaign_id: C1, player_name: '', char_name: 'Lama', class: 'Warrior', level: 1, hp: 1, hp_max: 50, mp: 1, mp_max: 45, dm_played: 0 });
 
-    // Sheet seperti hasil Setup.gs versi lama (kolom belum lengkap).
+    // Sheet seperti versi lama (sinkron dua arah): tab data sesi masih berisi baris buatan DM.
     const sheet = fakeSheet({
       Class: [
         ['Nama', 'Grup', 'HP Max', 'MP Max', 'AC', 'INIT', 'ATK Melee', 'ATK Ranged', 'DEF', 'Gerakan (feet)', 'Jangkauan'],
@@ -96,194 +97,143 @@ module.exports = async (t) => {
       Item: [['Nama', 'Efek', 'Pulih HP'], ['Healing Herb', '+15 HP', 15], ['Gold', 'Uang', '']],
       Status: [['Nama', 'Kategori', 'Deskripsi'], ['Stun', 'Debuff', ''], ['Tenet', 'Mekanik Class', '']],
       Akses: [['Kode', 'Peran', 'ID Karakter'], ['DKODE1', 'DM', ''], ['', 'Pemain', 'K1']],
-      Karakter: [['ID', 'Nama Pemain', 'Nama Karakter', 'Class', 'Level', 'HP', 'HP Max', 'MP', 'MP Max'], ['K1', 'Budi', 'Aldo', 'Warrior', '', '', '', '', ''], ['P1', 'Putri', 'Pala', 'Paladin', '', '', '', '', '']],
-      Inventori: [['ID Karakter', 'Item', 'Jumlah']],
+      Karakter: [['ID', 'Nama Pemain', 'Nama Karakter', 'Class', 'Level', 'HP', 'HP Max', 'MP', 'MP Max'], ['K1', 'Budi', 'Aldo', 'Warrior', '', '', '', '', '']],
+      Inventori: [['ID Karakter', 'Item', 'Jumlah'], ['K1', 'Healing Herb', 3]],
       StatusAktif: [['ID Karakter', 'Status', 'Stack', 'Sisa Turn', 'Catatan']],
       Log: [['Waktu', 'ID Karakter', 'Aksi', 'Perubahan']],
-      Musuh: [['ID', 'Nama', 'HP', 'HP Max', 'MP', 'MP Max', 'AC', 'Catatan']],
+      // tab Musuh belum ada → dibuat otomatis
     });
 
     let changes = 0;
     const sync = createSync({ client: sheet, onChange: () => changes++ });
     const run = async () => { await sync.runOnce(); return sync.status(); };
+    const head = (tab) => sheet.data[tab].values[0];
+    const row = (tab, match) => sheet.rows(tab).find((r) => Object.entries(match).every(([h, v]) => String(r[h]) === String(v)));
 
     // ===== Sinkron pertama =====
     let st = await run();
     check('sinkron pertama berhasil', !st.error, st.error || '');
-    check('data lama tracker dihapus (mulai dari Sheet)', !stmt.getChar.get('X9'));
-    const head = (tab) => sheet.data[tab].values[0];
-    check('kolom baru ditambahkan', head('Akses').includes('ID') && head('Akses').includes('Nama') &&
-      head('Log').includes('Pelaku'));
-    check('tab kosong StatusAktif dapat judul baru', head('StatusAktif').join() === 'ID,Target,ID Target,Status,Stack,Sisa Turn,Catatan');
-    // Tab Item & Status = SALINAN dari tracker (data master dunia; diedit di tab "Data").
+    check('data tracker tetap (tidak dihapus)', !!stmt.getChar.get('X9'));
+    check('baris Sheet lama TIDAK masuk ke tracker', !stmt.getChar.get('K1') && !stmt.getAccess.get('DKODE1') && !stmt.invGet.get('K1', 'Healing Herb'));
+    check('tab Karakter = salinan tracker', sheet.rows('Karakter').length === 1 && sheet.rows('Karakter')[0].ID === 'X9');
+    check('baris lama Inventori & Akses dikosongkan', !sheet.rows('Inventori').length && !sheet.rows('Akses').length);
+    check('tab Musuh dibuat otomatis', head('Musuh').join() === 'ID,Nama,HP,HP Max,MP,MP Max,AC,Catatan,Encounter');
+    check('judul StatusAktif ditulis ulang', head('StatusAktif').join() === 'ID,Target,ID Target,Status,Stack,Sisa Turn,Catatan');
+    check('kolom Log ditambahkan', head('Log').includes('Pelaku'));
+    check('tidak ada peringatan "salinan" saat pertama kali', !st.warnings.some((w) => w.includes('salinan dari tracker')));
+    check('Karakter: kolom stat, Dompet, Skill Point, Deskripsi, Catatan DM',
+      ['STR', 'DEX', 'CHA', 'Dompet', 'Skill Point', 'Deskripsi', 'Catatan DM'].every((h) => head('Karakter').includes(h)) &&
+      head('Karakter').indexOf('STR') > head('Karakter').indexOf('Dimainkan DM') && head('Karakter').at(-1) === 'Catatan DM');
+    check('angka ditulis sebagai angka', sheet.rows('Karakter')[0].HP === 1 && sheet.rows('Karakter')[0].STR === 10 && sheet.rows('Karakter')[0].Dompet === 0);
+
+    // Tab Item & Status = salinan data master dunia.
     const defs = require('../src/defs');
     const W1 = defs.worldOfCampaign(C1);
     check('tab Item & Status ditulis ulang dari tracker', head('Item').join() === defs.ITEM_HEADERS.join() && head('Status').join() === defs.STATUS_HEADERS.join());
-    check('salinan Status: Tenet → Paladin, maks 3', sheet.rows('Status').find((r) => r.Nama === 'Tenet').Class === 'Paladin' &&
-      String(sheet.rows('Status').find((r) => r.Nama === 'Tenet')['Maks Stack']) === '3');
-    check('salinan Item: Gold tidak bisa dipakai', sheet.rows('Item').find((r) => r.Nama === 'Gold')['Bisa Dipakai'] === 'Tidak');
+    check('salinan Status: Tenet → Paladin, maks 3', row('Status', { Nama: 'Tenet' }).Class === 'Paladin' && String(row('Status', { Nama: 'Tenet' })['Maks Stack']) === '3');
+    check('salinan Item: Gold tidak bisa dipakai', row('Item', { Nama: 'Gold' })['Bisa Dipakai'] === 'Tidak');
     check('isi tab Item lama di Sheet tidak dibaca lagi', !sheet.rows('Item').some((r) => r.Deskripsi === 'Uang'));
 
-    const k1 = stmt.getChar.get('K1');
-    check('karakter dari Sheet masuk, kolom kosong diisi dari Class', k1 && k1.hp === 50 && k1.hp_max === 50 && k1.mp === 45 && k1.level === 1);
-    check('angka yang diisi tracker ditulis balik ke Sheet', sheet.rows('Karakter')[0].HP === 50 && sheet.rows('Karakter')[0]['MP Max'] === 45);
+    // Aturan tetap Sheet → tracker.
     const sk = (name) => rules.dmRules().skills.find((s) => s.cls === 'Warrior' && s.name === name);
     check('aturan dari Sheet dipakai', sk('Shield Slam')?.mp === 20 && !sk('Battlecry'));
     check('skill dari Sheet tersimpan di database', db.prepare("SELECT mp FROM skill_defs WHERE name = 'Shield Slam' AND source = 'classlist'").get()?.mp === 20);
     check('Extra Skill hanya di aturan DM', rules.dmRules().extraSkills.some((e) => e.name === 'Jurus Spoiler') &&
       !JSON.stringify(rules.playerRulesFor('Warrior')).includes('Jurus Spoiler'));
-    check('Gold tidak bisa dipakai', defs.getItem(W1, 'Gold').notUsable === true);
-    sheet.set('Item', { Nama: 'Gold' }, 'Deskripsi', 'diubah di Sheet');
-    st = await run();
-    check('editan tab Item di Sheet ditimpa + peringatan', sheet.rows('Item').find((r) => r.Nama === 'Gold').Deskripsi !== 'diubah di Sheet' &&
-      st.warnings.some((w) => w.includes('salinan dari tracker')));
-    defs.save('item', W1, { name: 'Ramuan Uji', healHp: 5 });
+    check('onChange dipanggil saat aturan berubah', changes === 1);
     await run();
-    check('item baru di tracker → muncul di tab Item', sheet.rows('Item').some((r) => r.Nama === 'Ramuan Uji'));
-
-    const akses = sheet.rows('Akses');
-    const pemain = akses.find((r) => r.Peran === 'Pemain');
-    check('kode DM dari Sheet bisa dipakai', stmt.getAccess.get('DKODE1')?.role === 'DM');
-    check('kode kosong dibuatkan & ditulis ke Sheet', /^P[A-Z0-9]{5}$/.test(pemain.Kode) && stmt.getAccess.get(pemain.Kode)?.char_id === 'K1');
-    check('ID akses ditulis ke Sheet', akses.every((r) => Number.isInteger(r.ID)));
-    check('onChange dipanggil', changes > 0);
+    check('onChange tidak dipanggil kalau aturan sama', changes === 1);
 
     // ===== Tracker → Sheet =====
-    actions.adjust(DM, { charId: 'K1', stat: 'hp', value: -10 });
+    actions.charAdd(DM, { charName: 'Aldo', playerName: 'Budi', cls: 'Warrior' });
+    const k1 = stmt.allChars.all(C1).find((c) => c.char_name === 'Aldo');
+    const code = db.prepare('SELECT code FROM access WHERE char_id = ?').get(k1.id).code;
+    actions.adjust(DM, { charId: k1.id, stat: 'hp', value: -10 });
+    actions.walletAdjust(DM, { charId: k1.id, value: -25, mode: 'set' });
+    const str = charSheet.stats(W1).find((s) => s.short === 'STR');
+    actions.statSet(DM, { charId: k1.id, statId: str.id, value: 14, mode: 'set' });
+    actions.charText(DM, { charId: k1.id, field: 'descr', text: 'Ksatria\nbermata satu' });
+    actions.charText(DM, { charId: k1.id, field: 'dmNotes', text: '+5 rahasia' });
+    actions.setItemQty(DM, { charId: k1.id, item: 'Healing Herb', qty: 3 });
     await run();
-    check('HP diubah di tracker → Sheet', sheet.rows('Karakter')[0].HP === 40);
+    const r1 = row('Karakter', { ID: k1.id });
+    check('karakter baru → Sheet (HP, dompet minus, stat)', r1 && r1.HP === 40 && r1['HP Max'] === 50 && r1.Dompet === -25 && r1.STR === 14);
+    check('deskripsi & catatan DM → Sheet (teks apa adanya)', r1.Deskripsi === 'Ksatria\nbermata satu' && r1['Catatan DM'] === '+5 rahasia');
+    check('kode login → tab Akses', sheet.rows('Akses').some((r) => r.Kode === code && r.Peran === 'Pemain' && r['ID Karakter'] === k1.id));
+    check('kode Admin tidak pernah di Sheet', !sheet.rows('Akses').some((r) => /^A/.test(r.Kode) || r.Peran === 'Admin'));
+    check('inventori → Sheet', row('Inventori', { 'ID Karakter': k1.id, Item: 'Healing Herb' })?.Jumlah === 3);
     const logRows = sheet.rows('Log');
     check('Log ditambahkan ke Sheet (dengan Pelaku)', logRows.some((r) => r.Pelaku === 'DM' && r.Aksi === 'Ubah HP' && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(r.Waktu)));
     const logCount = logRows.length;
     await run();
     check('Log tidak ditulis dua kali', sheet.rows('Log').length === logCount);
 
-    // ===== Sheet → tracker =====
-    sheet.set('Karakter', { ID: 'K1' }, 'MP', 30);
+    // Hanya baris yang berubah yang ditulis.
+    const realWrite = sheet.write;
+    let written = [];
+    sheet.write = async (u) => { written = written.concat(u); return realWrite(u); };
+    actions.adjust(DM, { charId: k1.id, stat: 'mp', value: -5 });
     await run();
-    check('MP diubah di Sheet → tracker', stmt.getChar.get('K1').mp === 30);
-    check('perubahan dari Sheet dicatat di log pemain', stmt.recentLogFor.all('K1', 5).some((l) => l.actor === 'DM (Sheet)' && l.change.includes('MP 45 → 30')));
-
-    // Konflik: dua-duanya berubah → Sheet menang
-    actions.adjust(DM, { charId: 'K1', stat: 'hp', value: -5 });
-    sheet.set('Karakter', { ID: 'K1' }, 'HP', 20);
+    check('hanya baris yang berubah ditulis ulang', written.length === 1 && written[0].tab === 'Karakter' && written[0].values[0] === k1.id);
+    written = [];
     await run();
-    check('konflik: Sheet menang', stmt.getChar.get('K1').hp === 20 && sheet.rows('Karakter')[0].HP === 20);
-    check('konflik dicatat di Log', stmt.recentLog.all(C1, 10).some((l) => l.action.startsWith('Konflik Karakter K1')));
+    check('tidak ada perubahan → tidak menulis', written.length === 0);
+    sheet.write = realWrite;
 
-    // Nilai tidak valid → tidak dipakai, ditulis ulang
-    sheet.set('Karakter', { ID: 'K1' }, 'HP', 'abc');
+    // ===== Editan di Sheet ditimpa =====
+    sheet.set('Karakter', { ID: k1.id }, 'MP', 1);
+    sheet.set('Karakter', { ID: k1.id }, 'Dompet', 999);
     st = await run();
-    check('nilai tidak valid tidak dipakai', stmt.getChar.get('K1').hp === 20 && sheet.rows('Karakter')[0].HP === 20);
-    check('peringatan muncul di status', st.warnings.some((w) => w.includes('HP "abc"')));
-    sheet.set('Karakter', { ID: 'K1' }, 'HP', 999);
+    check('editan di Sheet tidak masuk ke tracker', stmt.getChar.get(k1.id).mp === 40 && stmt.getChar.get(k1.id).wallet === -25);
+    check('editan di Sheet ditimpa', row('Karakter', { ID: k1.id }).MP === 40 && row('Karakter', { ID: k1.id }).Dompet === -25);
+    check('peringatan: tab salinan', st.warnings.some((w) => w.startsWith('Karakter') && w.includes('salinan dari tracker')));
+    sheet.data.Karakter.values.push(['K77', '', 'Baru dari Sheet', 'Warrior']);
+    sheet.data.Inventori.values.splice(1, 1);
     await run();
-    check('HP di atas HP Max dibatasi', stmt.getChar.get('K1').hp === 50 && sheet.rows('Karakter')[0].HP === 50);
-
-    // Baris dihapus di Sheet → data tracker tetap, baris ditulis ulang
-    sheet.data.Karakter.values.splice(1, 1);
-    await run();
-    check('baris dihapus di Sheet: tracker tetap & baris kembali', !!stmt.getChar.get('K1') && sheet.rows('Karakter').some((r) => r.ID === 'K1'));
-
-    // Karakter baru di Sheet tanpa ID
-    sheet.data.Karakter.values.push(['', 'Citra', 'Cyra', 'Magician', 2, '', '', '', '']);
-    await run();
-    check('karakter baru tanpa ID → K2', stmt.getChar.get('K2')?.class === 'Magician' && sheet.rows('Karakter').some((r) => r.ID === 'K2'));
-    sheet.data.Karakter.values.push(['K3', '', 'Salah', 'Ninja', '', '', '', '', '']);
+    check('baris baru di Sheet tidak membuat karakter & dihapus dari salinan', !stmt.getChar.get('K77') && !row('Karakter', { ID: 'K77' }));
+    check('baris dihapus di Sheet ditulis ulang', !!row('Inventori', { 'ID Karakter': k1.id, Item: 'Healing Herb' }));
+    sheet.set('Item', { Nama: 'Gold' }, 'Deskripsi', 'diubah di Sheet');
     st = await run();
-    check('class tidak dikenal ditolak, baris dibiarkan', !stmt.getChar.get('K3') && st.warnings.some((w) => w.includes('Class')) &&
-      sheet.rows('Karakter').some((r) => r.ID === 'K3'));
+    check('editan tab Item di Sheet ditimpa + peringatan', row('Item', { Nama: 'Gold' }).Deskripsi !== 'diubah di Sheet' &&
+      st.warnings.some((w) => w.startsWith('Item') && w.includes('salinan dari tracker')));
+    defs.save('item', W1, { name: 'Ramuan Uji', healHp: 5 });
+    await run();
+    check('item baru di tracker → muncul di tab Item', sheet.rows('Item').some((r) => r.Nama === 'Ramuan Uji'));
 
-    // ===== Inventori =====
-    sheet.data.Inventori.values.push(['K1', 'Healing Herb', 3]);
-    await run();
-    check('item dari Sheet masuk', stmt.invGet.get('K1', 'Healing Herb')?.qty === 3);
-    actions.setItemQty(DM, { charId: 'K1', item: 'Healing Herb', qty: 0 });
-    await run();
-    check('item habis di tracker → baris Sheet dihapus', !sheet.rows('Inventori').length);
-    actions.setItemQty(DM, { charId: 'K2', item: 'Bom Api', qty: 2 });
-    await run();
-    check('item baru di tracker → Sheet', sheet.rows('Inventori').some((r) => r['ID Karakter'] === 'K2' && r.Jumlah === 2));
-    sheet.set('Inventori', { 'ID Karakter': 'K2' }, 'Jumlah', 0);
-    await run();
-    check('Jumlah 0 di Sheet → item dihapus', !stmt.invGet.get('K2', 'Bom Api') && !sheet.rows('Inventori').length);
-
-    // ===== Musuh & status (DM-only) =====
+    // ===== Item habis, musuh & status =====
+    actions.setItemQty(DM, { charId: k1.id, item: 'Healing Herb', qty: 0 });
     actions.enemyAdd(DM, { name: 'Goblin', hpMax: 12 });
     await run();
+    check('item habis → baris Inventori hilang', !sheet.rows('Inventori').length);
     const gob = sheet.rows('Musuh')[0];
-    check('musuh dari tracker → Sheet (ID angka, MP kosong)', gob && gob.Nama === 'Goblin' && Number.isInteger(gob.ID) && gob.MP === '');
-    sheet.set('Musuh', { Nama: 'Goblin' }, 'HP', 5);
-    sheet.data.StatusAktif.values.push(['', 'Musuh', String(gob.ID), 'Stun', '', 2, '']);
-    sheet.data.StatusAktif.values.push(['', 'Karakter', 'P1', 'Tenet', 5, '', '']);
-    sheet.data.StatusAktif.values.push(['', 'Karakter', 'K1', 'Tenet', 1, '', '']); // K1 = Warrior → ditolak
-    st = await run();
-    check('HP musuh dari Sheet', stmt.enemyGet.get(gob.ID).hp === 5);
-    check('status musuh dari Sheet', stmt.statusFor.all('enemy', String(gob.ID)).some((s) => s.status === 'Stun' && s.turns === 2));
-    check('stack dibatasi Maks Stack (Tenet 3)', stmt.statusFor.all('char', 'P1').find((s) => s.status === 'Tenet')?.stack === 3 &&
-      sheet.rows('StatusAktif').find((r) => r.Status === 'Tenet' && r['ID Target'] === 'P1').Stack === 3);
-    check('Tenet untuk Warrior dari Sheet ditolak + peringatan', !stmt.statusFor.all('char', 'K1').some((s) => s.status === 'Tenet') &&
-      st.warnings.some((w) => w.includes('hanya untuk class Paladin')));
-    sheet.data.StatusAktif.values = sheet.data.StatusAktif.values.filter((r) => !(r[2] === 'K1' && r[3] === 'Tenet'));
-    const tenetId = sheet.rows('StatusAktif').find((r) => r.Status === 'Tenet').ID;
-    sheet.set('StatusAktif', { ID: tenetId }, 'Stack', 0);
+    check('musuh → Sheet (ID angka, MP kosong, encounter = Penjelajahan)', gob && gob.Nama === 'Goblin' && Number.isInteger(gob.ID) && gob.MP === '' &&
+      gob.Encounter === stmt.encDefault.get(C1).id);
+    actions.statusAdd(DM, { target: 'enemy', id: gob.ID, status: 'Stun', turns: 2 });
     await run();
-    check('Stack 0 di Sheet → status lepas', !stmt.statusGet.get(tenetId) && !sheet.rows('StatusAktif').some((r) => r.Status === 'Tenet'));
+    const sRow = row('StatusAktif', { Target: 'Musuh', 'ID Target': gob.ID });
+    check('status musuh → Sheet', sRow && sRow.Status === 'Stun' && sRow['Sisa Turn'] === 2 && Number.isInteger(sRow.ID));
     actions.enemyRemove(DM, { id: gob.ID });
     await run();
-    check('musuh dihapus di tracker → baris musuh & statusnya hilang dari Sheet', !sheet.rows('Musuh').length && !sheet.rows('StatusAktif').length);
+    check('musuh dihapus → baris musuh & statusnya hilang', !sheet.rows('Musuh').length && !sheet.rows('StatusAktif').length);
 
-    // ===== Akses: kode diganti di Sheet, baris baru tanpa kode =====
-    const oldK1 = sheet.rows('Akses').find((r) => r['ID Karakter'] === 'K1').Kode;
-    sheet.set('Akses', { 'ID Karakter': 'K1' }, 'Kode', 'pkode1');
+    // ===== Arsip / hapus permanen =====
+    actions.charArchive(DM, { id: k1.id, archived: true });
     await run();
-    check('kode diganti di Sheet → tracker', stmt.getAccess.get('PKODE1')?.char_id === 'K1' && !stmt.getAccess.get(oldK1));
-    check('kode ditulis ulang huruf besar', sheet.rows('Akses').find((r) => r['ID Karakter'] === 'K1').Kode === 'PKODE1');
-    // Urutan kolom Akses sekarang: Kode, Peran, ID Karakter, ID, Nama (kolom baru ditambah di kanan).
-    sheet.data.Akses.values.push(['', 'Pemain', 'P1', '', 'Baru']);
-    sheet.data.Akses.values.push(['DKODE1', 'Pemain', 'P1', '', 'Dobel']);
-    sheet.data.Akses.values.push(['', 'Kontributor', '', '', 'Lama']);
-    st = await run();
-    const nama = (n) => db.prepare('SELECT * FROM access WHERE name = ?').get(n);
-    check('akses baru di Sheet (kode dibuatkan)', !!nama('Baru')?.code);
-    check('kode dobel ditolak', !nama('Dobel') && stmt.getAccess.get('DKODE1').role === 'DM');
-    sheet.data.Akses.values.push(['X12345', 'Pemain', 'P1', '', 'Salah']);
-    sheet.data.Akses.values.push(['D11111', 'Pemain', 'P1', '', 'SalahPeran']);
-    st = await run();
-    check('kode Sheet harus sesuai format peran (P + 5)', !nama('Salah') && !nama('SalahPeran'));
-    check('peran Kontributor sudah tidak ada', !nama('Lama') && st.warnings.some((w) => w.includes('Peran harus DM atau Pemain')));
+    check('diarsipkan → Arsip "Ya"', row('Karakter', { ID: k1.id }).Arsip === 'Ya');
+    actions.charDelete(DM, { id: k1.id });
+    await run();
+    check('hapus permanen → baris Karakter & Akses hilang', !row('Karakter', { ID: k1.id }) && !sheet.rows('Akses').some((r) => r['ID Karakter'] === k1.id));
 
-    // ===== Arsip / Dimainkan DM / hapus permanen =====
-    check('kolom Arsip & Dimainkan DM ditambahkan', head('Karakter').includes('Arsip') && head('Karakter').includes('Dimainkan DM'));
-    const defEnc = () => stmt.encDefault.get(C1);
-    const inDef = (id) => stmt.partOf.all(defEnc().id).some((p) => p.kind === 'char' && p.ref_id === id);
-    sheet.set('Karakter', { ID: 'K2' }, 'Arsip', 'Ya');
+    // ===== Stat baru di dunia → kolom baru =====
+    charSheet.saveStat(W1, { name: 'Luck', short: 'LCK', group: 'Substat', base: 3 });
     await run();
-    check('Arsip = Ya di Sheet → diarsipkan & keluar giliran', stmt.getChar.get('K2').archived === 1 && !inDef('K2'));
-    sheet.set('Karakter', { ID: 'K2' }, 'Arsip', '');
-    sheet.set('Karakter', { ID: 'K2' }, 'Dimainkan DM', 'ya');
-    await run();
-    check('Arsip dikosongkan → dipulihkan; Dimainkan DM = ya', stmt.getChar.get('K2').archived === 0 && inDef('K2') && stmt.getChar.get('K2').dm_played === 1);
-    check('nilai ditulis rapi ke Sheet ("Ya")', sheet.rows('Karakter').find((r) => r.ID === 'K2')['Dimainkan DM'] === 'Ya');
-    actions.charArchive(DM, { id: 'K2', archived: true });
-    await run();
-    check('diarsipkan di tracker → Sheet "Ya"', sheet.rows('Karakter').find((r) => r.ID === 'K2').Arsip === 'Ya');
-    actions.setItemQty(DM, { charId: 'K2', item: 'Healing Herb', qty: 1 });
-    await run();
-    check('baris inventori K2 ada', sheet.rows('Inventori').some((r) => r['ID Karakter'] === 'K2'));
-    actions.charDelete(DM, { id: 'K2' });
-    await run();
-    check('hapus permanen → baris Karakter, Akses, Inventori ikut terhapus di Sheet',
-      !sheet.rows('Karakter').some((r) => r.ID === 'K2') && !sheet.rows('Akses').some((r) => r['ID Karakter'] === 'K2') &&
-      !sheet.rows('Inventori').some((r) => r['ID Karakter'] === 'K2'));
-    await run();
-    check('tidak dibuat ulang dari Sheet', !stmt.getChar.get('K2'));
+    check('stat baru → kolom baru di tab Karakter', head('Karakter').includes('LCK') && row('Karakter', { ID: 'X9' }).LCK === 3);
 
     // ===== Google tidak bisa dihubungi =====
     const realRead = sheet.read;
     sheet.read = async () => { throw new Error('jaringan putus'); };
     st = await run();
-    check('gagal sinkron: error dilaporkan, tracker tetap jalan', st.error === 'jaringan putus' && !!stmt.getChar.get('K1'));
+    check('gagal sinkron: error dilaporkan, tracker tetap jalan', st.error === 'jaringan putus' && !!stmt.getChar.get('X9'));
     sheet.read = realRead;
     st = await run();
     check('pulih setelah jaringan kembali', !st.error);

@@ -357,7 +357,7 @@ function createDataTab(host, send) {
       ? `Skill dunia "${w ? w.name : '?'}". Skill Class Lists dibaca dari HackMD (tiap 30 menit); Extra Skill dari tab ExtraSkill Sheet (hanya DM).`
       : kind === 'stat'
         ? `Stat dunia "${w ? w.name : '?'}" — tampil di kanan atas kartu karakter semua campaign di dunia ini. Nilainya diubah DM di kartu (klik stat). Hapus stat = nilai semua karakter untuk stat itu ikut hilang.`
-        : `Data dunia "${w ? w.name : '?'}" — dipakai semua campaign di dunia ini. Tab Item & Status di Google Sheet hanya salinan.`;
+        : `Data dunia "${w ? w.name : '?'}" — dipakai semua campaign di dunia ini. Google Sheet hanya salinan (diubah di tracker).`;
     q.placeholder = kind === 'skill' ? 'Cari skill, class, deskripsi, tag…' : kind === 'stat' ? 'Cari stat…' : 'Cari nama, deskripsi, lore, tag…';
     const worlds = state.otherWorlds || [];
     worldBox.hidden = kind !== 'stat' || !worlds.length;

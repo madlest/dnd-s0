@@ -433,9 +433,9 @@
       const ok = !st.error;
       $('syncDot').className = `sync-dot ${ok ? 'ok' : 'bad'}`;
       const t = st.lastOk ? new Date(st.lastOk).toLocaleTimeString('id-ID') : '—';
-      $('syncText').textContent = ok ? `Sheet tersinkron ${t}` : `Sinkron Sheet gagal: ${st.error} (terakhir berhasil ${t})`;
+      $('syncText').textContent = ok ? `Salinan Sheet diperbarui ${t}` : `Salinan Sheet gagal diperbarui: ${st.error} (terakhir berhasil ${t})`;
       $('syncWarnBox').hidden = !st.warnings.length;
-      $('syncWarnSum').textContent = `${st.warnings.length} peringatan dari Sheet`;
+      $('syncWarnSum').textContent = `${st.warnings.length} peringatan Sheet`;
       $('syncWarn').replaceChildren(...st.warnings.map((w) => el('li', {}, w)));
     }
 

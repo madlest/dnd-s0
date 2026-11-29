@@ -37,8 +37,8 @@ Data rahasia tidak pernah dikirim ke pemain. Pengecekannya dilakukan di server, 
 | Data | Tempat | Arah |
 |---|---|---|
 | Class, skill, boost, feat | Note **Class Lists** di HackMD (ditulis biasa, mis. `#### Spell Tier 1: Shield Slam (20 MP)`) | HackMD → tracker, tiap 5 menit |
-| Item, status, Extra Skill, daftar wiki | Google Sheets (privat) | Sheet → tracker |
-| Karakter, musuh, akses, inventori, status aktif | Google Sheets ⇄ SQLite | dua arah, tiap 10 detik (editan di Sheet menang kalau bentrok) |
+| Extra Skill, daftar wiki | Google Sheets (privat) | Sheet → tracker |
+| Karakter (+ stat, dompet, deskripsi, catatan DM), musuh, akses, inventori, status aktif, item, status | SQLite → Google Sheets | **salinan** satu arah, tiap 10 detik (editan di Sheet ditimpa) |
 | Log | SQLite → tab Log di Sheet | ditambahkan ke bawah |
 | Encounter, giliran, laporan aksi | SQLite | — |
 

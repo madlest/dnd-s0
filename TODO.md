@@ -1,6 +1,6 @@
 # TODO — Revisi Tracker
 
-Diperbarui 2026-11-29 (nomor 3 selesai). Status: `[ ]` belum · `[~]` sebagian · `?` perlu diperjelas pemilik repo dulu.
+Diperbarui 2026-11-29 (nomor 4 selesai). Status: `[ ]` belum · `[~]` sebagian · `?` perlu diperjelas pemilik repo dulu.
 Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi). Rencana database: `docs/rencana-database.md`.
 
 ## Urutan kerja
@@ -33,7 +33,7 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 
 ### 4. Google Sheet jadi salinan saja
 
-- [ ] Tab Karakter, Akses, Inventori, StatusAktif juga jadi **salinan satu arah** (seperti Item & Status sekarang) → tidak ada lagi konflik dua arah. Sumber kebenaran = tracker.
+- [x] Tab Karakter, Musuh, Akses, Inventori, StatusAktif jadi **salinan satu arah** (seperti Item & Status) → tidak ada lagi konflik dua arah. Sumber kebenaran = tracker. Tab Karakter dapat kolom stat (satu kolom per stat dunia), Dompet, Skill Point, Deskripsi, Catatan DM (keputusan 2026-11-29).
 
 ### 5. Bestiary
 

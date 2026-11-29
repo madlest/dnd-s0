@@ -22,7 +22,7 @@ var TABS_ = [
   // Note wiki yang tampil di tracker (menu Wiki). Link = alamat note HackMD (boleh beberapa, dipisah spasi).
   // Folder = menu bertingkat, mis. "DnD S0/Aturan".
   { name: 'Wiki', headers: ['Judul', 'Link', 'Urutan', 'Folder'] },
-  // --- Data sesi (sinkron dua arah dengan tracker; ID kosong = dibuatkan tracker) ---
+  // --- Data sesi: SALINAN dari tracker (ditulis ulang tiap 10 detik; editan di Sheet ditimpa). Ubah di dashboard DM. ---
   // Peran: DM, Pemain, atau Kontributor (khusus edit wiki, wajib isi Nama). Kode kosong = dibuatkan tracker.
   { name: 'Akses', lock: true, headers: ['ID', 'Kode', 'Peran', 'ID Karakter', 'Nama'] },
   { name: 'Karakter', headers: ['ID', 'Nama Pemain', 'Nama Karakter', 'Class', 'Level', 'HP', 'HP Max', 'MP', 'MP Max', 'Arsip', 'Dimainkan DM'] },

@@ -89,7 +89,7 @@ Tabel lain (`enemies`, `encounters`, `encounter_participants`, `action_reports`,
 ## Google Sheet setelah ini
 
 1. **Impor sekali**: isi tab Item, Status, ExtraSkill, Wiki, Karakter, Akses, Inventori, StatusAktif → masuk ke DB campaign "DnD S0".
-2. Sinkron dua arah **dimatikan**. Diganti **ekspor satu arah** (app → Sheet) tiap beberapa menit, kalau `sheet_id` campaign diisi.
+2. Sinkron dua arah **dimatikan** (✅ TODO 4, 2026-11-29). Diganti **salinan satu arah** (app → Sheet) tiap 10 detik, masih hanya untuk campaign pertama.
 3. Editan di Sheet **tidak lagi** masuk ke tracker. Ini perubahan kebiasaan untuk DM.
 
 ## Tahap 3 — Class & skill (keputusan pemilik repo 2026-11-29)
