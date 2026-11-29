@@ -1,7 +1,7 @@
 # CLAUDE.md — DnD S0 Tracker
 
 Panduan untuk Claude saat bekerja di repo ini. Baca sampai habis sebelum mengubah kode. Gambaran umum untuk manusia ada di `README.md`.
-Keadaan terakhir: **2026-11-29** — TODO 5 (**Bestiary**) selesai, **594 uji lulus**, **belum di-deploy** (membawa migrasi: tabel `unlocks` dibangun ulang + tabel baru → backup DB dulu). TODO 4 sudah di-deploy (commit `76be2b7`; cadangan `~/dnd-s0/backups/backup-pre-todo4-20261129-0013.db`). Berikutnya: `TODO.md` nomor 6 (Wiki per dunia) — tanya keputusan satu per satu dulu. Cadangan DB di VM: `~/dnd-s0/backups/` (backup **hanya saat perlu**, mis. sebelum deploy yang membawa migrasi; `sqlite3` tidak ada di VM → pakai `better-sqlite3 .backup()` di dalam container lalu `docker compose cp`). Kode Admin produksi: `~/dnd-s0/admin-code.txt` di VM (jangan tampilkan di chat).
+Keadaan terakhir: **2026-11-29** — TODO 5 (**Bestiary**) selesai, **594 uji lulus**, **sudah di-deploy** (commit `3768c48`; cadangan `~/dnd-s0/backups/backup-pre-todo5-20261129-0042.db`). Berikutnya: `TODO.md` nomor 6 (Wiki per dunia) — tanya keputusan satu per satu dulu. Cadangan DB di VM: `~/dnd-s0/backups/` (backup **hanya saat perlu**, mis. sebelum deploy yang membawa migrasi; `sqlite3` tidak ada di VM → pakai `better-sqlite3 .backup()` di dalam container lalu `docker compose cp`). Kode Admin produksi: `~/dnd-s0/admin-code.txt` di VM (jangan tampilkan di chat).
 
 ## Tentang proyek
 
