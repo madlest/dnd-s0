@@ -51,7 +51,7 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 
 - [x] **Cadangan database mingguan** di VM (`~/dnd-s0/backups`, 8 terakhir; keputusan: VM saja).
 - [x] **Batalkan aksi DM** terakhir (snapshot campaign, 1 tingkat; ditolak kalau ada perubahan lain sesudahnya).
-- [ ] **Rilis v0.2** (tag + catatan rilis) — setelah deploy.
+- [x] **Rilis v0.2** (tag + catatan rilis, 2026-11-29).
 - [x] **Panduan pemain** di wiki ("Cara pakai tracker", tombol ❔ Bantuan).
 - [x] **/health** untuk pemantau luar. [ ] Pemilik repo: daftarkan di UptimeRobot (gratis).
 - [x] **Ringkasan sesi** → markdown untuk note Session (versi pemain / DM).

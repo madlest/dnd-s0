@@ -1,7 +1,7 @@
 # CLAUDE.md — DnD S0 Tracker
 
 Panduan untuk Claude saat bekerja di repo ini. Baca sampai habis sebelum mengubah kode. Gambaran umum untuk manusia ada di `README.md`.
-Keadaan terakhir: **2026-11-29** — paket saran (TODO 7): **Batalkan aksi DM**, **cadangan mingguan**, **/health**, **Ringkasan sesi**, **panduan pemain** selesai, **684 uji lulus**, BELUM di-deploy (deploy membawa tabel baru `undo_stack` + mount `../backups` di compose; rilis **v0.2** setelah deploy). Sebelumnya **Ekspor Class Lists** + **dm.html dipecah** sudah di-deploy (commit `2f41bda`). Sebelumnya TODO 6 (**Wiki per dunia**) sudah di-deploy (commit `70df570`; 6 note tab Wiki Sheet terimpor ke `wiki_pages`, cadangan `~/dnd-s0/backups/backup-pre-todo6-20261129-0459.db`). Berikutnya: bagian "Nanti" / "Perawatan kode" di `TODO.md` — tanya pemilik repo dulu mana yang dikerjakan. Cadangan DB di VM: `~/dnd-s0/backups/` (otomatis **mingguan** di `auto/tracker-auto-*.db` setelah TODO 7 di-deploy; backup manual tetap sebelum deploy yang membawa migrasi; `sqlite3` tidak ada di VM → pakai `better-sqlite3 .backup()` di dalam container (DB di **`/data/tracker.db`**) lalu `docker compose cp`). Kode Admin produksi: `~/dnd-s0/admin-code.txt` di VM (jangan tampilkan di chat).
+Keadaan terakhir: **2026-11-29** — paket saran (TODO 7): **Batalkan aksi DM**, **cadangan mingguan**, **/health**, **Ringkasan sesi**, **panduan pemain** selesai, **684 uji lulus**, **sudah di-deploy** (tabel baru `undo_stack`; cadangan sebelum deploy `~/dnd-s0/backups/backup-pre-todo7-20261129-0939.db`) dan dirilis sebagai **v0.2**. Sebelumnya **Ekspor Class Lists** + **dm.html dipecah** sudah di-deploy (commit `2f41bda`). Sebelumnya TODO 6 (**Wiki per dunia**) sudah di-deploy (commit `70df570`; 6 note tab Wiki Sheet terimpor ke `wiki_pages`, cadangan `~/dnd-s0/backups/backup-pre-todo6-20261129-0459.db`). Berikutnya: bagian "Nanti" / "Perawatan kode" di `TODO.md` — tanya pemilik repo dulu mana yang dikerjakan. Cadangan DB di VM: `~/dnd-s0/backups/` (otomatis **mingguan** di `auto/tracker-auto-*.db` setelah TODO 7 di-deploy; backup manual tetap sebelum deploy yang membawa migrasi; `sqlite3` tidak ada di VM → pakai `better-sqlite3 .backup()` di dalam container (DB di **`/data/tracker.db`**) lalu `docker compose cp`). Kode Admin produksi: `~/dnd-s0/admin-code.txt` di VM (jangan tampilkan di chat).
 
 ## Tentang proyek
 
@@ -11,7 +11,7 @@ Web app tracker karakter untuk campaign D&D homebrew **DnD S0**. Sistemnya memak
 - **DM**: dashboard semua pemain + musuh + encounter/turn, realtime.
 - **Data terpusat** di server, bukan di browser pemain. Keputusan final; jangan sarankan localStorage sebagai penyimpanan utama (localStorage hanya untuk kenyamanan tampilan, mis. encounter yang dipilih DM).
 - **Hosting**: VM Oracle Cloud milik pemilik repo. Domain: **<https://dnd.madlest.my.id>**.
-- Repo GitHub **privat**: `madlest/dnd-s0` (branch `main`). Rilis: **v0.1** (tag `v0.1` di commit `4d63b60`, 2026-11-21). Rilis berikutnya: tag `v0.x` + `gh release create` dengan catatan rilis berbahasa Indonesia.
+- Repo GitHub **privat**: `madlest/dnd-s0` (branch `main`). Rilis: **v0.1** (tag `v0.1` di commit `4d63b60`, 2026-11-21), **v0.2** (2026-11-29). Rilis berikutnya: tag `v0.x` + `gh release create` dengan catatan rilis berbahasa Indonesia.
 
 ## Tentang pemilik repo
 
