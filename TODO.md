@@ -62,7 +62,7 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 - [x] **Header keamanan + CSP** (skrip inline dipindah ke file).
 - [x] **CI GitHub Actions** (`npm test` setiap push).
 - [x] **Versi 0.2.0** di `package.json`, `/health`, dan dashboard DM.
-- [ ] Deploy (tanpa migrasi DB).
+- [x] Deploy (2026-11-29, tanpa migrasi DB).
 
 Saran lain (belum dipilih): arsip log lama, uji pemulihan cadangan, skrip deploy satu perintah, pecah `actions.js`/`common.js`, antre aksi saat offline, notifikasi "Giliranmu!", PWA, pintasan keyboard DM.
 
