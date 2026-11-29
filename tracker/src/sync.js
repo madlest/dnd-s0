@@ -1,9 +1,9 @@
 // sync.js — sinkron SQLite → Google Sheets tiap 10 detik.
 //
 // Sumber kebenaran = tracker (TODO 4, 2026-11-29). Sheet hanya SALINAN:
-//   - Tab salinan (Karakter, Musuh, Akses, Inventori, StatusAktif, Item, Status): tracker → Sheet; baris yang berbeda
-//     ditulis ulang. Editan langsung di Sheet ditimpa + peringatan di dashboard DM.
-//   - Tab aturan (ExtraSkill, Wiki, …): Sheet → tracker saja.
+//   - Tab salinan (Karakter, Musuh, Akses, Inventori, StatusAktif, Item, Status, Bestiary, Wiki, Lore): tracker → Sheet;
+//     baris yang berbeda ditulis ulang. Editan langsung di Sheet ditimpa + peringatan di dashboard DM.
+//   - Tab aturan (ExtraSkill, …): Sheet → tracker saja.
 //   - Log: tracker → Sheet (ditambah di bawah; Hapus log di tracker tidak menghapus arsip di Sheet).
 const { db, firstCampaignId } = require('./db');
 

@@ -79,7 +79,7 @@ const SAMPLE = {
     { name: 'Crest', category: 'Mekanik Class', desc: 'Penanda Magician.', maxStack: 999, classes: ['Magician'] },
     { name: 'Katalis', category: 'Mekanik Class', desc: 'Bahan Alchemist (dibuat dengan Brew).', maxStack: 999, classes: ['Alchemist'] },
   ],
-  // Daftar note wiki (HackMD) yang tampil di tracker. Dari tab "Wiki" di Sheet.
+  // Daftar note wiki LAMA (dulu tab "Wiki" di Sheet). Sekarang hanya untuk impor sekali ke database (wiki-db.importLegacy).
   wiki: [
     { id: 'contoh-aturan', title: '[CONTOH] Aturan', order: 1, src: `${HACKMD}/contoh-aturan/download`, edit: `${HACKMD}/contoh-aturan`, aliases: [`${HACKMD}/contoh-aturan`] },
   ],
@@ -145,7 +145,7 @@ function playerRulesFor(clsName, worldId) {
   };
 }
 
-/** Daftar note wiki (id + judul + link HackMD), urut. Bukan rahasia. */
+/** Daftar note wiki lama dari Sheet (hanya untuk impor sekali ke database dunia pertama; lihat wiki-db.js). */
 function wikiPages() {
   return currentRaw.wiki || [];
 }

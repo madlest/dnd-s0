@@ -19,6 +19,7 @@ const WIKI = {
   hackmdPort: PORT + 4, // HackMD palsu kedua (dipakai langsung oleh 10-hackmd-wiki.test.js)
 };
 WIKI.url = `http://127.0.0.1:${WIKI.fakePort}`;
+WIKI.down = false; // true = HackMD palsu membalas 500 (uji "versi tersimpan")
 
 // Isi note di HackMD palsu: /<id>/download → markdown. 'privat' → 403 seperti note privat.
 const FAKE_NOTES = {
@@ -35,6 +36,7 @@ const FAKE_NOTES = {
     '<!-- :::spoiler Feat lama', 'teks komentar tersembunyi', '::: -->', 'Setelah komentar <!-- sebaris --> tetap.',
   ].join('\n'),
 };
+WIKI.notes = FAKE_NOTES; // uji boleh menambah note (mis. 10-hackmd-wiki, 28-wiki-world)
 // Note Class Lists palsu (HackMD) — isinya diganti uji 10 lewat PUT /_classlist.
 let fakeClassList = null;
 function startFakeWiki() {
@@ -47,9 +49,13 @@ function startFakeWiki() {
       if (fakeClassList === null) { res.writeHead(404); return res.end(); }
       res.writeHead(200, { 'Content-Type': 'text/markdown' }); return res.end(fakeClassList);
     }
-    const m = /^\/([^/]+)\/download$/.exec(req.url);
-    if (m && m[1] === 'privat') { res.writeHead(403); return res.end(); }
-    if (m && FAKE_NOTES[m[1]]) { res.writeHead(200, { 'Content-Type': 'text/markdown' }); return res.end(FAKE_NOTES[m[1]]); }
+    const m = /^\/(.+)\/download$/.exec(req.url);
+    const key = m && decodeURIComponent(m[1]);
+    if (WIKI.down && key) { res.writeHead(500); return res.end(); }
+    if (key === 'privat') { res.writeHead(403); return res.end(); }
+    // Note privat HackMD: halaman login (HTML), bukan markdown.
+    if (key === '@tim/Privat') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<!DOCTYPE html><html>login</html>'); }
+    if (key && FAKE_NOTES[key]) { res.writeHead(200, { 'Content-Type': 'text/markdown' }); return res.end(FAKE_NOTES[key]); }
     res.writeHead(404); res.end();
   });
   return new Promise((resolve) => srv.listen(WIKI.fakePort, '127.0.0.1', () => resolve(srv)));
@@ -69,7 +75,7 @@ function startServer(dataDir) {
     const child = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'server.js')], {
       env: {
         ...process.env, DATA_DIR: dataDir, PORT: String(PORT), HOST: '127.0.0.1',
-        HACKMD_ORIGIN: WIKI.url, SHEET_ID: '',
+        HACKMD_ORIGIN: WIKI.url, SHEET_ID: '', HACKMD_CACHE_MS: '0', // isi note selalu diambil ulang (uji mengganti isinya)
         LOGIN_MAX_FAIL: '5', LOGIN_FAIL_WINDOW_MS: '1500', // batas login dikecilkan untuk uji 98
         CLASSLIST_URL: `http://127.0.0.1:${WIKI.fakePort}/@tim/ClassLists`,
       },

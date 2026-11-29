@@ -13,6 +13,7 @@ const { db, stmt, login, whoIs, logout, seedIfEmpty, seedInventoryIfEmpty, ensur
 const actions = require('./actions');
 const defs = require('./defs');
 const wiki = require('./wiki');
+const wikiDb = require('./wiki-db');
 
 // Sinkron Google Sheets: aktif kalau SHEET_ID & file kunci service account diisi.
 const SHEET_ID = process.env.SHEET_ID || '';
@@ -73,10 +74,9 @@ function loginFailed(ip) {
 const TRACKER_ROLES = new Set(['DM', 'Pemain']);
 const SOCKET_ROLES = new Set(['Admin', 'DM', 'Pemain']);
 
-// Sinkron Sheet hanya untuk campaign pertama ("DnD S0"); wiki untuk semua campaign di DUNIA campaign itu.
-// TODO(campaign): tahap 5 — daftar wiki per dunia.
+// Sinkron Sheet hanya untuk campaign pertama ("DnD S0"). Wiki: milik dunia (TODO 6, wiki-db.js), tiap campaign
+// melihat wiki dunianya sendiri.
 const wikiCampaign = () => firstCampaignId();
-const wikiWorld = () => defs.worldOfCampaign(firstCampaignId());
 
 // ===== API =====
 app.post('/api/login', (req, res) => {
@@ -108,35 +108,64 @@ function trackerUser(req, res) {
   if (!user || !TRACKER_ROLES.has(user.role)) { res.status(401).json({ error: 'Belum login.' }); return null; }
   return user;
 }
-/** Campaign ini punya wiki? (sementara hanya campaign pertama) */
-const hasWiki = (user) => user.campaign_id != null && defs.worldOfCampaign(user.campaign_id) === wikiWorld();
+/**
+ * Penonton wiki: dunia campaign-nya + karakter (pemain) atau DM. Semua penyaringan visibilitas memakai ini.
+ * DM yang memakai "Lihat sebagai pemain" tetap DM di wiki (wiki dibuka di tab sendiri).
+ */
+function wikiViewer(user) {
+  if (user.campaign_id == null) return null;
+  return { worldId: defs.worldOfCampaign(user.campaign_id), campaignId: user.campaign_id, charId: user.role === 'Pemain' ? user.char_id : null, dm: user.role === 'DM' };
+}
 
 app.get('/api/wiki', async (req, res) => {
   const user = trackerUser(req, res);
   if (!user) return;
   res.setHeader('Cache-Control', 'no-store');
+  const v = wikiViewer(user);
   try {
-    res.json({ role: user.role, tree: hasWiki(user) ? await wiki.tree() : [{ title: null, children: [] }] });
+    res.json({ role: user.role, tree: v ? await wiki.tree(v) : [{ title: null, children: [] }] });
   } catch (err) {
     res.status(502).json({ role: user.role, tree: [], error: err.name === 'TimeoutError' ? 'Wiki tidak menjawab.' : err.message });
   }
 });
 
-// Isi semua catatan per bagian + tag, untuk pencarian & filter tag di browser (tanpa Extra Skill).
+// Isi semua catatan per bagian + tag, untuk pencarian & filter tag di browser (tanpa Extra Skill, blok DM/terkunci).
 app.get('/api/wiki-index', async (req, res) => {
   const user = trackerUser(req, res);
   if (!user) return;
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ pages: hasWiki(user) ? await wiki.index() : [] });
+  const v = wikiViewer(user);
+  res.json({ pages: v ? await wiki.index(v) : [] });
 });
 
 app.get('/api/wiki/:id', async (req, res) => {
   const user = trackerUser(req, res);
   if (!user) return;
-  const p = hasWiki(user) ? await wiki.page(req.params.id, user.role === 'DM') // alamat edit hanya untuk DM
-    : { status: 404, error: 'Campaign ini belum punya wiki.' };
+  const v = wikiViewer(user);
+  const p = v ? await wiki.page(req.params.id, v) : { status: 404, error: 'Campaign ini belum punya wiki.' };
+  if (p.status === 200 && v.dm) {
+    // DM-ONLY: karakter campaign ini untuk tombol "Buka untuk…".
+    p.chars = stmt.activeChars.all(user.campaign_id).map((c) => ({ id: c.id, name: c.char_name || c.id }));
+  }
   res.setHeader('Cache-Control', 'no-store');
   res.status(p.status).json(p);
+});
+
+// DM membuka / mengunci lagi bagian wiki dari halaman wiki (sama dengan aksi socket "wikiUnlock").
+app.post('/api/wiki-unlock', (req, res) => {
+  const user = trackerUser(req, res);
+  if (!user) return;
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const r = actions.wikiUnlock(user, req.body || {});
+    res.json({ ok: true, message: r.message });
+    if (r.world != null) broadcastWorld(r.world); else broadcastCampaign(user.campaign_id);
+    broadcastAdmin();
+  } catch (err) {
+    if (err instanceof actions.ActionError) return res.status(400).json({ error: err.message });
+    console.error(err);
+    res.status(500).json({ error: 'Terjadi kesalahan di server.' });
+  }
 });
 
 // ===== Halaman =====
@@ -231,7 +260,7 @@ function campaignInfo(c) {
   const w = stmt.worldGet.get(c.world_id);
   return {
     id: c.id, name: c.name, currencyName: c.currency_name, currencyShort: c.currency_short,
-    world: w ? { id: w.id, name: w.name } : null, hasWiki: c.world_id === wikiWorld(),
+    world: w ? { id: w.id, name: w.name } : null, hasWiki: wikiDb.hasPages(c.world_id),
   };
 }
 
@@ -250,6 +279,11 @@ function dmState(cid) {
     enemies: stmt.enemyAll.all(cid).map((e) => ({ ...e, stats: bestiary.enemyStatsOf(e, worldOf(cid)), def: bestiary.enemyDef(e, worldOf(cid)) })),
     bestiary: bestiary.list(worldOf(cid)), // DM-ONLY: tab Data → Bestiary + "Tambah dari bestiary"
     bestiaryUnlocks: bestiary.unlocksOf(cid), // DM-ONLY: deskripsi musuh yang sudah dibuka
+    // DM-ONLY: tab Data → Wiki & Lore (termasuk note DM / campaign lain di dunia ini) + yang sudah dibuka.
+    wikiPages: wikiDb.list(worldOf(cid)),
+    wikiLore: wikiDb.loreList(worldOf(cid)),
+    wikiUnlocks: Object.fromEntries(wikiDb.unlockState(worldOf(cid), cid)),
+    worldCampaigns: stmt.campOfWorld.all(worldOf(cid)).map((c) => ({ id: c.id, name: c.name })),
     statuses: { char: groupStatus(stmt.statusCharsOf.all(cid)), enemy: groupStatus(stmt.statusEnemiesOf.all(cid)) }, // status musuh = DM-ONLY
     // Item & status dunia campaign ini (lengkap untuk DM, termasuk lore DM-only & syarat evolusi).
     rules: { ...rules.dmRules(worldOf(cid)), items: defs.items(worldOf(cid)), statuses: defs.statuses(worldOf(cid)) },
@@ -430,7 +464,7 @@ io.on('connection', (socket) => {
   socket.on('logRemove', handle(actions.logRemove));
   for (const ev of ['campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillOrder', 'skillPoints', 'skillRequest', 'skillRequestCancel', 'skillRequestResolve', 'skillRespec', 'loreUnlock', 'itemEvolve',
     'statCopyWorld', 'statSet', 'charText', 'charWikiHidden', 'walletAdjust', 'walletRequest', 'walletRequestCancel', 'walletRequestResolve',
-    'enemyStatSet', 'enemySkillUse', 'enemyDescUnlock']) socket.on(ev, handle(actions[ev]));
+    'enemyStatSet', 'enemySkillUse', 'enemyDescUnlock', 'wikiUnlock']) socket.on(ev, handle(actions[ev]));
   for (const ev of ['encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encAddEnemy', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction']) {
     socket.on(ev, handle(actions[ev]));
   }
@@ -474,6 +508,8 @@ if (SHEET_ID) {
   const { createSheetsClient } = require('./sheets-client');
   const { createSync, loadCachedRules } = require('./sync');
   loadCachedRules();
+  // Wiki: impor daftar lama tab Wiki SEBELUM sinkron pertama (tab Wiki Sheet sekarang salinan dan akan ditimpa).
+  for (const w of stmt.worldAll.all()) wikiDb.importLegacy(w.id, rules.wikiPages());
   sheetSync = createSync({
     client: createSheetsClient(SHEET_ID, SHEET_KEY),
     onChange: () => broadcastCampaign(wikiCampaign()),
@@ -490,6 +526,9 @@ if (SHEET_ID) {
 // Isi awal data master dunia pertama dari daftar lama (Sheet tab Item/Status yang tersimpan, atau data contoh).
 // HARUS setelah loadCachedRules() di atas, supaya yang diimpor daftar asli dari Sheet, bukan data contoh.
 for (const w of stmt.worldAll.all()) defs.importLegacy(w.id);
+// Wiki (TODO 6): daftar lama dari tab Wiki Sheet (aturan tersimpan) → database dunia pertama, sekali. Tab Wiki Sheet
+// sesudah ini jadi salinan, jadi impor HARUS sebelum sinkron pertama menulis Sheet (runOnce async, mulai setelah ini).
+for (const w of stmt.worldAll.all()) wikiDb.importLegacy(w.id, rules.wikiPages());
 // Giliran "Penjelajahan" selalu ada di setiap campaign (setelah data contoh dibuat).
 for (const c of stmt.campAll.all()) ensureDefaultEncounter(c.id);
 if (adminCodeJustCreated()) {

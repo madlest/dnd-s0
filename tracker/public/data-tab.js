@@ -1,4 +1,4 @@
-// data-tab.js — tab "Data" di dashboard DM: daftar item, status, skill & stat MILIK DUNIA (dipakai semua campaign di dunia itu).
+// data-tab.js — tab "Data" di dashboard DM: daftar item, status, skill, stat, bestiary, wiki & lore MILIK DUNIA (dipakai semua campaign di dunia itu).
 // Skill dari Class Lists / Extra Skill: isinya hanya dibaca (ubah di HackMD / Sheet); kolom milik tracker bisa diubah.
 // Cari, saring, tambah, ubah, hapus, impor/ekspor CSV. Semua pemeriksaan isian tetap di server (defs.js).
 /* global el, toast */
@@ -162,7 +162,74 @@ const DATA_KINDS = {
     ],
     blank: { descVisibility: 'terkunci' },
   },
+  // Wiki (TODO 6): daftar note HackMD milik dunia. Note boleh khusus satu campaign; visibilitas semua / terkunci / DM.
+  wiki: {
+    label: 'Wiki',
+    of: (st) => st.wikiPages,
+    importKey: 'Link',
+    headers: ['Judul', 'Link', 'Urutan', 'Folder', 'Campaign', 'Visibilitas'],
+    toCsv: (p) => [p.title, p.links.join('\n'), p.sort, p.folder, p.campaign, VIS_LABEL[p.visibility]],
+    keyOf: (x) => wikiLinkKey(x.link ?? x.Link),
+    search: (p) => [p.title, p.folder, p.campaign, ...p.links].join(' '),
+    cat: (p) => p.folder,
+    catAll: 'Semua folder',
+    columns: ['Judul', 'Folder', 'Urutan', 'Campaign', 'Terlihat', 'Link'],
+    cells: (p, st) => [
+      el('strong', {}, p.title, el('a', { href: `/wiki#${encodeURIComponent(p.noteId)}`, target: '_blank', rel: 'noopener', class: 'small', title: 'Buka di wiki tracker', onclick: (e) => e.stopPropagation() }, ' 📖')),
+      p.folder || '—',
+      String(p.sort),
+      p.campaign || el('span', { class: 'muted' }, 'Semua'),
+      el('span', {}, visChip(p.visibility), p.visibility === 'terkunci' ? el('span', { class: 'muted small' }, ` ${openText(st.wikiUnlocks[`n:${p.noteId}`])}`) : ''),
+      el('span', { class: 'small muted wiki-link-cell', title: p.links.join('\n') }, p.link.replace(/^https?:\/\//, '') + (p.links.length > 1 ? ` (+${p.links.length - 1})` : '')),
+    ],
+    prep: (p) => ({ ...p, linksText: p.links.join('\n'), campaignId: p.campaignId == null ? '' : String(p.campaignId) }),
+    fields: [
+      ['title', 'Judul', 'text', { required: true, maxlength: 80, placeholder: 'mis. Aturan Dasar' }],
+      ['folder', 'Folder (A/B = bertingkat)', 'text', { maxlength: 120, placeholder: 'mis. DnD S0/Aturan', list: (st) => [...new Set((st.wikiPages || []).map((p) => p.folder).filter(Boolean))] }],
+      ['sort', 'Urutan (kecil dulu)', 'number', { min: 0, max: 99999, placeholder: 'paling akhir' }],
+      ['campaignId', 'Campaign', 'select', { options: (st) => [['', 'Semua campaign di dunia ini'], ...(st.worldCampaigns || []).map((c) => [String(c.id), `Hanya ${c.name}`])] }],
+      ['visibility', 'Terlihat oleh', 'select', { options: [['semua', 'Semua pemain'], ['terkunci', 'Terkunci (isi "???" sampai dibuka)'], ['dm', 'DM saja']] }],
+      ['linksText', 'Link note HackMD (satu per baris; yang pertama = sumber isi)', 'textarea', { maxlength: 1000, rows: 2, placeholder: 'https://hackmd.io/@tim/NamaNote' }],
+    ],
+    blank: { visibility: 'semua', campaignId: '' },
+  },
+  // Lore wiki: teks rahasia yang hanya ada di tracker (tidak di HackMD); disisipkan di note dengan {{lore:Nama}}.
+  lore: {
+    label: 'Lore',
+    of: (st) => st.wikiLore,
+    headers: ['Nama', 'Visibilitas', 'Isi'],
+    toCsv: (l) => [l.name, VIS_LABEL[l.visibility], l.body],
+    search: (l) => [l.name, l.body].join(' '),
+    cat: (l) => VIS_LABEL[l.visibility],
+    catAll: 'Semua visibilitas',
+    columns: ['Nama', 'Terlihat', 'Tulis di note HackMD', 'Isi'],
+    cells: (l, st) => [
+      el('strong', {}, l.name),
+      el('span', {}, visChip(l.visibility), l.visibility === 'terkunci' ? el('span', { class: 'muted small' }, ` ${openText(st.wikiUnlocks[loreKey(l.name)])}`) : ''),
+      el('code', { class: 'use-eff' }, `{{lore:${l.name}}}`),
+      el('span', { class: 'small', title: l.body }, l.body.length > 120 ? `${l.body.slice(0, 120)}…` : l.body || '—'),
+    ],
+    fields: [
+      ['name', 'Nama', 'text', { required: true, maxlength: 60, placeholder: 'mis. Ramalan Kota Hilang' }],
+      ['visibility', 'Terlihat oleh', 'select', { options: [['terkunci', 'Terkunci ("???" sampai dibuka)'], ['semua', 'Semua pemain'], ['dm', 'DM saja']] }],
+      ['body', 'Isi (markdown — hanya disimpan di tracker, tidak pernah ditulis ke HackMD)', 'textarea', { maxlength: 20000, rows: 6 }],
+    ],
+    blank: { visibility: 'terkunci' },
+  },
 };
+
+const VIS_LABEL = { semua: 'Semua', terkunci: 'Terkunci', dm: 'DM' };
+const visChip = (v) => el('span', { class: `chip vis-${v}` }, { semua: 'Semua', terkunci: '🔒 Terkunci', dm: 'DM saja' }[v]);
+/** Kunci buka lore (sama dengan server wiki-db.lockKey). */
+const loreKey = (name) => `k:${String(name || '').trim().replace(/\s+/g, ' ').toLowerCase()}`;
+/** Link note → bentuk yang bisa dibandingkan (tanpa ?/#, /download, garis miring akhir). */
+const wikiLinkKey = (s) => String(s || '').trim().split(/\s+/)[0].replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/\/download$/, '');
+/** Ringkasan sudah dibuka untuk siapa: "· terbuka: seluruh dunia" dll. */
+function openText(u) {
+  if (!u) return '· belum dibuka';
+  const parts = [u.world && 'seluruh dunia', u.campaign && 'campaign ini', u.chars && u.chars.length && `${u.chars.length} karakter`].filter(Boolean);
+  return parts.length ? `· terbuka: ${parts.join(', ')}` : '· belum dibuka';
+}
 
 const BEST_BASE = ['Nama', 'Kategori', 'HP', 'MP', 'AC'];
 const BEST_TAIL = ['Deskripsi', 'Visibilitas Deskripsi', 'Skill', 'Catatan DM', 'Link Wiki', 'Tag'];
@@ -297,7 +364,8 @@ function createDataTab(host, send) {
     if (!f) return;
     if (f.size > 2 * 1024 * 1024) { toast('File terlalu besar (maks. 2 MB).', 'error'); return; }
     const parsed = parseCsv(await f.text());
-    if (!parsed.headers.includes('Nama')) { toast('Kolom "Nama" tidak ada di baris pertama file.', 'error'); return; }
+    const need = DATA_KINDS[kind].importKey || 'Nama';
+    if (!parsed.headers.includes(need)) { toast(`Kolom "${need}" tidak ada di baris pertama file.`, 'error'); return; }
     const known = headersOf(DATA_KINDS[kind]);
     pendingImport = { name: f.name, kind, rows: parsed.rows, unknown: parsed.headers.filter((h) => !known.includes(h)) };
     drawImport();
@@ -433,6 +501,17 @@ function createDataTab(host, send) {
           isOpen ? '🔒 Kunci lagi untuk semua' : '🔓 Buka deskripsi untuk semua pemain campaign ini'),
         nChars ? el('span', { class: 'muted small' }, ` · sudah dibuka untuk ${nChars} karakter`) : '');
     }
+    // Wiki: note terkunci / lore terkunci → buka untuk campaign ini atau seluruh dunia (per karakter: di halaman wiki).
+    const wikiLock = row && kind === 'wiki' && row.visibility === 'terkunci' ? { key: `n:${row.noteId}`, payload: { page: row.noteId } }
+      : row && kind === 'lore' && row.visibility === 'terkunci' ? { key: loreKey(row.name), payload: { lock: row.name } } : null;
+    if (wikiLock) {
+      const u = (state.wikiUnlocks || {})[wikiLock.key] || {};
+      const btn = (scope, on, label) => el('button', { type: 'button', onclick: () => send('wikiUnlock', { ...wikiLock.payload, scope, unlock: !on }) }, label);
+      unlockAll = el('span', { class: 'data-unlock' },
+        btn('campaign', u.campaign, u.campaign ? '🔒 Kunci lagi (campaign ini)' : '🔓 Buka untuk campaign ini'),
+        btn('world', u.world, u.world ? '🔒 Kunci lagi (seluruh dunia)' : '🌍 Buka untuk seluruh dunia'),
+        u.chars && u.chars.length ? el('span', { class: 'muted small' }, ` · sudah dibuka untuk ${u.chars.length} karakter`) : '');
+    }
     if (del) {
       let armed = null;
       del.addEventListener('click', async () => {
@@ -448,7 +527,9 @@ function createDataTab(host, send) {
       const res = await send('defSave', { kind, id: row ? row.id : null, values });
       if (res) closeForm();
     } },
-    el('div', { class: 'data-form-head' }, el('strong', {}, row ? `Ubah ${d.label}: ${row.name}` : `${d.label} baru${kind === 'skill' ? ' (buatan DM)' : ''}`),
+    el('div', { class: 'data-form-head' }, el('strong', {}, row ? `Ubah ${d.label}: ${row.name ?? row.title}` : `${d.label} baru${kind === 'skill' ? ' (buatan DM)' : ''}`),
+      kind === 'wiki' ? el('span', { class: 'muted small' }, 'Di dalam note: :::dm … ::: = DM saja; :::terkunci Nama … ::: = "???" sampai dibuka. Note HackMD tetap bisa dibaca siapa pun yang tahu link-nya — rahasia sungguhan tulis di Lore.') : '',
+      kind === 'lore' ? el('span', { class: 'muted small' }, `Tulis {{lore:${row ? row.name : 'Nama'}}} di baris sendiri di note HackMD. Buka per karakter dari halaman wiki.`) : '',
       row && kind === 'item' ? el('span', { class: 'muted small' }, 'Ganti nama → inventori semua campaign di dunia ini ikut berganti.') : '',
       kind === 'skill' ? el('span', { class: 'muted small' }, readOnly
         ? `Dari ${cur.sourceLabel}: isi skill diubah di ${cur.source === 'extra' ? 'tab ExtraSkill Sheet' : 'note Class Lists (HackMD)'}. Di sini hanya ${cur.source === 'extra' ? 'syarat level, tag & tampil di wiki' : 'syarat level, harga poin, bisa dipelajari & tag'}.${cur.missing ? ' ⚠ Skill ini sudah tidak ada di sumbernya.' : ''}`
@@ -463,7 +544,7 @@ function createDataTab(host, send) {
       del, unlockAll, skillTools));
     formHost.replaceChildren(form);
     form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    inputs.name.focus({ preventScroll: true });
+    (inputs.name || Object.values(inputs)[0]).focus({ preventScroll: true });
   }
 
   /** Kotak angka kecil (stat bestiary) dikumpulkan jadi satu baris selebar form. */
@@ -488,12 +569,16 @@ function createDataTab(host, send) {
     const w = state.campaign && state.campaign.world;
     worldNote.textContent = kind === 'skill'
       ? `Skill dunia "${w ? w.name : '?'}". Skill Class Lists dibaca dari HackMD (tiap 30 menit); Extra Skill dari tab ExtraSkill Sheet (hanya DM).`
-      : kind === 'bestiary'
+      : kind === 'wiki'
+        ? `Wiki dunia "${w ? w.name : '?'}" — note HackMD yang tampil di menu Wiki semua campaign dunia ini (atau satu campaign saja). Isi note dibaca dari HackMD; note harus bisa dibaca lewat link.`
+        : kind === 'lore'
+        ? `Lore dunia "${w ? w.name : '?'}" — teks rahasia yang hanya tersimpan di tracker. Sisipkan di note dengan {{lore:Nama}}; terkunci = pemain lihat "???" sampai DM membuka (per karakter / campaign / seluruh dunia).`
+        : kind === 'bestiary'
         ? `Bestiary dunia "${w ? w.name : '?'}" — hanya DM. Tambah musuh dari bestiary di tab Musuh (salinan: HP/MP/AC/stat/catatan disalin; skill, deskripsi & link wiki mengikuti bestiary). Pemain hanya melihat deskripsi (kalau terlihat / sudah dibuka).`
         : kind === 'stat'
         ? `Stat dunia "${w ? w.name : '?'}" — tampil di kanan atas kartu karakter semua campaign di dunia ini. Nilainya diubah DM di kartu (klik stat). Hapus stat = nilai semua karakter untuk stat itu ikut hilang.`
         : `Data dunia "${w ? w.name : '?'}" — dipakai semua campaign di dunia ini. Google Sheet hanya salinan (diubah di tracker).`;
-    q.placeholder = kind === 'bestiary' ? 'Cari musuh, kategori, skill, tag…' : kind === 'skill' ? 'Cari skill, class, deskripsi, tag…' : kind === 'stat' ? 'Cari stat…' : 'Cari nama, deskripsi, lore, tag…';
+    q.placeholder = kind === 'wiki' ? 'Cari judul, folder, link…' : kind === 'lore' ? 'Cari nama, isi lore…' : kind === 'bestiary' ? 'Cari musuh, kategori, skill, tag…' : kind === 'skill' ? 'Cari skill, class, deskripsi, tag…' : kind === 'stat' ? 'Cari stat…' : 'Cari nama, deskripsi, lore, tag…';
     const worlds = state.otherWorlds || [];
     worldBox.hidden = kind !== 'stat' || !worlds.length;
     mdBtn.hidden = kind !== 'bestiary';
@@ -527,7 +612,7 @@ function createDataTab(host, send) {
       el('tbody', {}, rows.slice(0, shown).map((x) => el('tr', {
         tabindex: 0, class: editing && editing.id === x.id ? 'on' : '', title: 'Klik untuk mengubah',
         onclick: () => openForm(x), onkeydown: (e) => { if (e.key === 'Enter') openForm(x); },
-      }, d.cells(x).map((c) => el('td', {}, c))))),
+      }, d.cells(x, state).map((c) => el('td', {}, c))))),
     );
     if (!rows.length) table.append(el('tbody', {}, el('tr', {}, el('td', { colspan: d.columns.length, class: 'muted' }, all.length ? 'Tidak ada yang cocok.' : `Belum ada ${d.label.toLowerCase()}. Tambah satu per satu atau impor CSV.`))));
     more.hidden = rows.length <= shown;

@@ -8,6 +8,7 @@ const skillEdit = require('./skill-edit');
 const charSkills = require('./char-skills');
 const sheet = require('./char-sheet');
 const bestiary = require('./bestiary');
+const wikiDb = require('./wiki-db');
 
 class ActionError extends Error {}
 
@@ -374,6 +375,47 @@ function enemyDescUnlock(user, p) {
   return { broadcast: ALL, message: `${on ? 'Deskripsi dibuka' : 'Deskripsi dikunci lagi'}: ${def.name}${ch ? ` (${charLabel(ch)})` : ' (semua pemain)'}.` };
 }
 
+// ===== Wiki: bagian / lore / note terkunci yang dibuka DM (TODO 6) =====
+
+const WIKI_SCOPES = new Set(['char', 'campaign', 'world']);
+
+/**
+ * Buka / kunci lagi bagian wiki. p = { lock: nama blok/lore | page: id note terkunci, scope: 'char'|'campaign'|'world',
+ * charId (scope char), unlock: true|false }. "world" = semua campaign di dunia ini (pengetahuan umum).
+ */
+function wikiUnlock(user, p) {
+  requireDM(user);
+  const w = wid(user);
+  let key;
+  let label;
+  if (p.page != null && p.page !== '') {
+    const pg = wikiDb.list(w).find((x) => x.noteId === String(p.page) && (x.campaignId == null || x.campaignId === cid(user)));
+    if (!pg) throw new ActionError('Note wiki tidak ditemukan.');
+    if (pg.visibility !== 'terkunci') throw new ActionError(`Note "${pg.title}" tidak terkunci.`);
+    key = wikiDb.noteKey(pg.noteId);
+    label = `Catatan wiki: ${pg.title}`;
+  } else {
+    const name = String(p.lock ?? '').trim().replace(/\s+/g, ' ');
+    if (!name || name.length > 60) throw new ActionError('Nama bagian terkunci tidak valid.');
+    key = wikiDb.lockKey(name);
+    label = `Lore wiki: ${(wikiDb.loreByName(w, name) || { name }).name}`;
+  }
+  const scope = WIKI_SCOPES.has(p.scope) ? p.scope : 'campaign';
+  const ch = scope === 'char' ? charIn(user, p.charId) : null;
+  const on = p.unlock !== false;
+  db.transaction(() => {
+    wikiDb.setUnlocked(w, key, scope, cid(user), ch && ch.id, on);
+    const what = `${on ? 'Terbuka' : 'Dikunci lagi'} · ${label}`;
+    if (ch) stmt.insertLog.run(cid(user), ch.id, actorName(user), what, '');
+    else {
+      const camps = scope === 'world' ? stmt.campOfWorld.all(w).filter((c) => !c.archived) : [{ id: cid(user) }];
+      for (const c of camps) for (const x of stmt.activeChars.all(c.id)) stmt.insertLog.run(c.id, x.id, actorName(user), what, scope === 'world' ? 'untuk seluruh dunia' : 'untuk semua');
+    }
+  })();
+  const who = ch ? charLabel(ch) : scope === 'world' ? 'seluruh dunia' : 'semua pemain campaign ini';
+  return { broadcast: ALL, ...(scope === 'world' ? { world: w } : {}), message: `${on ? 'Dibuka' : 'Dikunci lagi'}: ${label.replace(/^[^:]+: /, '')} (${who}).` };
+}
+
 // ===== Status aktif =====
 
 /**
@@ -632,6 +674,7 @@ function charDelete(user, p) {
     db.prepare('DELETE FROM access WHERE char_id = ?').run(ch.id);
     db.prepare('DELETE FROM inventory WHERE char_id = ?').run(ch.id);
     db.prepare('DELETE FROM action_reports WHERE char_id = ?').run(ch.id);
+    wikiDb.q.unlockDelChar.run(ch.id);
     stmt.statusDeleteTarget.run('char', ch.id);
     db.prepare('DELETE FROM characters WHERE id = ?').run(ch.id);
     stmt.insertLog.run(cid(user), null, 'DM', 'Karakter dihapus permanen', `${charLabel(ch)} (${ch.class})`);
@@ -1064,10 +1107,19 @@ function viaDefs(fn) {
   }
 }
 
-const KIND_LABEL = { item: 'Item', status: 'Status', skill: 'Skill', stat: 'Stat', bestiary: 'Bestiary' };
-const DEF_SAVE = { skill: (w, v, id) => skillEdit.save(w, v, id), stat: (w, v, id) => sheet.saveStat(w, v, id), bestiary: (w, v, id) => bestiary.save(w, v, id) };
-const DEF_REMOVE = { skill: (w, id) => skillEdit.remove(w, id), stat: (w, id) => sheet.removeStat(w, id), bestiary: (w, id) => bestiary.remove(w, id) };
-const DEF_IMPORT = { skill: (w, rows) => skillEdit.importRows(w, rows), stat: (w, rows) => sheet.importStats(w, rows), bestiary: (w, rows) => bestiary.importRows(w, rows) };
+const KIND_LABEL = { item: 'Item', status: 'Status', skill: 'Skill', stat: 'Stat', bestiary: 'Bestiary', wiki: 'Note wiki', lore: 'Lore' };
+const DEF_SAVE = {
+  skill: (w, v, id) => skillEdit.save(w, v, id), stat: (w, v, id) => sheet.saveStat(w, v, id), bestiary: (w, v, id) => bestiary.save(w, v, id),
+  wiki: (w, v, id) => wikiDb.save(w, v, id), lore: (w, v, id) => wikiDb.saveLore(w, v, id),
+};
+const DEF_REMOVE = {
+  skill: (w, id) => skillEdit.remove(w, id), stat: (w, id) => sheet.removeStat(w, id), bestiary: (w, id) => bestiary.remove(w, id),
+  wiki: (w, id) => wikiDb.remove(w, id), lore: (w, id) => wikiDb.removeLore(w, id),
+};
+const DEF_IMPORT = {
+  skill: (w, rows) => skillEdit.importRows(w, rows), stat: (w, rows) => sheet.importStats(w, rows), bestiary: (w, rows) => bestiary.importRows(w, rows),
+  wiki: (w, rows) => wikiDb.importRows(w, rows), lore: (w, rows) => wikiDb.importLore(w, rows),
+};
 
 /** Tambah / ubah satu item, status, atau skill. p = { kind: 'item'|'status'|'skill', id?, values } */
 function defSave(user, p) {
@@ -1557,7 +1609,7 @@ module.exports = {
   encCreate, encEdit, encDelete, encAddChar, encAddEnemy, enemyMove, encRemovePart, encSetInitiative, encStart, encNext, encPrev, encEnd, encAction,
   actionReport, reportResolve,
   cast, adjust, useItem, setItemQty,
-  enemyAdd, enemyAdjust, enemyEdit, enemyRemove, enemyStatSet, enemySkillUse, enemyDescUnlock,
+  enemyAdd, enemyAdjust, enemyEdit, enemyRemove, enemyStatSet, enemySkillUse, enemyDescUnlock, wikiUnlock,
   statusAdd, statusUpdate, statusRemove, statusBulk,
   campaignCreate, campaignEdit, dmCodeAdd, dmCodeRemove,
   defSave, defDelete, defImport, skillLink, skillCopy, skillGrant, skillRevoke, skillLock, charLevel,

@@ -366,6 +366,29 @@ a.button.small { font-size: 13px; min-height: 30px; padding: 2px 10px; }
 .wiki-content .box-warning { border-color: var(--accent); }
 .wiki-content .box-success { border-color: var(--ok); }
 .wiki-content .box-danger { border-color: var(--danger); }
+/* Wiki per dunia (TODO 6): blok DM saja / terkunci (DM melihat isinya) / terbuka (pemain), dan "???" pemain. */
+.wiki-content .box-dm { border-color: var(--hp); border-left-style: dashed; }
+.wiki-content .box-lock { border-color: var(--accent); border-left-style: dashed; }
+.wiki-content .box-open { border-color: var(--ok); }
+.wiki-content .box-label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12px; font-weight: 600; color: var(--muted); margin: 2px 0 4px; }
+.wiki-content .box-dm > .box-label { color: var(--hp); }
+.wiki-content .box-lock > .box-label { color: var(--accent); }
+.wiki-content .box-open > .box-label { color: var(--ok); }
+.wiki-locked { border: 1px dashed var(--border); border-radius: 6px; padding: 8px 12px; margin: 8px 0; color: var(--accent); font-weight: 600; letter-spacing: 1px; }
+.wiki-locked span { color: var(--muted); font-weight: 400; letter-spacing: 0; font-size: 13px; margin-left: 6px; }
+.wiki-unlock { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 400; min-width: 0; max-width: 100%; }
+.wiki-unlock select { width: auto; max-width: 220px; padding: 2px 6px; font-size: 12px; }
+.wiki-unlock .muted { font-size: 12px; }
+.wiki-unlock-row { display: inline-grid; grid-template-columns: minmax(0, 210px) auto; align-items: center; gap: 6px; }
+.wiki-unlock-row select { width: 100%; min-width: 0; max-width: none; }
+.wiki-unlock-row button { white-space: nowrap; }
+.wiki-unlock-row { max-width: 100%; min-width: 0; }
+.wiki-note-lock { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 10px; padding: 6px 10px; border: 1px dashed var(--accent); border-radius: 6px; font-size: 13px; color: var(--accent); }
+.wiki-note-lock.dm-only { border-color: var(--hp); color: var(--hp); }
+.wiki-nav .nav-badge { font-size: 11px; color: var(--muted); margin-left: 4px; white-space: nowrap; }
+.wiki-nav .nav-badge.dm { color: var(--hp); }
+.wiki-nav .nav-badge.lock { color: var(--accent); }
+.data-table .wiki-link-cell { display: inline-block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .wiki-content mark { background: rgba(224, 172, 82, .22); color: inherit; border-radius: 3px; padding: 0 2px; }
 
 /* Pohon folder di menu wiki */
@@ -800,7 +823,7 @@ label.check { display: inline-flex; flex-direction: row; align-items: center; ga
 .admin-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 /* Tab Data (item & status milik dunia) */
 .data-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
-.data-toolbar .data-kinds { margin: 0; padding: 0; border: 0; }
+.data-toolbar .data-kinds { margin: 0; padding: 0; border: 0; flex-basis: 100%; } /* jenis data di baris sendiri (7 jenis) */
 .data-toolbar input[type=search] { min-width: 180px; }
 .data-scroll { overflow-x: auto; }
 .data-table { width: 100%; border-collapse: collapse; font-size: 14px; }

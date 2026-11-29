@@ -1,11 +1,12 @@
 // sheet-tabs.js — bentuk tiap tab Google Sheets.
 //
-// Tab salinan (tracker → Sheet): Karakter, Musuh, Akses, Inventori, StatusAktif, Item, Status, Bestiary.
-// Tab aturan (Sheet → tracker): ExtraSkill, Wiki (+ Class, Skill, Boost, Feat kalau CLASSLIST_URL kosong).
+// Tab salinan (tracker → Sheet): Karakter, Musuh, Akses, Inventori, StatusAktif, Item, Status, Bestiary, Wiki, Lore.
+// Tab aturan (Sheet → tracker): ExtraSkill (+ Class, Skill, Boost, Feat kalau CLASSLIST_URL kosong).
 // Tab Log: tracker → Sheet (ditambah di bawah).
 const defs = require('./defs');
 const charSheet = require('./char-sheet');
 const bestiary = require('./bestiary');
+const wikiDb = require('./wiki-db');
 const rules = require('./rules');
 const { db, stmt, firstCampaignId } = require('./db');
 
@@ -117,8 +118,24 @@ const statusDefs = {
   rows: () => defs.exportRows('status', defs.worldOfCampaign(SC())),
 };
 
-/** Semua tab salinan (tracker → Sheet). Item & Status = data master dunia campaign Sheet (diedit di tab "Data"). */
-const COPY_TABS = { Karakter: karakter, Musuh: musuh, Akses: akses, Inventori: inventori, StatusAktif: statusAktif, Item: itemDefs, Status: statusDefs, Bestiary: bestiaryTab };
+// Wiki (TODO 6): daftar note dunia campaign Sheet (dulu tab aturan Sheet → tracker; sekarang diedit di tab Data → Wiki).
+const wikiTab = {
+  headers: () => wikiDb.HEADERS,
+  numeric: (h) => h === 'Urutan',
+  rows: () => wikiDb.exportRows(defs.worldOfCampaign(SC())),
+};
+// Lore wiki (DM-ONLY, Sheet privat): teks rahasia yang tidak ditulis di HackMD.
+const loreTab = {
+  headers: () => wikiDb.LORE_HEADERS,
+  numeric: () => false,
+  rows: () => wikiDb.exportLore(defs.worldOfCampaign(SC())),
+};
+
+/** Semua tab salinan (tracker → Sheet). Item, Status, Bestiary, Wiki, Lore = data master dunia campaign Sheet (tab "Data"). */
+const COPY_TABS = {
+  Karakter: karakter, Musuh: musuh, Akses: akses, Inventori: inventori, StatusAktif: statusAktif, Item: itemDefs, Status: statusDefs, Bestiary: bestiaryTab,
+  Wiki: wikiTab, Lore: loreTab,
+};
 
 // ===== Tab aturan (Sheet → tracker) =====
 
@@ -129,9 +146,6 @@ const RULE_HEADERS = {
   Feat: ['Class', 'Skill', 'Level Buka', 'Efek'],
   // DM-ONLY: Extra Skill = spoiler. Hanya masuk dmRules(), tidak pernah ke pemain.
   ExtraSkill: ['Class', 'Level Buka', 'Nama', 'Biaya MP', 'Deskripsi'],
-  // Catatan wiki yang tampil di tracker. Link = alamat note (HackMD/HedgeDoc); boleh beberapa alamat
-  // (dipisah spasi/baris baru) untuk note yang sama. Folder = menu bertingkat, mis. "DnD S0/Aturan".
-  Wiki: ['Judul', 'Link', 'Urutan', 'Folder'],
 };
 
 const LOG_HEADERS = ['Waktu', 'ID Karakter', 'Pelaku', 'Aksi', 'Perubahan'];
@@ -246,57 +260,13 @@ function parseRules(data, warn) {
   const items = old.items;
   const statuses = old.statuses;
 
-  let wiki = old.wiki || [];
-  const wikiRows = rowsOf('Wiki');
-  if (wikiRows) {
-    wiki = [];
-    for (const { row, o } of wikiRows) {
-      const refs = String(o.Link).split(/\s+/).filter(Boolean).map(noteRef);
-      const order = num(o.Urutan);
-      if (!refs.length || refs.some((r) => !r)) { warn('Wiki', row, `Link "${o.Link}" bukan alamat note wiki, baris dilewati`); continue; }
-      const [main] = refs;
-      if (wiki.some((w) => w.id === main.id)) { warn('Wiki', row, 'catatan dobel, baris dilewati'); continue; }
-      const folder = String(o.Folder || '').split('/').map((x) => x.trim()).filter(Boolean).join('/');
-      wiki.push({ id: main.id, title: o.Judul || main.id, order: order ?? 9999, folder, src: main.src, edit: main.edit, aliases: refs.map((r) => r.url).filter(Boolean) });
-    }
-    wiki.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
-  }
+  // Wiki: sekarang milik dunia di database (tab Data → Wiki); daftar lama tetap dibawa untuk impor sekali (wiki-db.importLegacy).
+  const wiki = old.wiki || [];
 
   return { classes, skills, boosts, feats, items, statuses, extraSkills, wiki };
 }
 
-/**
- * Baca link note wiki.
- *   HackMD: https://hackmd.io/@tim/ClassLists atau https://hackmd.io/Gk3X... (#bagian & ?view diabaikan)
- *     → { id: 'tim~ClassLists', src: '.../download', edit: link note, url: link tanpa #/? }
- *   HedgeDoc / ID saja (lama) → { id, src: null, edit: null, url }
- */
-function noteRef(link) {
-  let u = null;
-  try { u = /^https?:\/\//i.test(link) ? new URL(link) : null; } catch { return null; }
-  const hackmd = new URL(process.env.HACKMD_ORIGIN || 'https://hackmd.io'); // bisa diganti untuk uji
-  if (u && (u.host === hackmd.host || u.hostname === 'www.hackmd.io')) {
-    const path = u.pathname.replace(/^\/+|\/+$/g, '').replace(/\/download$/, '');
-    if (!/^(@[A-Za-z0-9_-]+\/)?[A-Za-z0-9_-]{1,100}$/.test(path)) return null;
-    const base = `${hackmd.origin}/${path}`;
-    return { id: path.replace(/^@/, '').replace('/', '~'), src: `${base}/download`, edit: base, url: base };
-  }
-  const id = noteIdFrom(link);
-  return id ? { id, src: null, edit: null, url: u ? `${u.origin}/${id}` : null } : null;
-}
-
-/**
- * Ambil ID catatan dari link HedgeDoc. Contoh:
- *   https://wiki.madlest.my.id/AbC123xyz?both#judul → AbC123xyz
- *   AbC123xyz → AbC123xyz
- * Link publikasi (/s/...) tidak didukung: pakai link biasa catatannya.
- */
-function noteIdFrom(link) {
-  let path = String(link || '').trim();
-  try { if (/^https?:\/\//i.test(path)) path = new URL(path).pathname; } catch { return null; }
-  path = path.split(/[?#]/)[0].replace(/^\/+|\/+$/g, '');
-  return /^[A-Za-z0-9_-]{1,100}$/.test(path) ? path : null;
-}
+const { noteRef, noteIdFrom } = wikiDb; // dulu di sini; dipakai uji & kode lama
 
 module.exports = {
   COPY_TABS, RULE_HEADERS, LOG_HEADERS, norm, readRows, parseRules, noteIdFrom, noteRef };

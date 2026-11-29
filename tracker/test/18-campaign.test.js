@@ -87,6 +87,8 @@ module.exports = async (t) => {
   const idB = D2().campaign.id;
 
   // ===== Admin: kode DM & arsip =====
+  // Login salah di bawah (3×) + sisa uji sebelumnya bisa melewati batas uji (5 salah / 1,5 detik) → tunggu jendelanya habis.
+  await new Promise((r) => setTimeout(r, 1600));
   const add = await adm.emit2('dmCodeAdd', { id: idB });
   const codeB2 = add.data && add.data.code;
   check('Admin membuat kode DM tambahan', /^D[A-Z0-9]{5}$/.test(codeB2 || '') && (await t.login(codeB2)).body.role === 'DM');

@@ -119,6 +119,7 @@ module.exports = async (t) => {
     check('baris lama Inventori & Akses dikosongkan', !sheet.rows('Inventori').length && !sheet.rows('Akses').length);
     check('tab Musuh dibuat otomatis', head('Musuh').join() === 'ID,Nama,HP,HP Max,MP,MP Max,AC,Catatan,Encounter,Bestiary');
     check('tab Bestiary dibuat otomatis', head('Bestiary')[0] === 'Nama' && head('Bestiary').includes('STR') && head('Bestiary').includes('Skill'));
+    check('tab Wiki & Lore = salinan (dibuat otomatis)', head('Wiki').join() === 'Judul,Link,Urutan,Folder,Campaign,Visibilitas' && head('Lore').join() === 'Nama,Visibilitas,Isi');
     check('judul StatusAktif ditulis ulang', head('StatusAktif').join() === 'ID,Target,ID Target,Status,Stack,Sisa Turn,Catatan');
     check('kolom Log ditambahkan', head('Log').includes('Pelaku'));
     check('tidak ada peringatan "salinan" saat pertama kali', !st.warnings.some((w) => w.includes('salinan dari tracker')));

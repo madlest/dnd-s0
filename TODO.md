@@ -1,6 +1,6 @@
 # TODO — Revisi Tracker
 
-Diperbarui 2026-11-29 (nomor 5 selesai). Status: `[ ]` belum · `[~]` sebagian · `?` perlu diperjelas pemilik repo dulu.
+Diperbarui 2026-11-29 (nomor 6 selesai). Status: `[ ]` belum · `[~]` sebagian · `?` perlu diperjelas pemilik repo dulu.
 Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi). Rencana database: `docs/rencana-database.md`.
 
 ## Urutan kerja
@@ -43,8 +43,9 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 
 ### 6. Wiki per dunia (tahap 5)
 
-- [ ] Daftar wiki di database per dunia (campaign lanjutan / one-shot di dunia yang sama berbagi wiki & lore).
-- [ ] **Visibilitas bagian wiki** (semua / DM / terkunci) + **lore wiki yang bisa dibuka** per karakter / campaign.
+- [x] Daftar wiki di database per dunia, diedit di tab Data → **Wiki** (form/CSV; tab Wiki Sheet diimpor sekali lalu jadi salinan). Note untuk semua campaign di dunia itu atau **khusus satu campaign** (keputusan 2026-11-29).
+- [x] **Visibilitas**: per note (semua / terkunci / DM) + blok di note HackMD `:::dm … :::` dan `:::terkunci Nama … :::`. Rahasia sungguhan = **Lore** di tracker (tab Data → Lore, `{{lore:Nama}}`), karena note HackMD terbaca siapa pun yang tahu link-nya.
+- [x] **Buka** per karakter / campaign / **seluruh dunia**, langsung dari halaman wiki (DM) atau form tab Data.
 
 ### Nanti (setelah playtest / aturannya ada)
 

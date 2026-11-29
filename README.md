@@ -13,7 +13,7 @@ Produksi: <https://dnd.madlest.my.id>
 - Penghitung mekanik class: Tenet (Paladin), Crest (Magician), dan Katalis (Alchemist).
 - Urutan giliran encounter yang sedang berjalan, termasuk tanda **"Giliranmu!"**.
 - Formulir **Lapor aksi** setelah Cast atau Serang (target, kena/meleset, damage/heal, status). Laporan baru berlaku setelah disetujui DM.
-- Menu **Wiki** yang menampilkan note aturan dari HackMD.
+- Menu **Wiki** yang menampilkan note dari HackMD, per dunia. DM mengatur daftar note di tab Data → Wiki, bisa menyembunyikan bagian (`:::dm`), mengunci bagian (`:::terkunci Nama`, pemain melihat "???" sampai dibuka), dan menulis lore rahasia di tracker (`{{lore:Nama}}`, tab Data → Lore).
 
 **Untuk DM**:
 
@@ -36,9 +36,10 @@ Data rahasia tidak pernah dikirim ke pemain. Pengecekannya dilakukan di server, 
 
 | Data | Tempat | Arah |
 |---|---|---|
-| Class, skill, boost, feat | Note **Class Lists** di HackMD (ditulis biasa, mis. `#### Spell Tier 1: Shield Slam (20 MP)`) | HackMD → tracker, tiap 5 menit |
-| Extra Skill, daftar wiki | Google Sheets (privat) | Sheet → tracker |
-| Karakter (+ stat, dompet, deskripsi, catatan DM), musuh, akses, inventori, status aktif, item, status | SQLite → Google Sheets | **salinan** satu arah, tiap 10 detik (editan di Sheet ditimpa) |
+| Class, skill, boost, feat | Note **Class Lists** di HackMD (ditulis biasa, mis. `#### Spell Tier 1: Shield Slam (20 MP)`) | HackMD → tracker, tiap 30 menit |
+| Extra Skill | Google Sheets (privat) | Sheet → tracker |
+| Isi note wiki | HackMD (lewat link download) | HackMD → tracker |
+| Karakter (+ stat, dompet, deskripsi, catatan DM), musuh, akses, inventori, status aktif, item, status, bestiary, daftar wiki, lore wiki | SQLite → Google Sheets | **salinan** satu arah, tiap 10 detik (editan di Sheet ditimpa) |
 | Log | SQLite → tab Log di Sheet | ditambahkan ke bawah |
 | Encounter, giliran, laporan aksi | SQLite | — |
 

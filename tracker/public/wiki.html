@@ -285,8 +285,14 @@
       const visible = (n) => (n.id && passTags(n.id)) || (n.children || []).some(visible);
       const item = (n) => {
         if (activeTags.size && !visible(n)) return null;
+        // Tanda: 🔒 = note terkunci (pemain: belum dibuka); DM juga melihat "DM saja" & note khusus campaign.
+        const badges = n.id ? [
+          n.locked || n.visibility === 'terkunci' ? el('span', { class: 'nav-badge lock', title: n.locked ? 'Belum terbuka' : 'Note terkunci untuk pemain' }, '🔒') : '',
+          n.visibility === 'dm' ? el('span', { class: 'nav-badge dm', title: 'Hanya DM yang melihat note ini' }, 'DM') : '',
+          n.campaign ? el('span', { class: 'nav-badge', title: 'Hanya campaign ini' }, n.campaign) : '',
+        ] : [];
         const link = n.id
-          ? el('a', { href: `#${encodeURIComponent(n.id)}`, class: n.id === activeId ? 'active' : null }, n.title)
+          ? el('a', { href: `#${encodeURIComponent(n.id)}`, class: n.id === activeId ? 'active' : null }, n.title, ...badges)
           : el('span', { class: 'nav-folder-name' }, n.title); // folder (tanpa halaman)
         if (!n.children || !n.children.length) return el('li', {}, link);
         const d = el('details', { class: 'nav-folder', open: contains(n) || null });
@@ -303,6 +309,55 @@
     }
 
     let loadedId = null;
+
+    // ===== DM: buka / kunci lagi bagian wiki (per karakter, campaign ini, atau seluruh dunia) =====
+    /** Ringkasan "terbuka untuk": { world, campaign, chars } → teks. */
+    function openSummary(st, chars) {
+      const names = (st.chars || []).map((id) => (chars.find((c) => c.id === id) || { name: id }).name);
+      const parts = [st.world && 'seluruh dunia', st.campaign && 'semua karakter campaign ini', names.length && names.join(', ')].filter(Boolean);
+      return parts.length ? `terbuka: ${parts.join(' · ')}` : 'belum dibuka';
+    }
+    /** Pilihan target + tombol Buka / Kunci lagi. payload = { lock } atau { page }. */
+    function unlockControls(payload, st, chars) {
+      const sel = el('select', { 'aria-label': 'Buka untuk' },
+        el('option', { value: 'campaign' }, 'Semua karakter campaign ini'),
+        el('option', { value: 'world' }, 'Seluruh dunia (semua campaign)'),
+        ...chars.map((c) => el('option', { value: `char:${c.id}` }, c.name)));
+      const isOn = () => (sel.value === 'campaign' ? !!st.campaign : sel.value === 'world' ? !!st.world : (st.chars || []).includes(sel.value.slice(5)));
+      const btn = el('button', { type: 'button', class: 'small' });
+      const sync = () => { btn.textContent = isOn() ? '🔒 Kunci lagi' : '🔓 Buka'; };
+      sel.addEventListener('change', sync);
+      sync();
+      btn.addEventListener('click', async () => {
+        const scope = sel.value.startsWith('char:') ? 'char' : sel.value;
+        btn.disabled = true;
+        try {
+          const r = await fetch('/api/wiki-unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...payload, scope, charId: scope === 'char' ? sel.value.slice(5) : undefined, unlock: !isOn() }) });
+          const res = await r.json().catch(() => ({}));
+          if (!r.ok) { toast(res.error || 'Gagal.', 'error'); btn.disabled = false; return; }
+          toast(res.message || 'Disimpan.');
+          const y = window.scrollY;
+          await show(loadedId);
+          window.scrollTo(0, y);
+        } catch { toast('Server tidak bisa dihubungi.', 'error'); btn.disabled = false; }
+      });
+      return el('span', { class: 'wiki-unlock' }, el('span', { class: 'muted' }, openSummary(st, chars)), el('span', { class: 'wiki-unlock-row' }, sel, btn));
+    }
+    function addUnlockControls(data) {
+      const chars = data.chars || [];
+      for (const box of $('content').querySelectorAll('.box-lock[data-lock]')) {
+        const name = box.dataset.lock;
+        const st = (data.locks || []).find((l) => l.name === name) || {};
+        const label = box.querySelector(':scope > .box-label');
+        if (label) label.append(unlockControls({ lock: name }, st, chars));
+      }
+      if (data.noteLock) {
+        $('content').prepend(el('div', { class: 'wiki-note-lock' }, el('strong', {}, '🔒 Note ini terkunci untuk pemain'), unlockControls({ page: data.id }, data.noteLock, chars)));
+      } else if (data.visibility === 'dm') {
+        $('content').prepend(el('div', { class: 'wiki-note-lock dm-only' }, el('strong', {}, '👁 Note ini hanya terlihat DM')));
+      }
+    }
 
     async function show(id, anchor = '') {
       loadedId = id;
@@ -326,6 +381,7 @@
       const box = $('content');
       box.innerHTML = data.html; // HTML sudah dibersihkan di server (markdown-it tanpa HTML mentah)
       foldHeadings(box);
+      if (list.role === 'DM') addUnlockControls(data);
       // Daftar isi: di menu kiri, dan di tempat [TOC] kalau catatan memakainya.
       const toc = buildToc(data.toc, id);
       $('toc').replaceChildren(...(toc ? [toc] : []));

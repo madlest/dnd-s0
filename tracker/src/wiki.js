@@ -1,6 +1,13 @@
 // wiki.js — tampilkan catatan wiki di tracker, dengan penanda angka diganti data aturan.
 //
-// Sumber catatan: HackMD (lewat link /download, tanpa API & kuota). Daftar dari tab "Wiki" di Sheet.
+// Sumber catatan: HackMD (lewat link /download, tanpa API & kuota). Daftar note MILIK DUNIA di database
+// (tab Data → Wiki, wiki-db.js); tiap campaign melihat note dunianya (+ note khusus campaign itu).
+//
+// Visibilitas (TODO 6):
+//   note: semua / terkunci (isi "???" sampai DM membuka) / dm (pemain tidak melihatnya sama sekali)
+//   :::dm … :::               bagian DM saja (DIBUANG sebelum dikirim ke pemain)
+//   :::terkunci Nama … :::    pemain melihat "???" sampai DM membuka "Nama" (per karakter / campaign / seluruh dunia)
+//   {{lore:Nama}}             (satu baris sendiri) sisipkan lore dari tracker (tab Data → Lore; tidak ada di HackMD)
 //
 // Penanda (huruf besar/kecil & spasi diabaikan):
 //   {{Warrior.HPMax}}                 statistik class: HPMax, MPMax, AC, INIT, ATKMelee, ATKRanged, DEF, Gerakan, Jangkauan, Grup
@@ -15,7 +22,7 @@
 const crypto = require('crypto');
 const MarkdownIt = require('markdown-it');
 const rules = require('./rules');
-
+const wikiDb = require('./wiki-db');
 
 // html: false → HTML mentah di catatan tidak dijalankan (aman). breaks: true seperti HackMD.
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
@@ -62,13 +69,16 @@ function containerPlugin(mdi) {
   const lineAt = (state, n) => state.src.slice(state.bMarks[n] + state.tShift[n], state.eMarks[n]);
   mdi.block.ruler.before('fence', 'container', (state, startLine, endLine, silent) => {
     if (state.sCount[startLine] - state.blkIndent >= 4) return false;
-    const m = /^:::\s*(spoiler|info|warning|success|danger|tip)\b\s*(.*)$/.exec(lineAt(state, startLine));
+    const m = /^:::\s*(spoiler|info|warning|success|danger|tip|dm|terkunci|terbuka)\b\s*(.*)$/.exec(lineAt(state, startLine));
     if (!m) return false;
     if (silent) return true;
     let next = startLine;
     let depth = 1;
+    let fence = false; // ":::" di dalam blok kode bukan penutup
     while (++next < endLine) {
       const l = lineAt(state, next).trim();
+      if (/^(```|~~~)/.test(l)) { fence = !fence; continue; }
+      if (fence) continue;
       if (/^:::\s*\S/.test(l)) depth += 1;
       else if (l === ':::' && --depth === 0) break;
     }
@@ -93,6 +103,14 @@ function containerPlugin(mdi) {
   mdi.renderer.rules.container_open = (tokens, idx) => {
     const t = tokens[idx];
     if (t.info === 'spoiler') return `<details class="spoiler"><summary>${mdi.renderInline(t.meta || 'Spoiler')}</summary>\n`;
+    // Hanya sampai ke sini kalau penonton BOLEH melihat isinya (lihat preprocess): dm/terkunci = DM, terbuka = pemain.
+    if (t.info === 'dm') return '<div class="box box-dm"><div class="box-label">👁 DM saja — pemain tidak melihat bagian ini</div>\n';
+    if (t.info === 'terkunci') {
+      return t.meta
+        ? `<div class="box box-lock" data-lock="${esc(t.meta)}"><div class="box-label">🔒 Terkunci: ${esc(t.meta)}</div>\n`
+        : '<div class="box box-lock"><div class="box-label">⚠ Blok terkunci tanpa nama (tulis :::terkunci Nama) — tidak bisa dibuka</div>\n';
+    }
+    if (t.info === 'terbuka') return '<div class="box box-open"><div class="box-label">🔓 Terbuka</div>\n';
     return `<div class="box box-${t.info}">\n`;
   };
   mdi.renderer.rules.container_close = (tokens, idx) => (tokens[idx].info === 'spoiler' ? '</details>\n' : '</div>\n');
@@ -101,15 +119,22 @@ function containerPlugin(mdi) {
 /**
  * Bersihkan sintaks khusus HackMD sebelum diubah ke HTML:
  * blok <style>, komentar <!-- --> dan {%hackmd ... %} dibuang; ==teks== ditandai token (jadi <mark> setelahnya).
+ * Visibilitas (lihat atas): {{lore:Nama}} disisipkan; blok :::dm / :::terkunci yang tidak boleh dilihat penonton
+ * DIBUANG di sini (jadi tidak masuk HTML, daftar isi, maupun indeks pencarian).
  * Isi blok kode ``` tidak diubah.
+ * @param {object} view { dm, open: Set kunci terbuka, lore(nama) → { body, visibility } | null }
+ * @param {Set<string>} locks nama blok terkunci yang ditemui (diisi; untuk tombol buka DM)
  */
-function preprocess(text, nonce) {
+function preprocess(text, nonce, view = {}, locks = new Set()) {
   let inFence = false;
   let inStyle = false;
   let inComment = false; // di dalam komentar HTML <!-- ... --> (HackMD menyembunyikannya)
   let skipLevel = 0; // >0 = sedang membuang bagian "Extra Skill" (sampai heading setingkat/lebih tinggi)
+  let hideDepth = 0; // >0 = di dalam blok :::dm / :::terkunci yang tidak boleh dilihat (hitung ::: bersarang)
   const out = [];
-  for (let line of text.split(/\r?\n/)) {
+  const queue = text.split(/\r?\n/).map((line) => ({ line, lore: false }));
+  for (let i = 0; i < queue.length; i++) {
+    let { line } = queue[i];
     // Komentar HTML dibuang (boleh lebih dari satu baris), kecuali di dalam blok kode.
     if (!inFence) {
       if (inComment) {
@@ -124,13 +149,41 @@ function preprocess(text, nonce) {
       if (start >= 0) { inComment = true; line = line.slice(0, start); if (!line.trim()) continue; }
     }
     if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+    // {{lore:Nama}} di baris sendiri → isi lore dari tracker (dibungkus blok sesuai visibilitasnya). Tidak bersarang.
+    const lm = !inFence && !queue[i].lore && /^\s*\\?\{\\?\{\s*lore\s*:\s*([^{}]+?)\s*\\?\}\\?\}\s*$/i.exec(line);
+    const lore = lm && view.lore ? view.lore(lm[1].replace(/\\(.)/g, '$1')) : null;
+    if (lore) {
+      const body = String(lore.body || '').split(/\r?\n/);
+      const wrap = lore.visibility === 'semua' ? body : [`:::${lore.visibility === 'dm' ? 'dm' : `terkunci ${lore.name}`}`, ...body, ':::'];
+      queue.splice(i + 1, 0, ...['', ...wrap, ''].map((l) => ({ line: l, lore: true })));
+      continue;
+    }
+    if (lm && !view.dm && !hideDepth) continue; // lore tidak ada: pemain tidak melihat apa pun (DM melihat ⚠ penanda)
     const h = !inFence && /^(#{1,6})\s+(.*)$/.exec(line);
-    if (h) {
+    if (h && !hideDepth) {
       if (skipLevel && h[1].length <= skipLevel) skipLevel = 0;
       // DM-ONLY: Extra Skill = spoiler. Bagian ini SELALU dibuang, walau ada yang menulisnya di note.
       if (!skipLevel && /^extra\s*skills?\b/i.test(h[2].trim())) skipLevel = h[1].length;
     }
     if (skipLevel) continue;
+    // Blok tersembunyi: buang sampai ":::" penutupnya (blok ::: lain di dalamnya ikut dihitung).
+    if (hideDepth) {
+      if (!inFence && /^\s*:::\s*\S/.test(line)) hideDepth += 1;
+      else if (!inFence && /^\s*:::\s*$/.test(line)) hideDepth -= 1;
+      continue;
+    }
+    const blk = !inFence && /^\s*:::\s*(dm|terkunci)\b\s*(.*)$/i.exec(line);
+    if (blk) {
+      const kind = blk[1].toLowerCase();
+      const name = blk[2].trim().replace(/\s+/g, ' ').slice(0, 60);
+      if (kind === 'terkunci' && name) locks.add(name);
+      if (view.dm) { out.push(`:::${kind}${name ? ` ${name}` : ''}`); continue; }
+      if (kind === 'terkunci' && name && view.open && view.open.has(wikiDb.lockKey(name))) { out.push(':::terbuka'); continue; }
+      hideDepth = 1;
+      if (kind === 'terkunci') out.push('', `LOCK${nonce}X`, '');
+      continue;
+    }
+    if (!inFence && /^\s*:::\s*terbuka\b/i.test(line)) { out.push(line.replace(/terbuka.*/i, 'info')); continue; } // bukan untuk ditulis tangan
     if (!inFence) {
       if (/^\s*<style[\s>]/i.test(line)) inStyle = true;
       if (inStyle) { if (/<\/style>/i.test(line)) inStyle = false; continue; }
@@ -156,13 +209,12 @@ const ITEM_FIELDS = { pulihhp: 'healHp', healhp: 'healHp', efekpakai: 'useEffect
 const STATUS_FIELDS = { maksstack: 'maxStack', maxstack: 'maxStack', kategori: 'category', deskripsi: 'desc', desc: 'desc' };
 
 /** Nilai satu penanda, atau undefined kalau tidak dikenal. */
-function resolve(inner) {
-  // Hanya bagian umum yang dipakai (class, skill, boost, item, status). Item & status: dunia wiki (dunia pertama).
-  // TODO(campaign): tahap 5 — dunia dari note yang dibuka.
-  const { firstCampaignId } = require('./db');
+function resolve(inner, worldId) {
+  // Hanya bagian umum yang dipakai (class, skill, boost, item, status) dari dunia note yang dibuka.
   const defs = require('./defs');
-  const w = defs.worldOfCampaign(firstCampaignId());
-  const all = { ...rules.dmRules(), items: defs.items(w), statuses: defs.statuses(w) };
+  let w = worldId;
+  if (w == null) { const { firstCampaignId } = require('./db'); w = defs.worldOfCampaign(firstCampaignId()); }
+  const all = { ...rules.dmRules(w), items: defs.items(w), statuses: defs.statuses(w) };
   const parts = inner.split('.').map((p) => p.trim());
   const pick = (obj, fields, f) => (obj && key(f) in fields ? obj[fields[key(f)]] ?? '—' : undefined);
 
@@ -192,18 +244,20 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
  * Ubah markdown catatan jadi HTML aman.
  * @param {string} source isi catatan
  * @param {object} [links] { map: Map alamat note → id, self: id catatan ini (untuk link "#Bagian" di catatan yang sama) }
- * @returns {{ html, unresolved, toc: {level, text, id}[] }} toc = heading H1–H3 (id tanpa awalan "h-")
+ * @param {object} [view] penonton: { worldId, dm, open: Set kunci terbuka, lore(nama) }. Bawaan = pemain tanpa kunci terbuka.
+ * @returns {{ html, unresolved, toc: {level, text, id}[], locks: string[] }} toc = heading H1–H3 (id tanpa awalan "h-")
  */
-function render(source, links = {}) {
+function render(source, links = {}, view = {}) {
   const nonce = crypto.randomBytes(4).toString('hex');
-  const text = preprocess(String(source).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, ''), nonce); // buang metadata YAML
+  const locks = new Set();
+  const text = preprocess(String(source).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, ''), nonce, view, locks); // buang metadata YAML
 
   // Penanda diganti token dulu, lalu token diganti <span> setelah markdown diubah jadi HTML.
   // Editor kadang menulis "\{\{...\}\}", jadi garis miring terbalik diabaikan.
   const found = [];
   const withTokens = text.replace(/\\?\{\\?\{([^{}\n]{1,120}?)\\?\}\\?\}/g, (all, inner) => {
     const clean = inner.replace(/\\(.)/g, '$1').trim();
-    found.push({ inner: clean, value: resolve(clean) });
+    found.push({ inner: clean, value: resolve(clean, view.worldId) });
     return `PH${nonce}N${found.length - 1}E`;
   });
 
@@ -238,11 +292,15 @@ function render(source, links = {}) {
   }
   // [TOC] ala HackMD → tempat daftar isi (diisi di browser, bisa dilipat).
   html = html.replace(new RegExp(`<p>TOC${nonce}X</p>`, 'g'), '<div class="wiki-toc-inline"></div>');
+  // Blok terkunci (pemain, belum dibuka): isinya sudah dibuang, hanya tanda "???".
+  html = html.replace(new RegExp(`<p>LOCK${nonce}X</p>`, 'g'), LOCKED_HTML);
   // Link keluar dibuka di tab baru.
   html = html.replace(/<a href="(https?:)/g, '<a target="_blank" rel="noopener noreferrer" href="$1');
 
-  return { html, unresolved: found.filter((f) => f.value === undefined).map((f) => f.inner), toc: env.headings };
+  return { html, unresolved: found.filter((f) => f.value === undefined).map((f) => f.inner), toc: env.headings, locks: [...locks] };
 }
+
+const LOCKED_HTML = '<div class="wiki-locked">??? <span>Bagian ini belum terbuka.</span></div>';
 
 // ===== Sumber: HackMD =====
 
@@ -285,15 +343,17 @@ async function fetchPage(meta) {
 // terbuang oleh pengaman "bagian berjudul Extra Skill".
 const EXTRA_PAGE = { id: 'extra-skill-terbuka', title: 'Extra Skill terbuka' };
 
-function extraPage() {
+/** Folder halaman buatan tracker = folder note pertama dunia itu (untuk semua campaign). */
+const baseFolder = (pages) => (pages.find((p) => p.campaignId == null) || pages[0] || {}).folder || '';
+
+function extraPage(worldId, pages) {
   const skills = require('./skills');
   let list = [];
-  try { list = skills.publicExtras(skills.firstWorldId()); } catch (err) {
-    console.warn('[wiki] daftar Extra Skill terbuka tidak terbaca:', err.message); // mis. database belum/tidak terbuka (uji)
+  try { list = skills.publicExtras(worldId); } catch (err) {
+    console.warn('[wiki] daftar Extra Skill terbuka tidak terbaca:', err.message);
   }
   if (!list.length) return null;
-  const folder = (rules.wikiPages()[0] || {}).folder || '';
-  return { ...EXTRA_PAGE, folder, list };
+  return { ...EXTRA_PAGE, folder: baseFolder(pages), list };
 }
 
 function extraMarkdown(list) {
@@ -310,20 +370,19 @@ function extraMarkdown(list) {
 }
 
 // ===== Halaman buatan tracker: karakter (profil + skill) =====
-// Satu halaman per karakter aktif di dunia wiki, folder "<folder wiki>/Karakter/<campaign>". DM bisa menyembunyikan
+// Satu halaman per karakter aktif di dunia itu, folder "<folder wiki>/Karakter/<campaign>". DM bisa menyembunyikan
 // per karakter (tombol di kartu). Isi dari database (char-sheet.wikiCharacters): tanpa stat, dompet, catatan DM.
 const CHAR_PREFIX = 'karakter-';
 
-function charPages() {
+function charPages(worldId, pages) {
   try {
-    const skills = require('./skills');
     const sheet = require('./char-sheet');
-    const folder = (rules.wikiPages()[0] || {}).folder || '';
-    return sheet.wikiCharacters(skills.firstWorldId()).map((c) => ({
+    const folder = baseFolder(pages);
+    return sheet.wikiCharacters(worldId).map((c) => ({
       id: `${CHAR_PREFIX}${c.id}`, title: c.name, folder: [folder, 'Karakter', String(c.campaign).replace(/\//g, '-')].filter(Boolean).join('/'), char: c,
     }));
   } catch (err) {
-    console.warn('[wiki] halaman karakter tidak terbaca:', err.message); // mis. database belum/tidak terbuka (uji)
+    console.warn('[wiki] halaman karakter tidak terbaca:', err.message);
     return [];
   }
 }
@@ -357,29 +416,52 @@ function addToTree(root, folder, leaf) {
 }
 
 // ===== Dipakai server.js =====
+// viewer = { worldId, campaignId, charId (pemain) | null, dm: true|false }. Semua penyaringan visibilitas di sini.
 
 const errMsg = (err) => (err.name === 'TimeoutError' ? 'Wiki tidak menjawab.' : err.message);
 
-/** Daftar catatan sebagai pohon folder. */
-async function tree() {
-  // Daftar dari tab Wiki di Sheet; kolom Folder "A/B" = folder bertingkat.
+/** Semua halaman yang boleh dilihat penonton: note dunia (+ campaign-nya) + halaman buatan tracker. */
+function viewOf(viewer) {
+  const pages = wikiDb.pagesFor(viewer);
+  if (!pages.length) return { pages, ex: null, chars: [] }; // dunia tanpa wiki: tidak ada halaman sama sekali
+  return { pages, ex: extraPage(viewer.worldId, pages), chars: charPages(viewer.worldId, pages) };
+}
+
+/** Pilihan render untuk penonton ini. */
+function renderView(viewer) {
+  return {
+    worldId: viewer.worldId,
+    dm: !!viewer.dm,
+    open: wikiDb.openKeys(viewer),
+    lore: (name) => (viewer.worldId == null ? null : wikiDb.loreByName(viewer.worldId, name)),
+  };
+}
+
+/** Isi markdown satu halaman (note HackMD / buatan tracker). Note terkunci (pemain) tidak pernah diambil. */
+async function sourceOf(meta) {
+  if (meta.char) return { text: charMarkdown(meta.char), stale: false };
+  if (meta.id === EXTRA_PAGE.id) return { text: extraMarkdown(meta.list), stale: false };
+  return fetchPage(meta);
+}
+
+/** Daftar catatan sebagai pohon folder. Note terkunci diberi locked: true (judul terlihat, isi belum). */
+async function tree(viewer) {
+  const { pages, ex, chars } = viewOf(viewer);
   const root = { children: [] };
-  for (const p of rules.wikiPages()) {
-    let node = root;
-    for (const name of (p.folder || '').split('/').filter(Boolean)) {
-      let f = node.children.find((c) => !c.id && c.title === name);
-      if (!f) { f = { title: name, children: [] }; node.children.push(f); }
-      node = f;
-    }
-    node.children.push({ id: p.id, title: p.title, children: [] });
+  for (const p of pages) {
+    addToTree(root, p.folder || '', {
+      id: p.noteId, title: p.title, children: [],
+      ...(p.locked ? { locked: true } : {}),
+      ...(viewer.dm && p.visibility !== 'semua' ? { visibility: p.visibility } : {}),
+      ...(viewer.dm && p.campaignId != null ? { campaign: p.campaign } : {}),
+    });
   }
-  const ex = extraPage();
   if (ex) {
     let node = root;
     for (const name of ex.folder.split('/').filter(Boolean)) node = node.children.find((c) => !c.id && c.title === name) || node;
     node.children.push({ id: ex.id, title: ex.title, children: [] });
   }
-  for (const cp of charPages()) addToTree(root, cp.folder, { id: cp.id, title: cp.title, children: [] });
+  for (const cp of chars) addToTree(root, cp.folder, { id: cp.id, title: cp.title, children: [] });
   return [{ title: null, children: root.children }];
 }
 
@@ -409,22 +491,26 @@ function parseTags(text) {
 const decode = (s) => s.replace(/&(amp|lt|gt|quot|#39);/g, (all, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }[e]));
 // Tag blok → spasi, tag sebaris (<strong>, <a>, <mark>, …) → dibuang supaya "kena <b>Stun</b>." tetap rapi.
 const plain = (html) => decode(html
+  .replace(/<div class="box-label">[\s\S]*?<\/div>/g, ' ') // label blok DM/terkunci bukan isi catatan
   .replace(/<\/?(?:p|li|ul|ol|h[1-6]|div|details|summary|table|thead|tbody|tr|td|th|br|hr|blockquote|pre)\b[^>]*>/gi, ' ')
   .replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
 
 /**
  * Isi catatan sebagai teks per bagian (untuk pencarian di browser) + tag.
- * Diambil dari HTML yang SUDAH dibersihkan (Extra Skill sudah dibuang), jadi pemain hanya
- * mendapat teks yang memang bisa dibacanya di halaman wiki.
+ * Diambil dari HTML yang SUDAH dibersihkan untuk penonton ini (Extra Skill, blok DM & blok terkunci sudah dibuang),
+ * jadi pemain hanya mendapat teks yang memang bisa dibacanya di halaman wiki. Note terkunci: judul saja.
  * @returns {Promise<{id, title, tags, error?, sections: {id, heading, level, text}[]}[]>}
  */
-async function index() {
-  const ex = extraPage();
-  const pages = [...rules.wikiPages(), ...(ex ? [ex] : []), ...charPages()];
-  return Promise.all(pages.map(async (meta) => {
+async function index(viewer) {
+  const { pages, ex, chars } = viewOf(viewer);
+  const view = renderView(viewer);
+  const all = [...pages, ...(ex ? [ex] : []), ...chars];
+  return Promise.all(all.map(async (meta) => {
+    const id = meta.noteId || meta.id;
+    if (meta.locked) return { id, title: meta.title, tags: [], sections: [], locked: true };
     try {
-      const { text } = meta.char ? { text: charMarkdown(meta.char) } : meta.id === EXTRA_PAGE.id ? { text: extraMarkdown(meta.list) } : await fetchPage(meta);
-      const { html } = render(text, { self: meta.id });
+      const { text } = await sourceOf(meta);
+      const { html } = render(text, { self: id }, view);
       const sections = [];
       // Potong di setiap heading: teks sebelum heading pertama = bagian tanpa judul.
       const parts = html.split(/(<h[1-6] id="h-[^"]*">[\s\S]*?<\/h[1-6]>)/);
@@ -437,33 +523,46 @@ async function index() {
         } else cur.text = `${cur.text} ${plain(part)}`.trim();
       }
       if (cur.heading || cur.text) sections.push(cur);
-      return { id: meta.id, title: meta.title, tags: parseTags(text), sections };
+      return { id, title: meta.title, tags: parseTags(text), sections };
     } catch (err) {
-      return { id: meta.id, title: meta.title, tags: [], sections: [], error: errMsg(err) };
+      return { id, title: meta.title, tags: [], sections: [], error: errMsg(err) };
     }
   }));
 }
 
+/** Keadaan buka satu kunci untuk DM: { world, campaign, chars: [id] }. */
+const stateOf = (states, key) => states.get(key) || { world: false, campaign: false, chars: [] };
+
 /**
- * Halaman wiki siap tampil, atau error.
- * @param {boolean} forDM tambahkan alamat edit (hanya untuk DM)
+ * Halaman wiki siap tampil untuk penonton ini, atau error.
+ * DM mendapat juga: alamat edit, visibilitas note, dan daftar kunci di note ini + keadaannya (untuk tombol buka).
  */
-async function page(id, forDM = false) {
+async function page(id, viewer) {
   try {
-    const pages = rules.wikiPages();
-    const ex = id === EXTRA_PAGE.id ? extraPage() : null;
-    const cp = String(id).startsWith(CHAR_PREFIX) ? charPages().find((p) => p.id === id) : null;
-    const meta = ex || cp || pages.find((p) => p.id === id);
+    const { pages, ex, chars } = viewOf(viewer);
+    const meta = (id === EXTRA_PAGE.id ? ex : null) || chars.find((p) => p.id === id) || pages.find((p) => p.noteId === id);
     if (!meta) return { status: 404, error: 'Catatan ini tidak ada di daftar wiki.' };
-    const { text, stale } = cp ? { text: charMarkdown(cp.char), stale: false } : ex ? { text: extraMarkdown(ex.list), stale: false } : await fetchPage(meta);
+    if (meta.locked) {
+      return { status: 200, id, title: meta.title, locked: true, html: LOCKED_HTML.replace('Bagian ini', 'Catatan ini'), unresolved: [], toc: [], tags: [], editUrl: null, stale: false };
+    }
+    const { text, stale } = await sourceOf(meta);
     const map = new Map();
-    for (const p of pages) for (const a of p.aliases || []) map.set(a, p.id);
-    const { html, unresolved, toc } = render(text, { map, self: id });
-    const editUrl = forDM ? meta.edit || null : null;
-    return { status: 200, id, title: meta.title, html, unresolved, toc, tags: parseTags(text), editUrl, stale };
+    for (const p of pages) for (const a of p.aliases || []) map.set(a, p.noteId);
+    const { html, unresolved, toc, locks } = render(text, { map, self: id }, renderView(viewer));
+    const out = { status: 200, id, title: meta.title, html, unresolved, toc, tags: parseTags(text), editUrl: viewer.dm ? meta.edit || null : null, stale };
+    if (viewer.dm) {
+      const states = wikiDb.unlockState(viewer.worldId, viewer.campaignId);
+      out.locks = locks.map((name) => ({ name, ...stateOf(states, wikiDb.lockKey(name)) }));
+      if (meta.noteId) {
+        out.visibility = meta.visibility;
+        out.campaign = meta.campaign || null;
+        if (meta.visibility === 'terkunci') out.noteLock = stateOf(states, wikiDb.noteKey(meta.noteId));
+      }
+    }
+    return out;
   } catch (err) {
     return { status: err.status || 502, error: errMsg(err) };
   }
 }
 
-module.exports = { render, page, tree, resolve, clearCache, index, parseTags };
+module.exports = { render, page, tree, resolve, clearCache, index, parseTags, LOCKED_HTML };
