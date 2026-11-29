@@ -56,6 +56,16 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 - [x] **/health** untuk pemantau luar. [ ] Pemilik repo: daftarkan di UptimeRobot (gratis).
 - [x] **Ringkasan sesi** → markdown untuk note Session (versi pemain / DM).
 
+### 8. Keamanan & perawatan (2026-11-29)
+
+- [x] **Sesi login kedaluwarsa** 30 hari (juga di server) + tombol **Ganti kode** di kartu pemain (DM; kode lama & semua perangkatnya langsung keluar).
+- [x] **Header keamanan + CSP** (skrip inline dipindah ke file).
+- [x] **CI GitHub Actions** (`npm test` setiap push).
+- [x] **Versi 0.2.0** di `package.json`, `/health`, dan dashboard DM.
+- [ ] Deploy (tanpa migrasi DB).
+
+Saran lain (belum dipilih): arsip log lama, uji pemulihan cadangan, skrip deploy satu perintah, pecah `actions.js`/`common.js`, antre aksi saat offline, notifikasi "Giliranmu!", PWA, pintasan keyboard DM.
+
 ### Nanti (setelah playtest / aturannya ada)
 
 - [ ] **Dice roll** di tracker (Efek Pakai `+1d6 HP`, angka dadu di laporan).

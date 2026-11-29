@@ -53,7 +53,9 @@ function connect(onState, opts = {}) {
   conn.className = 'conn wait';
   socket.io.on('reconnect_attempt', () => { setConn(false, 'Menyambung ulang…'); conn.className = 'conn wait'; });
   socket.on('connect', () => setConn(true));
-  socket.on('disconnect', () => setConn(false));
+  // Server memutus = sesi tidak berlaku lagi (kode diganti/kedaluwarsa). Sambung ulang sekali: kalau
+  // memang tidak berlaku, connect_error "Belum login." membawa ke halaman login.
+  socket.on('disconnect', (reason) => { setConn(false); if (reason === 'io server disconnect') socket.connect(); });
   socket.on('connect_error', (err) => {
     if (err.message === 'Belum login.' || err.message === 'Kode ini tidak bisa membuka tracker.') location.replace('/');
     else setConn(false);
@@ -1262,3 +1264,11 @@ function createStatusBox(target, getId, defs, send, opts = {}) {
   }
   return { node, set };
 }
+
+// Tombol di HTML (tanpa onclick="" karena CSP melarang skrip inline): data-logout = Keluar, data-close = tutup tab.
+document.addEventListener('click', (e) => {
+  const t = e.target instanceof Element ? e.target.closest('[data-logout], [data-close]') : null;
+  if (!t) return;
+  if (t.hasAttribute('data-logout')) logout();
+  else window.close();
+});

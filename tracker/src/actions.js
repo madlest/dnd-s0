@@ -701,6 +701,26 @@ function charSetDmPlayed(user, p) {
   return ALL;
 }
 
+/**
+ * DM: ganti kode login pemain karakter ini (mis. kode bocor). Kode lama langsung tidak berlaku: semua sesinya
+ * dihapus dan perangkat yang masih tersambung diputus (server.js, `kick`). Kode baru tampil di kartu.
+ */
+function charCodeRenew(user, p) {
+  requireDM(user);
+  const ch = charIn(user, p.id);
+  if (ch.dm_played) throw new ActionError('Karakter ini dimainkan DM: tidak punya kode login pemain.');
+  if (ch.archived) throw new ActionError('Karakter diarsipkan. Pulihkan dulu.');
+  const code = newUniqueCode('Pemain');
+  db.transaction(() => {
+    const old = db.prepare("SELECT code FROM access WHERE role = 'Pemain' AND char_id = ?").all(ch.id);
+    for (const o of old) stmt.deleteSessionsOfCode.run(o.code);
+    db.prepare("DELETE FROM access WHERE role = 'Pemain' AND char_id = ?").run(ch.id);
+    stmt.insertAccess.run(code, 'Pemain', ch.campaign_id, ch.id);
+    stmt.insertLog.run(cid(user), ch.id, 'DM', 'Kode login diganti', `${charLabel(ch)}: kode lama tidak berlaku lagi`);
+  })();
+  return { broadcast: DM_ONLY, kick: true, message: `Kode login baru ${charLabel(ch)}: ${code}` };
+}
+
 // ===== Encounter & giliran (turn) =====
 
 function getEncounter(user, id) {
@@ -1604,7 +1624,7 @@ function dmCodeRemove(user, p) {
 }
 
 module.exports = {
-  charAdd, charArchive, charDelete, charSetDmPlayed, applyArchive,
+  charAdd, charArchive, charDelete, charSetDmPlayed, charCodeRenew, applyArchive,
   logRemove,
   encCreate, encEdit, encDelete, encAddChar, encAddEnemy, enemyMove, encRemovePart, encSetInitiative, encStart, encNext, encPrev, encEnd, encAction,
   actionReport, reportResolve,

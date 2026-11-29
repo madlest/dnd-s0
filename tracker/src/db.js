@@ -280,8 +280,11 @@ const stmt = {
   campSet: db.prepare('UPDATE campaigns SET name = @name, currency_name = @currency_name, currency_short = @currency_short, archived = @archived WHERE id = @id'),
   deleteOrphanSessions: db.prepare('DELETE FROM sessions WHERE code NOT IN (SELECT code FROM access)'),
   insertSession: db.prepare('INSERT INTO sessions (token, code) VALUES (?, ?)'),
-  getSession: db.prepare('SELECT * FROM sessions WHERE token = ?'),
+  // Sesi berlaku SESSION_DAYS hari sejak login (sama dengan umur cookie); sesudahnya harus login ulang.
+  getSession: db.prepare("SELECT * FROM sessions WHERE token = ? AND created_at > datetime('now', ?)"),
   deleteSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
+  deleteExpiredSessions: db.prepare("DELETE FROM sessions WHERE created_at <= datetime('now', ?)"),
+  deleteSessionsOfCode: db.prepare('DELETE FROM sessions WHERE code = ?'),
   // Inventory
   invFor: db.prepare('SELECT item, qty FROM inventory WHERE char_id = ? ORDER BY item'),
   invAll: db.prepare('SELECT i.char_id, i.item, i.qty FROM inventory i JOIN characters c ON c.id = i.char_id WHERE c.campaign_id = ? ORDER BY i.char_id, i.item'),
@@ -407,6 +410,10 @@ function newUniqueCode(role) {
   return code;
 }
 
+// Umur sesi login (hari). Cookie di browser memakai angka yang sama (server.js).
+const SESSION_DAYS = Math.max(1, Number(process.env.SESSION_DAYS || 30));
+const SESSION_AGE = `-${SESSION_DAYS} days`;
+
 function login(code) {
   const acc = findAccess(code);
   if (!acc || !usable(acc)) return null;
@@ -421,7 +428,7 @@ function login(code) {
  */
 function whoIs(token) {
   if (!token) return null;
-  const s = stmt.getSession.get(token);
+  const s = stmt.getSession.get(token, SESSION_AGE);
   if (!s) return null;
   const acc = stmt.getAccess.get(s.code);
   if (!acc || !usable(acc)) return null;
@@ -443,6 +450,11 @@ function usable(acc) {
 
 function logout(token) {
   if (token) stmt.deleteSession.run(token);
+}
+
+/** Hapus sesi yang sudah kedaluwarsa (dipanggil saat mulai + berkala di server.js). */
+function pruneSessions() {
+  return stmt.deleteExpiredSessions.run(SESSION_AGE).changes;
 }
 
 /**
@@ -491,6 +503,6 @@ function seedInventoryIfEmpty() {
 const adminCodeJustCreated = () => adminCodeCreated;
 
 module.exports = {
-  DATA_DIR, db, stmt, login, whoIs, logout, findAccess, newUniqueCode, codeFitsRole, nextCharId,
+  DATA_DIR, db, stmt, login, whoIs, logout, pruneSessions, SESSION_DAYS, findAccess, newUniqueCode, codeFitsRole, nextCharId,
   ensureDefaultEncounter, firstCampaignId, worldOf, seedIfEmpty, seedInventoryIfEmpty, adminCodeJustCreated,
 };

@@ -74,6 +74,7 @@ function render(state) {
 
 const { send, socket } = connect((state) => {
   if (state.role !== 'DM') { location.replace('/pemain'); return; }
+  if (state.version) { $('appVersion').textContent = `Tracker v${state.version}`; $('syncBox').hidden = false; }
   if (state.sheetUrl) $('sheetLink').href = state.sheetUrl;
   $('sheetLink').hidden = !state.sheetUrl;
   render(state);

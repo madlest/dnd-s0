@@ -1,6 +1,6 @@
 {
   "name": "dnd-s0-tracker",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Tracker karakter DnD S0 (HP/MP, Cast, dashboard DM realtime)",
   "main": "src/server.js",

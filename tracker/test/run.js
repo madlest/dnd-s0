@@ -150,7 +150,7 @@ async function as(code) {
       console.log(`\n# ${f}`);
       const sockets = [];
       const t = {
-        codes, BASE, WIKI, login, connect,
+        codes, BASE, WIKI, login, connect, dataDir,
         as: async (code) => { const s = await as(code); sockets.push(s); return s; },
         check(name, cond, extra = '') {
           if (cond) pass++; else fail++;

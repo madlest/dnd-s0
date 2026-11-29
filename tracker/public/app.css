@@ -312,6 +312,7 @@ a.button.primary { background: var(--accent); border-color: var(--accent); color
 .sync-dot.bad { background: var(--danger); }
 .sync-box summary { cursor: pointer; color: var(--danger); margin-top: 6px; }
 .sync-box ul { margin: 6px 0 0; padding-left: 18px; max-height: 200px; overflow: auto; overflow-wrap: anywhere; }
+.sync-box .app-version { margin-top: 6px; font-size: 12px; }
 
 /* ===== Wiki ===== */
 .wiki-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; align-items: start; }

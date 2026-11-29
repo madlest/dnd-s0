@@ -59,11 +59,13 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 
 - Angka terlihat salah atau tombol tidak bereaksi: **muat ulang halaman** (tarik ke bawah di HP / F5).
 - Kode ditolak: cek huruf besarnya (tanpa huruf I, L, O, angka 0 dan 1). Kalau masih ditolak, tanya DM.
+- Tiba-tiba kembali ke halaman login: login berlaku 30 hari, atau DM sudah mengganti kodemu. Masukkan kode lagi (minta kode baru ke DM kalau ditolak).
 - Salah tekan Cast atau Pakai: bilang ke DM. DM bisa membatalkan atau membetulkannya.
 
 :::dm
 ## Catatan untuk DM
 
+- **Ganti kode** (kartu karakter, klik dua kali): kalau kode pemain bocor. Kode lama langsung tidak berlaku dan semua perangkat yang memakainya keluar; kode baru tampil di kartu.
 - **↶ Batalkan** (kolom log): membatalkan aksi DM terakhir (damage, status, item, giliran, dompet, …). Hanya satu tingkat, dan tidak bisa kalau sesudahnya ada perubahan lain (mis. pemain Cast). Data tab Data, kode login, dan tambah/hapus karakter tidak termasuk.
 - **Ringkasan sesi** (kolom log): log sesi terakhir dalam bentuk markdown untuk note Session di HackMD. "Versi untuk pemain" tanpa HP & aksi musuh.
 - **👁 Lihat sebagai pemain** di kartu: melihat persis tampilan pemain itu (tombol tidak bisa dipakai).

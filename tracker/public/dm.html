@@ -25,7 +25,7 @@
     <div class="top-actions">
       <a class="button ghost" id="sheetLink" target="_blank" rel="noopener noreferrer" hidden>Spreadsheet</a>
       <a class="button ghost" href="/wiki">Wiki</a>
-      <button class="ghost" type="button" onclick="logout()">Keluar</button>
+      <button class="ghost" type="button" data-logout>Keluar</button>
     </div>
   </header>
   <main class="dm-main">
@@ -254,6 +254,7 @@
             </details>
             <button type="button" class="ghost small" id="refreshSources">Segarkan sekarang</button>
           </div>
+          <div class="small muted app-version" id="appVersion"></div>
         </div>
         <div class="undo-box" id="undoBox" hidden>
           <button type="button" class="small" id="undoBtn">↶ Batalkan</button>

@@ -9,7 +9,7 @@ const skillEdit = require('./skill-edit');
 const charSkills = require('./char-skills');
 const sheet = require('./char-sheet');
 const bestiary = require('./bestiary');
-const { DATA_DIR, db, stmt, login, whoIs, logout, seedIfEmpty, seedInventoryIfEmpty, ensureDefaultEncounter, firstCampaignId, worldOf, adminCodeJustCreated } = require('./db');
+const { DATA_DIR, db, stmt, login, whoIs, logout, pruneSessions, SESSION_DAYS, seedIfEmpty, seedInventoryIfEmpty, ensureDefaultEncounter, firstCampaignId, worldOf, adminCodeJustCreated } = require('./db');
 const actions = require('./actions');
 const defs = require('./defs');
 const wiki = require('./wiki');
@@ -19,6 +19,7 @@ const classListExport = require('./classlist-export');
 const undo = require('./undo');
 const recap = require('./recap');
 const { createBackups } = require('./backup');
+const { version: VERSION } = require('../package.json');
 
 // Cadangan database mingguan (backup.js). Di VM BACKUP_DIR=/backups (= ~/dnd-s0/backups/auto di host).
 const backups = createBackups({
@@ -45,6 +46,30 @@ const app = express();
 // nginx di mesin yang sama. Di Docker, nginx terlihat dari IP jaringan Docker (172.x),
 // jadi di VM set TRUST_PROXY=loopback,uniquelocal agar IP asli pemain terbaca (untuk batas login).
 app.set('trust proxy', (process.env.TRUST_PROXY || 'loopback').split(',').map((s) => s.trim()));
+app.disable('x-powered-by');
+
+// Header keamanan untuk semua jawaban. CSP: skrip HANYA dari file tracker sendiri (tidak ada skrip inline /
+// onclick="" di HTML), jadi kalau suatu saat ada teks berbahaya lolos ke halaman (mis. dari note wiki), skrip
+// itu tidak dijalankan browser. Gambar boleh dari https mana pun (gambar di note HackMD).
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data: https:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+app.use((req, res, next) => {
+  res.setHeader('Content-Security-Policy', CSP);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  next();
+});
 app.use(express.json({ limit: '10kb' }));
 
 // ===== Cookie sederhana =====
@@ -56,7 +81,7 @@ function readCookie(header, name) {
   return null;
 }
 function setSessionCookie(res, token) {
-  const parts = [`${COOKIE_NAME}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${60 * 60 * 24 * 30}`];
+  const parts = [`${COOKIE_NAME}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${60 * 60 * 24 * SESSION_DAYS}`];
   if (COOKIE_SECURE) parts.push('Secure');
   res.setHeader('Set-Cookie', parts.join('; '));
 }
@@ -199,7 +224,7 @@ app.get('/health', (req, res) => {
     backup: bk.enabled ? { ok: !bk.error && fresh(bk.last, (Number(process.env.BACKUP_DAYS ?? 7) + 1) * 24 * 60 * MIN), last: bk.last } : { ok: true, enabled: false },
   };
   const ok = Object.values(checks).every((c) => c.ok);
-  res.status(ok ? 200 : 503).json({ ok, uptimeS: Math.round(process.uptime()), ...checks });
+  res.status(ok ? 200 : 503).json({ ok, version: VERSION, uptimeS: Math.round(process.uptime()), ...checks });
 });
 
 // ===== Halaman =====
@@ -305,6 +330,7 @@ function dmState(cid) {
   const isSheetCampaign = cid === wikiCampaign();
   return {
     role: 'DM',
+    version: VERSION,
     campaign: campaignInfo(stmt.campGet.get(cid)),
     dmCodes: stmt.dmCodes.all(cid).map((r) => r.code), // DM-ONLY
     characters: stmt.allChars.all(cid),
@@ -404,6 +430,13 @@ function broadcastAdmin() {
   if (io.sockets.adapter.rooms.get('admin')?.size) io.to('admin').emit('state', adminState());
 }
 
+/** Putuskan socket yang sesinya sudah tidak berlaku (kode diganti/dicabut, sesi kedaluwarsa). */
+async function dropRevokedSockets() {
+  for (const s of await io.fetchSockets()) {
+    if (!whoIs(s.data.token)) s.disconnect(true);
+  }
+}
+
 io.use((socket, next) => {
   const token = readCookie(socket.handshake.headers.cookie, COOKIE_NAME);
   const user = whoIs(token);
@@ -458,8 +491,10 @@ io.on('connection', (socket) => {
         let data;
         let cid = current.campaign_id;
         let world = null;
+        let kick = false;
         if (result && typeof result === 'object' && 'broadcast' in result) {
           ({ message, data } = result);
+          kick = !!result.kick;
           if (result.campaign != null) cid = result.campaign;
           if (result.world != null) world = result.world;
           result = result.broadcast;
@@ -472,6 +507,7 @@ io.on('connection', (socket) => {
         else if (result === actions.ALL) broadcastCampaign(cid);
         else if (result) broadcastChange(cid, result);
         if (result !== actions.ADMIN) broadcastAdmin();
+        if (kick) dropRevokedSockets();
       } catch (err) {
         if (err instanceof actions.ActionError) return reply({ error: err.message });
         console.error(err);
@@ -481,7 +517,7 @@ io.on('connection', (socket) => {
   }
 
   for (const ev of ['cast', 'adjust', 'useItem', 'setItemQty', 'enemyAdd', 'enemyAdjust', 'enemyEdit', 'enemyRemove',
-    'statusAdd', 'statusUpdate', 'statusRemove', 'statusBulk', 'charAdd', 'charArchive', 'charDelete', 'charSetDmPlayed',
+    'statusAdd', 'statusUpdate', 'statusRemove', 'statusBulk', 'charAdd', 'charArchive', 'charDelete', 'charSetDmPlayed', 'charCodeRenew',
     'actionReport', 'reportResolve', 'enemyMove', 'logRemove',
     'campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillOrder', 'skillPoints', 'skillRequest', 'skillRequestCancel', 'skillRequestResolve', 'skillRespec', 'loreUnlock', 'itemEvolve',
     'statCopyWorld', 'statSet', 'charText', 'charWikiHidden', 'walletAdjust', 'walletRequest', 'walletRequestCancel', 'walletRequestResolve',
@@ -603,6 +639,10 @@ if (codes) {
 }
 
 backups.start();
+
+// Sesi kedaluwarsa: hapus saat mulai lalu tiap 6 jam (whoIs sudah menolaknya; ini hanya merapikan tabel).
+pruneSessions();
+setInterval(() => { pruneSessions(); dropRevokedSockets().catch(() => {}); }, 6 * 60 * 60 * 1000).unref();
 
 server.listen(PORT, HOST, () => {
   console.log(`Tracker jalan di http://${HOST}:${PORT}`);

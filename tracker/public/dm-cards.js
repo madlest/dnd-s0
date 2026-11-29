@@ -58,10 +58,16 @@ function cardFoot(card, ch, code) {
   twoClick(archive, 'Arsipkan', 'Yakin arsipkan?', async () => {
     if (await send('charArchive', { id: ch.id, archived: true })) toast(`${ch.char_name || ch.id} diarsipkan.`);
   });
+  let renew = null;
+  if (!ch.dm_played && code) {
+    renew = el('button', { type: 'button', class: 'ghost small', title: 'Buat kode login baru. Kode lama langsung tidak berlaku dan semua perangkat yang memakainya keluar.' }, 'Ganti kode');
+    twoClick(renew, 'Ganti kode', 'Yakin ganti kode?', () => send('charCodeRenew', { id: ch.id }));
+  }
   foot.replaceChildren(...[
     ch.dm_played
       ? el('span', { class: 'chip chip-dm', title: 'Dimainkan DM: tanpa kode login pemain' }, '🎲 Dimainkan DM')
       : el('span', { class: 'code-chip small muted' }, code ? `Kode login: ${code}` : 'Belum ada kode login (tab Akses).'),
+    renew,
     el('span', { class: 'grow' }),
     el('a', { class: 'button small ghost', href: `/pemain?as=${encodeURIComponent(ch.id)}&lihat=1`, target: '_blank', rel: 'noopener', title: 'Buka tampilan pemain karakter ini (tab baru, hanya melihat)' }, '👁 Lihat'),
     ch.dm_played ? el('a', { class: 'button small primary', href: `/pemain?as=${encodeURIComponent(ch.id)}`, target: '_blank', rel: 'noopener', title: 'Buka halaman pemain karakter ini (tab baru)' }, '▶ Mainkan') : null,

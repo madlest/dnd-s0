@@ -1,0 +1,60 @@
+// admin.js — skrip halaman admin.html (dipisah dari HTML supaya CSP bisa melarang skrip inline).
+const $ = (id) => document.getElementById(id);
+
+/** Tombol yang harus diklik dua kali (tanpa dialog browser). */
+function twoClick(label, confirmLabel, cls, action) {
+  const btn = el('button', { type: 'button', class: cls }, label);
+  let armed = null;
+  btn.addEventListener('click', () => {
+    if (armed) { clearTimeout(armed); armed = null; btn.textContent = label; action(); return; }
+    btn.textContent = confirmLabel;
+    armed = setTimeout(() => { armed = null; btn.textContent = label; }, 3000);
+  });
+  return btn;
+}
+
+function campaignCard(c) {
+  const name = el('input', { value: c.name, maxlength: 60, 'aria-label': 'Nama campaign', class: 'grow' });
+  name.addEventListener('change', () => send('campaignEdit', { id: c.id, name: name.value }));
+  const codes = el('ul', { class: 'admin-codes' }, c.dmCodes.map((code) => el('li', {},
+    el('code', {}, code),
+    c.dmCodes.length > 1 ? twoClick('Cabut', 'Yakin?', 'ghost danger small', () => send('dmCodeRemove', { code })) : '')));
+  return el('div', { class: `card admin-camp${c.archived ? ' archived' : ''}` },
+    el('div', { class: 'admin-head' },
+      name,
+      c.archived ? el('span', { class: 'chip' }, 'Diarsipkan') : '',
+      c.world ? el('span', { class: 'chip', title: 'Dunia (berbagi item, status, wiki)' }, `🌍 ${c.world.name}`) : '',
+      c.hasWiki ? el('span', { class: 'chip', title: 'Dunia ini punya wiki' }, 'Wiki') : ''),
+    el('p', { class: 'small muted' },
+      `${c.characters} karakter aktif · ${c.enemies} musuh · mata uang ${c.currencyName} (${c.currencyShort}) · dibuat ${c.createdAt.slice(0, 10)}`),
+    el('div', { class: 'small' }, 'Kode DM:'), codes,
+    el('div', { class: 'admin-actions' },
+      el('button', { type: 'button', class: 'small', onclick: () => send('dmCodeAdd', { id: c.id }) }, '+ Kode DM'),
+      el('button', { type: 'button', class: 'small', title: 'Keluar dari Admin lalu masuk dengan kode DM ini', onclick: () => switchCode(c.dmCodes[0]) }, 'Masuk sebagai DM'),
+      c.archived
+        ? el('button', { type: 'button', class: 'small', onclick: () => send('campaignEdit', { id: c.id, archived: false }) }, 'Pulihkan')
+        : twoClick('Arsipkan', 'Yakin? Semua kodenya berhenti', 'ghost danger small', () => send('campaignEdit', { id: c.id, archived: true }))));
+}
+
+let key = '';
+const { send } = connect((state) => {
+  if (state.role !== 'Admin') { location.replace('/'); return; }
+  const k = JSON.stringify(state.campaigns);
+  if (k === key) return;
+  key = k;
+  $('count').textContent = `(${state.campaigns.length})`;
+  const ws = $('worldSel');
+  const keep = ws.value;
+  ws.replaceChildren(...state.worlds.map((w) => el('option', { value: String(w.id) }, w.name)), el('option', { value: 'new' }, 'Dunia baru…'));
+  ws.value = [...ws.options].some((o) => o.value === keep) ? keep : 'new';
+  $('worldNameBox').hidden = ws.value !== 'new';
+  $('list').replaceChildren(...state.campaigns.map(campaignCard));
+});
+
+$('worldSel').addEventListener('change', (e) => { $('worldNameBox').hidden = e.target.value !== 'new'; });
+$('newForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const res = await send('campaignCreate', { name: f.elements.name.value, world: f.elements.world.value, worldName: f.elements.worldName.value });
+  if (res && res.data) { toast(`Campaign dibuat. Kode DM: ${res.data.code}`); f.reset(); }
+});
