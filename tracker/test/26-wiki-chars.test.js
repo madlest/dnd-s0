@@ -14,7 +14,7 @@ module.exports = async (t) => {
 
   const leaves = flat((await get('/api/wiki')).tree);
   const k1 = leaves.find((l) => l.id === 'karakter-K1');
-  check('karakter tampil di menu wiki: Data game → Karakter', k1 && k1.title === 'Aldric' && k1.path.join('/') === 'Data game/Karakter');
+  check('karakter tampil di menu wiki: Kompendium → Karakter', k1 && k1.title === 'Aldric' && k1.path.join('/') === 'Kompendium/Karakter');
   const ci = await get('/api/wiki/karakter');
   check('daftar karakter per campaign', ci.html.includes('href="#karakter-K1"') && ci.toc.some((h) => h.text === D().campaign.name));
   const pg = await get('/api/wiki/karakter-K1');

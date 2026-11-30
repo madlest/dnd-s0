@@ -1,4 +1,4 @@
-// Wiki dari database (TODO 9 tahap A): halaman Class / Skill, menu "Data game", pencarian,
+// Wiki dari database (TODO 9 tahap A): halaman Class / Skill, menu "Kompendium", pencarian,
 // tanpa Extra Skill (spoiler) dan tanpa skill buatan DM; nama status jadi keterangan.
 module.exports = async (t) => {
   const { codes, check, BASE } = t;
@@ -16,7 +16,7 @@ module.exports = async (t) => {
   const tree = (await get('/api/wiki')).tree;
   check('catatan tetap kelompok pertama (bentuk lama)', !tree[0].data && tree[0].children[0].id === 'panduan');
   const data = tree.find((c) => c.data);
-  check('menu Data game: Class & Skill + jumlah', data && data.children[0].id === 'class' && data.children[0].count >= 2 && data.children[1].id === 'skill');
+  check('menu Kompendium: Class & Skill + jumlah', data && data.children[0].id === 'class' && data.children[0].count >= 2 && data.children[1].id === 'skill');
   check('halaman class jadi anak menu Class', data.children[0].children.some((c) => c.id === 'class-warrior'));
 
   const idx = await get('/api/wiki/class');

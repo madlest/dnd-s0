@@ -77,7 +77,7 @@ function bestiaryFor(viewer) {
 }
 
 /**
- * Halaman data untuk penonton ini (menu "Data game" & pencarian).
+ * Halaman data untuk penonton ini (menu "Kompendium" & pencarian).
  * @param {object} viewer { worldId, campaignId, charId, dm }
  * @param {Array} chars halaman karakter yang boleh dilihat (wiki.js charPages)
  */

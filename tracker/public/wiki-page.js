@@ -218,7 +218,7 @@ function closeSearch() {
   runSearch();
 }
 
-/** Menu "Data game" (Class, Skill, …): satu baris per jenis + jumlah; aktif juga saat membuka entrinya. */
+/** Menu "Kompendium" (Class, Skill, …): satu baris per jenis + jumlah; aktif juga saat membuka entrinya. */
 function renderDataNav(activeId) {
   const box = $('dataNav');
   const col = list.tree.find((c) => c.data);
@@ -746,6 +746,21 @@ function markItem(b, kind) {
     kind === 'fav' || panel.canPin ? remove : '');
 }
 
+// Tab panel: Bookmark (sematan, favorit, terakhir dibaca) · Komentar. Pilihan terakhir di localStorage 'wiki.panelTab'.
+function setPanelTab(tab) {
+  const t = tab === 'comments' ? 'comments' : 'marks';
+  for (const b of document.querySelectorAll('.wp-tab')) {
+    const on = b.dataset.tab === t;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  }
+  $('wpMarks').hidden = t !== 'marks';
+  $('wpComments').hidden = t !== 'comments';
+  try { localStorage.setItem('wiki.panelTab', t); } catch { /* abaikan */ }
+}
+for (const b of document.querySelectorAll('.wp-tab')) b.addEventListener('click', () => setPanelTab(b.dataset.tab));
+setPanelTab(localStorage.getItem('wiki.panelTab'));
+
 function renderPanel() {
   // Tombol untuk halaman ini.
   const page = loadedId;
@@ -774,6 +789,7 @@ function renderPanel() {
   const total = panel.comments.length;
   $('panelBadge').hidden = !total;
   $('panelBadge').textContent = total;
+  $('wpTabCount').textContent = total ? String(total) : '';
   const list = panel.comments.filter((c) => panelFilter === 'all' || c.kind === panelFilter);
   const order = ['', ...lastToc.map((h) => h.id)];
   const secs = [...new Set(list.filter((c) => !c.parent).map((c) => c.section))].sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999));
@@ -895,6 +911,7 @@ function decorateHeadings() {
     talk.addEventListener('click', (e) => {
       e.preventDefault();
       setPanel(true);
+      setPanelTab('comments');
       stopReply();
       $('wpTarget').value = sec;
       const th = $('wpThreads').querySelector(`[data-sec="${CSS.escape(sec)}"]`);

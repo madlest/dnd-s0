@@ -34,7 +34,7 @@
           </details>
         </div>
         <div id="dataNav" hidden>
-          <div class="section-title">Data game</div>
+          <div class="section-title">Kompendium</div>
           <ul class="data-list" id="dataList"></ul>
         </div>
         <div class="section-title">Catatan</div>
@@ -91,6 +91,11 @@
             <button type="button" class="ghost small" id="panelClose" aria-label="Tutup panel" title="Tutup panel"><i data-ic="x"></i></button>
           </span>
         </div>
+        <div class="wp-tabs" role="tablist" aria-label="Isi panel">
+          <button type="button" role="tab" class="wp-tab on" id="wpTabMarks" data-tab="marks" aria-selected="true" aria-controls="wpMarks"><i data-ic="bookmarks"></i> Bookmark</button>
+          <button type="button" role="tab" class="wp-tab" id="wpTabComments" data-tab="comments" aria-selected="false" aria-controls="wpComments"><i data-ic="message-circle"></i> Komentar <span class="wp-tab-n" id="wpTabCount"></span></button>
+        </div>
+        <div class="wp-pane" id="wpMarks" role="tabpanel" aria-labelledby="wpTabMarks">
         <div class="wp-page" id="wpPage"></div>
         <details class="wp-box" id="wpPinsBox" open>
           <summary class="section-title"><i data-ic="flag"></i> Disematkan DM</summary>
@@ -104,8 +109,9 @@
           <summary class="section-title"><i data-ic="history"></i> Terakhir dibaca</summary>
           <ul class="wp-list" id="wpRecent"></ul>
         </details>
-        <section class="wp-comments">
-          <div class="section-title"><i data-ic="message-circle"></i> Komentar halaman ini</div>
+        </div>
+        <section class="wp-comments wp-pane" id="wpComments" role="tabpanel" aria-labelledby="wpTabComments" hidden>
+          <div class="section-title">Komentar halaman ini</div>
           <div class="wp-filter" id="wpFilter" role="group" aria-label="Saring komentar">
             <button type="button" class="ghost small on" data-f="all">Semua</button>
             <button type="button" class="ghost small" data-f="umum">Umum</button>

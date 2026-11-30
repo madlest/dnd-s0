@@ -512,7 +512,7 @@ function viewOf(viewer) {
   const pages = wikiDb.pagesFor(viewer);
   // Dunia tanpa wiki: panduan + halaman data (tanpa halaman karakter / Extra Skill).
   const chars = pages.length ? charPages(viewer.worldId, pages) : [];
-  // Halaman dari database (menu "Data game": Class, Skill, Item, Status, Bestiary, Karakter) — TODO 9.
+  // Halaman dari database (menu "Kompendium": Class, Skill, Item, Status, Bestiary, Karakter) — TODO 9.
   let data = [];
   try { data = wikiData.pages(viewer, chars); } catch (err) { console.warn('[wiki] halaman data tidak terbaca:', err.message); }
   return { pages, ex: pages.length ? extraPage(viewer.worldId, pages) : null, chars, guide: GUIDE_PAGE, data };
@@ -553,8 +553,8 @@ async function sourceOf(meta) {
 async function tree(viewer) {
   const { pages, ex, guide, data } = viewOf(viewer);
   const root = { children: [{ id: guide.id, title: guide.title, children: [] }] };
-  // Menu "Data game" (jenis data + jumlah; halaman per entri ikut sebagai anak, tidak ditampilkan di menu).
-  const dataTree = data.length ? [{ title: 'Data game', data: true, children: data.map((p) => ({
+  // Menu "Kompendium" (jenis data + jumlah; halaman per entri ikut sebagai anak, tidak ditampilkan di menu).
+  const dataTree = data.length ? [{ title: 'Kompendium', data: true, children: data.map((p) => ({
     id: p.id, title: p.title, icon: p.icon, count: p.count, data: true,
     children: p.children.map((c) => ({ id: c.id, title: c.title, data: true, children: [] })),
   })) }] : [];
@@ -572,7 +572,7 @@ async function tree(viewer) {
     for (const name of ex.folder.split('/').filter(Boolean)) node = node.children.find((c) => !c.id && c.title === name) || node;
     node.children.push({ id: ex.id, title: ex.title, children: [] });
   }
-  // Halaman karakter ada di menu "Data game" → Karakter (bukan di pohon catatan lagi).
+  // Halaman karakter ada di menu "Kompendium" → Karakter (bukan di pohon catatan lagi).
   return [{ title: null, children: root.children }, ...dataTree]; // catatan dulu (bentuk lama), menu data sesudahnya
 }
 

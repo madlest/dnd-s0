@@ -1,4 +1,4 @@
-// Ikon Tabler menggantikan emoji: :ic-nama: di wiki → <svg>, nama tak dikenal tetap teks; ikon menu Data game = nama ikon;
+// Ikon Tabler menggantikan emoji: :ic-nama: di wiki → <svg>, nama tak dikenal tetap teks; ikon menu Kompendium = nama ikon;
 // vendor/icons.js tersaji untuk semua halaman.
 module.exports = async (t) => {
   const { check, codes, BASE } = t;
@@ -22,7 +22,7 @@ module.exports = async (t) => {
     && !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(guide.html));
   const tree = await req('/api/wiki', k1C);
   const data = (tree.tree || []).find((n) => n.data);
-  check('menu Data game: ikon = nama ikon', !data || data.children.every((c) => !c.icon || /^[a-z0-9-]+$/.test(c.icon)), JSON.stringify(data && data.children.map((c) => c.icon)));
+  check('menu Kompendium: ikon = nama ikon', !data || data.children.every((c) => !c.icon || /^[a-z0-9-]+$/.test(c.icon)), JSON.stringify(data && data.children.map((c) => c.icon)));
 
   let rowId = null;
   try {
