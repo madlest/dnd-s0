@@ -404,7 +404,9 @@ a.button.small { font-size: 13px; min-height: 30px; padding: 2px 10px; }
 .fold > summary > :is(h1, h2, h3, h4, h5, h6) { margin: 0; line-height: 1.3; }
 .fold > summary:hover > :is(h1, h2, h3, h4, h5, h6) { color: var(--accent); }
 .fold-body { padding-left: 1.1em; }
-.wiki-content > .fold-h1 > .fold-body, .wiki-content > .fold-h2 > .fold-body { padding-left: .4em; }
+/* Wiki: teks isi bagian sejajar dengan teks judulnya (tanda ▸ 16px + jarak 8px = 24px), tiap tingkat menjorok sama. */
+.wiki-content .fold > summary::before { width: 16px; }
+.wiki-content .fold-body { padding-left: 24px; }
 
 /* Blok :::spoiler, :::info dll. & ==sorotan== (gaya HackMD) */
 .wiki-content details.spoiler { border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; margin: 8px 0; background: var(--panel-2); }
