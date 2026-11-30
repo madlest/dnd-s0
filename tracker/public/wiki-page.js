@@ -631,7 +631,8 @@ window.addEventListener('scroll', () => {
   }, 400);
 }, { passive: true });
 
-// Panel kanan = laci di tepi layar. Ikon pin = dikunci (hanya layar lebar) = tetap terbuka & isi halaman bergeser;
+// Panel kanan = laci di tepi layar. Layar lebar: panel terbuka selalu menggeser isi halaman (beranimasi, body.panel-shift).
+// Ikon pin = dikunci: tetap terbuka (tidak menutup saat klik di luar, terbuka lagi setelah muat ulang);
 // tidak dikunci = menutup sendiri saat klik di luar panel / membuka link dari panel. Di HP selalu laci (dengan bayangan).
 const narrow = () => window.matchMedia('(max-width: 1100px)').matches;
 const isOpen = () => document.body.classList.contains('panel-on');
@@ -639,6 +640,7 @@ const isPinned = () => localStorage.getItem('wiki.panelPin') === '1';
 const docked = () => isOpen() && isPinned() && !narrow();
 function syncPanel() {
   document.body.classList.toggle('panel-docked', docked());
+  document.body.classList.toggle('panel-shift', isOpen() && !narrow());
   $('panelBtn').setAttribute('aria-expanded', String(isOpen()));
   $('panelPin').setAttribute('aria-pressed', String(isPinned()));
   setLabel($('panelPin'), icon(isPinned() ? 'pinned-fill' : 'pin'));
@@ -713,7 +715,10 @@ $('panelResize').addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 // Mulai: terbuka hanya kalau dikunci & terakhir terbuka (layar lebar).
+// Saat halaman dibuka: tanpa animasi (panel yang dikunci langsung di tempatnya).
+document.body.classList.add('wp-noanim');
 setPanel(!narrow() && isPinned() && localStorage.getItem('wiki.panel') !== '0');
+requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('wp-noanim')));
 
 const jpost = async (url, body) => {
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
