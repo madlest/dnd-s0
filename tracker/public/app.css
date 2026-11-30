@@ -1265,7 +1265,7 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 .we-split.mode-live, .we-split.mode-view { grid-template-columns: minmax(0, 1fr); }
 .we-split.mode-live .we-preview { display: none; }
 .we-split.mode-view .we-write { display: none; }
-.we-split.mode-live .we-write { max-width: 980px; width: 100%; justify-self: center; }
+.we-split.mode-live .we-write { max-width: 1200px; width: 100%; justify-self: center; }
 .we-split.not-stored .we-preview { display: block !important; }
 .we-tabs[hidden], .we-modebar[hidden] { display: none !important; }
 .we-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 10px; align-items: start; }
@@ -1274,7 +1274,7 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 .we-pane { min-width: 0; }
 .we-toolbar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 10px 0 0; }
 .we-toolbar[hidden] { display: none; }
-.we-toolbar.mode-live { max-width: 980px; margin-left: auto; margin-right: auto; }
+.we-toolbar.mode-live { max-width: 1200px; margin-left: auto; margin-right: auto; }
 .we-toolbar button { min-height: 32px; padding: 2px 9px; }
 .we-toolbar .tb-icon { padding: 2px 7px; }
 .we-toolbar { position: relative; }
@@ -1491,3 +1491,5 @@ body.wp-noanim .wiki-panel, body.wp-noanim main.wiki-main, body.wp-noanim .wp-ch
 #styleBtn.on { border-color: var(--accent); color: var(--accent); }
 @media (max-width: 900px) { .we-style-grid { grid-template-columns: 1fr; } }
 #styleMoveBox { margin-top: 12px; }
+.we-draft { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.we-draft .bad { color: var(--danger); }

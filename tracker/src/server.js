@@ -71,7 +71,7 @@ app.use((req, res, next) => {
   next();
 });
 // Isi halaman wiki (editor) boleh besar; jalur lain tetap kecil.
-const BIG_BODY = new Set(['/api/wiki-save', '/api/wiki-preview']);
+const BIG_BODY = new Set(['/api/wiki-save', '/api/wiki-preview', '/api/wiki-draft']);
 const smallJson = express.json({ limit: '10kb' });
 app.use((req, res, next) => (BIG_BODY.has(req.path) ? next() : smallJson(req, res, next)));
 

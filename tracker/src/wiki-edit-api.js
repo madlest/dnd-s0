@@ -8,6 +8,7 @@
 //   POST /api/wiki-move               { id } | { all: true }       → pindahkan isi note HackMD ke tracker (sekali)
 //   POST /api/wiki-new                { title, folder }            → halaman tracker baru (kosong)
 //   GET  /api/wiki-links              tujuan link [[…]] untuk saran di editor
+//   POST /api/wiki-draft              { id, title, body, base }   → simpan draf (belum terbit);  POST /api/wiki-draft-delete { id }
 //   GET  /api/wiki-style/:id          gaya (CSS) halaman + gaya dunia;  POST /api/wiki-style { id, page, world } = simpan
 //
 // Hanya penyunting (DM; Admin di tahap B4) — dicek di setiap request lewat editorOf().
@@ -20,6 +21,27 @@ const { noteWithoutExtra } = require('./classlist-export');
 const { ClassListError } = require('./classlist-source');
 const skills = require('./skills');
 const wikiStyle = require('./wiki-style');
+const { db } = require('./db');
+
+// Draf (2026-11-30): tulisan yang disimpan tapi BELUM terbit — pemain tetap melihat versi terakhir; Class Lists: class/skill
+// belum berubah. Satu draf per dokumen (doc = page:<id> / classlist:<dunia>, sama dengan riwayat). Terbit (Simpan) = draf dihapus.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS wiki_drafts (
+    doc        TEXT PRIMARY KEY,
+    title      TEXT NOT NULL DEFAULT '',
+    body       TEXT NOT NULL,
+    base       INTEGER NOT NULL DEFAULT 0,  -- versi terbit saat draf dibuat (beda = halaman sudah berubah sesudahnya)
+    author     TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+`);
+const qd = {
+  get: db.prepare('SELECT * FROM wiki_drafts WHERE doc = ?'),
+  put: db.prepare(`INSERT INTO wiki_drafts (doc, title, body, base, author) VALUES (@doc, @title, @body, @base, @author)
+    ON CONFLICT (doc) DO UPDATE SET title = excluded.title, body = excluded.body, base = excluded.base, author = excluded.author, updated_at = datetime('now')`),
+  del: db.prepare('DELETE FROM wiki_drafts WHERE doc = ?'),
+};
+const draftOut = (r) => (r ? { title: r.title, body: r.body, base: r.base, author: r.author, at: r.updated_at } : null);
 
 /**
  * @param {object} deps
@@ -66,12 +88,31 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     if (cl) {
       const d = cl.doc();
       return res.json({ id: 'classlist', kind: 'classlist', title: 'Class Lists', body: d.owned ? d.text : '', stored: d.owned, version: d.version,
-        updatedBy: d.updatedBy || '', updatedAt: d.updatedAt || null, hackmd: d.url.replace(/\/download$/, ''), counts: cl.status().counts, warnings: cl.status().warnings });
+        updatedBy: d.updatedBy || '', updatedAt: d.updatedAt || null, hackmd: d.url.replace(/\/download$/, ''), counts: cl.status().counts, warnings: cl.status().warnings,
+        draft: d.owned ? draftOut(qd.get.get(cl.docKey())) : null });
     }
     const p = pageOf(viewer, req.params.id);
     const src = wikiDb.source(viewer.worldId, p.id);
     res.json({ id: p.noteId, title: src.title, body: src.body ?? '', stored: src.stored, version: src.version,
-      folder: src.folder, visibility: src.visibility, campaign: src.campaign || null, updatedBy: src.updatedBy, updatedAt: src.updatedAt, hackmd: src.links[0] || null });
+      folder: src.folder, visibility: src.visibility, campaign: src.campaign || null, updatedBy: src.updatedBy, updatedAt: src.updatedAt, hackmd: src.links[0] || null,
+      draft: src.stored ? draftOut(qd.get.get(wikiDb.pageDoc(p.id))) : null });
+  }));
+
+  // ===== Draf =====
+  app.post('/api/wiki-draft', big, route((req, res, { viewer, author }) => {
+    const b = req.body || {};
+    const id = String(b.id || '');
+    const cl = clOf(viewer, id);
+    if (cl ? !cl.owned() : !pageOf(viewer, id).stored) throw new DefError('Note ini masih di HackMD. Tekan "Pindahkan ke tracker" dulu.');
+    const body = String(b.body ?? '');
+    if (body.length > 500000) throw new DefError('Isi terlalu panjang.');
+    const title = String(b.title ?? '').trim().slice(0, 80);
+    qd.put.run({ doc: docOf(viewer, id), title, body, base: Number.parseInt(b.base, 10) || 0, author });
+    res.json({ ok: true, draft: draftOut(qd.get.get(docOf(viewer, id))) });
+  }));
+  app.post('/api/wiki-draft-delete', route((req, res, { viewer }) => {
+    qd.del.run(docOf(viewer, String((req.body || {}).id || '')));
+    res.json({ ok: true });
   }));
 
   app.post('/api/wiki-save', big, route((req, res, { viewer, author }) => {
@@ -81,6 +122,7 @@ function mount({ app, editorOf, changed, classList = () => null }) {
       if (!cl.owned()) throw new DefError('Class Lists masih di HackMD. Tekan "Pindahkan ke tracker" dulu.');
       let r;
       try { r = cl.saveText(b.body, { base: b.base, author, force: !!b.force }); } catch (err) { throw clFail(err); }
+      qd.del.run(cl.docKey()); // terbit → draf tidak diperlukan lagi
       res.json({ ok: true, ...r, warnings: r.warnings.slice(0, 50) });
       if (!r.unchanged) changed(viewer.worldId);
       return;
@@ -88,6 +130,7 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     const p = pageOf(viewer, b.id);
     if (!p.stored) throw new DefError('Note ini masih di HackMD. Tekan "Pindahkan ke tracker" dulu.');
     const r = wikiDb.saveBody(viewer.worldId, p.id, { title: b.title, body: b.body, base: b.base }, author);
+    qd.del.run(wikiDb.pageDoc(p.id)); // terbit → draf tidak diperlukan lagi
     res.json({ ok: true, ...r });
     if (!r.unchanged) changed(viewer.worldId);
   }));

@@ -192,6 +192,7 @@ function create(parent, opts = {}) {
           { key: 'Mod-i', run: () => (wrap('*', '*', 'teks miring'), true) },
           { key: 'Mod-u', run: () => (wrap('++', '++', 'teks bergaris bawah'), true) },
           { key: 'Mod-Shift-x', run: () => (wrap('~~', '~~', 'teks dicoret'), true) },
+          { key: 'Mod-Shift-s', run: () => { if (opts.onDraft) opts.onDraft(); return true; } },
           { key: 'Mod-s', run: () => { if (opts.onSave) opts.onSave(); return true; } },
           ...completionKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab,
         ]),

@@ -22,15 +22,57 @@ const when = (iso) => {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 };
 const dirty = () => !!ed && (ed.getText() !== saved.body || $('title').value.trim() !== saved.title);
+// Draf (server): draftSaved = isi draf yang tersimpan & sedang dipakai di editor (null = tidak sedang mengerjakan draf).
+let draftSaved = null;
+const draftDirty = () => !!ed && (!draftSaved || ed.getText() !== draftSaved.body || $('title').value.trim() !== draftSaved.title);
 
 function setInfo() {
   const parts = [];
-  if (dirty()) parts.push('● Belum disimpan');
+  if (dirty() && !draftDirty()) parts.push(`✎ Draf tersimpan${draftSaved.at ? ` · ${when(draftSaved.at)}` : ''} — belum terbit`);
+  else if (dirty()) parts.push('● Belum disimpan');
   else if (doc && doc.version) parts.push(`Versi ${doc.version}${doc.updatedBy ? ` · ${doc.updatedBy}` : ''}${doc.updatedAt ? ` · ${when(doc.updatedAt)}` : ''}`);
   else if (doc && doc.stored) parts.push('Halaman baru (belum pernah disimpan)');
   $('saveInfo').textContent = parts.join('');
   $('save').disabled = !doc || !doc.stored || !dirty();
+  $('draftBtn').disabled = !doc || !doc.stored || !dirty() || !draftDirty();
+  $('draftBtn').hidden = !doc || !doc.stored;
 }
+
+async function saveDraft() {
+  if (!doc || !doc.stored || !dirty() || !draftDirty()) return;
+  $('draftBtn').disabled = true;
+  const body = ed.getText();
+  const title = $('title').value.trim();
+  const { ok, data } = await api('/api/wiki-draft', { id: pageId, title, body, base: doc.version });
+  if (!ok) { toast(data.error || 'Draf gagal disimpan.', 'error'); setInfo(); return; }
+  draftSaved = { title, body, at: data.draft && data.draft.at };
+  $('draftBox').hidden = true;
+  toast('Draf disimpan (belum terbit).');
+  setInfo();
+}
+$('draftBtn').addEventListener('click', saveDraft);
+// Ctrl+Shift+S di luar editor (di dalam editor ditangani CodeMirror: onDraft).
+document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'S' || e.key === 's') && !e.target.closest('.cm-editor')) { e.preventDefault(); saveDraft(); } });
+$('draftLoad').addEventListener('click', () => {
+  const d = doc && doc.draft;
+  if (!d) return;
+  ed.setText(d.body);
+  if (d.title && !$('title').disabled) $('title').value = d.title;
+  draftSaved = { title: $('title').value.trim(), body: d.body, at: d.at };
+  $('draftBox').hidden = true;
+  setInfo();
+  schedulePreview();
+});
+$('draftDrop').addEventListener('click', async () => {
+  if (!window.confirm('Buang draf ini? Isinya hilang (versi yang sudah terbit tetap).')) return;
+  const { ok, data } = await api('/api/wiki-draft-delete', { id: pageId });
+  if (!ok) { toast(data.error || 'Gagal.', 'error'); return; }
+  if (doc) doc.draft = null;
+  draftSaved = null;
+  $('draftBox').hidden = true;
+  toast('Draf dibuang.');
+  setInfo();
+});
 
 // ===== Pratinjau (server) =====
 let previewTimer = null;
@@ -349,6 +391,9 @@ async function save(force = false) {
   doc.updatedAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
   doc.updatedBy = 'kamu';
   saved = { title, body };
+  draftSaved = null; // terbit → draf di server sudah dihapus
+  if (doc) doc.draft = null;
+  $('draftBox').hidden = true;
   $('conflictBox').hidden = true;
   conflict = null;
   if (!(data.warnings && data.warnings.length)) toast(data.unchanged ? 'Tidak ada perubahan.' : `Tersimpan (versi ${data.version}).${doc.kind === 'classlist' ? ' Class & skill langsung dipakai.' : ''}`);
@@ -534,6 +579,12 @@ async function load() {
     return;
   }
   doc = data;
+  draftSaved = null;
+  $('draftBox').hidden = !data.draft;
+  if (data.draft) {
+    $('draftWho').textContent = `(${[data.draft.author, when(data.draft.at)].filter(Boolean).join(', ')})`;
+    $('draftOld').hidden = data.draft.base === data.version;
+  }
   saved = { title: data.title, body: data.body };
   $('title').value = data.title;
   $('title').disabled = !data.stored || data.kind === 'classlist'; // judul Class Lists tetap
@@ -557,6 +608,7 @@ async function load() {
       links,
       onChange: () => { setInfo(); schedulePreview(); checkStyleBlocks(); },
       onSave: () => save(),
+      onDraft: () => saveDraft(),
       onLinkOpen: (ref) => openLink(ref),
       onCursor: () => showCursor(),
       lineNumbers: localStorage.getItem('wikiEdit.lines') !== '0',
@@ -592,7 +644,7 @@ async function load() {
 $('back').href = pageId === 'classlist' ? `/wiki#class${jumpTo ? `-${jumpTo.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : ''}` : `/wiki#${encodeURIComponent(pageId)}`;
 $('title').addEventListener('input', setInfo);
 $('save').addEventListener('click', () => save());
-window.addEventListener('beforeunload', (e) => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', (e) => { if (dirty() && draftDirty()) { e.preventDefault(); e.returnValue = ''; } }); // draf tersimpan = aman ditinggal
 window.addEventListener('hashchange', () => location.reload());
 buildToolbar();
 load();
