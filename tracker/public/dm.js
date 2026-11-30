@@ -82,6 +82,28 @@ const { send, socket } = connect((state) => {
 dataTab = createDataTab($('dataHost'), send);
 if (last) dataTab.render(last);
 
+// Alamat dari tombol Edit di wiki: #data/<jenis>/<nama> → tab Data + form entri itu; #karakter/<id> → kartu karakter.
+function openFromHash() {
+  const parts = location.hash.slice(1).split('/').map((p) => { try { return decodeURIComponent(p); } catch { return p; } });
+  if (parts[0] === 'data' && parts[1]) {
+    showTab(workspaceButtons.find((b) => b.getAttribute('aria-controls') === 'dataWorkspace'));
+    dataTab.open(parts[1], parts.slice(2).join('/'));
+  } else if (parts[0] === 'karakter' && parts[1]) {
+    showTab(workspaceButtons.find((b) => b.getAttribute('aria-controls') === 'partyWorkspace'));
+    const go = () => {
+      const card = cards.get(parts[1]);
+      if (!card) return false;
+      const node = card.root || card.el || card.node || card;
+      if (node instanceof Element) { node.scrollIntoView({ behavior: 'smooth', block: 'start' }); node.classList.remove('flash-form'); void node.offsetWidth; node.classList.add('flash-form'); }
+      return true;
+    };
+    if (!go()) { let n = 0; const t = setInterval(() => { if (go() || ++n > 40) clearInterval(t); }, 100); }
+  } else return;
+  history.replaceState(null, '', location.pathname); // sekali pakai: muat ulang tidak membuka lagi
+}
+openFromHash();
+window.addEventListener('hashchange', openFromHash);
+
 socket.on('sync', renderSync);
 $('refreshSources').addEventListener('click', async (e) => {
   e.target.disabled = true;

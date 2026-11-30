@@ -24,6 +24,16 @@ module.exports = async (t) => {
   const data = (tree.tree || []).find((n) => n.data);
   check('menu Kompendium: ikon = nama ikon', !data || data.children.every((c) => !c.icon || /^[a-z0-9-]+$/.test(c.icon)), JSON.stringify(data && data.children.map((c) => c.icon)));
 
+  // Tombol Edit Kompendium → tab Data jenis itu; tiap entri punya pensil ke formnya (DM saja).
+  const it = await req('/api/wiki/item', dmC);
+  check('Edit halaman Item → /dm#data/item', it.editUrl === '/dm#data/item', it.editUrl);
+  check('entri item: pensil ke form entri (DM)', /class="ent-edit" href="\/dm#data\/item\/[^"]+"/.test(it.html));
+  check('pemain: tanpa pensil', !(await req('/api/wiki/item', k1C)).html.includes('ent-edit'));
+  const st = await req('/api/wiki/status', dmC);
+  check('Edit halaman Status → /dm#data/status + pensil', st.editUrl === '/dm#data/status' && st.html.includes('href="/dm#data/status/'));
+  const kc = await req('/api/wiki/karakter-K1', dmC);
+  check('Edit halaman karakter → kartunya', kc.editUrl === '/dm#karakter/K1', kc.editUrl);
+
   let rowId = null;
   try {
     const nw = await req('/api/wiki-new', dmC, { title: 'Uji Ikon' });

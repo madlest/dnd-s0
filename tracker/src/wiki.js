@@ -674,7 +674,13 @@ async function page(id, viewer) {
           editUrl = process.env.CLASSLIST_URL ? process.env.CLASSLIST_URL.replace(/\/download$/, '') : null;
           editLabel = 'Edit (Class Lists di HackMD)';
         }
-      } else if (viewer.dm) { editUrl = '/dm'; editLabel = /^char/.test(meta.data) ? 'Edit di dashboard' : 'Edit di tab Data'; }
+      } else if (viewer.dm) {
+        // Item/Status/Bestiary → tab Data jenis itu (tiap entri juga punya tombol pensil sendiri); karakter → kartunya.
+        const kind = { 'item-index': 'item', 'status-index': 'status', 'bestiary-index': 'bestiary' }[meta.data];
+        if (kind) { editUrl = wikiData.dataEditUrl(kind); editLabel = 'Edit di tab Data'; }
+        else if (meta.data === 'char' && meta.char) { editUrl = `/dm#karakter/${encodeURIComponent(meta.char.id || meta.char)}`; editLabel = 'Edit di dashboard'; }
+        else { editUrl = '/dm'; editLabel = /^char/.test(meta.data) ? 'Edit di dashboard' : 'Edit di tab Data'; }
+      }
       return { status: 200, id, title: meta.title, html: b.html, unresolved: [], toc: b.toc, tags: b.tags, head: b.head, data: true, editUrl, editLabel, stale: false };
     }
     if (meta.locked) {

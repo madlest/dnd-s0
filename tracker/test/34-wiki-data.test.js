@@ -61,7 +61,7 @@ module.exports = async (t) => {
   const { cookie: dmC } = await t.login(codes.DM);
   const itDm = await get('/api/wiki/item', dmC);
   check('DM melihat lore DM + evolusi, tanpa kontributor', itDm.html.includes('LORE-DM-WIKI') && itDm.html.includes('EVO-WIKI') && !itDm.html.includes('KONTRIB-WIKI'));
-  check('DM: tombol edit ke tab Data', itDm.editUrl === '/dm');
+  check('DM: tombol edit ke tab Data', /^\/dm#data\/item/.test(itDm.editUrl), itDm.editUrl);
   const idxP = JSON.stringify(await get('/api/wiki-index'));
   check('pencarian pemain tanpa lore DM', !idxP.includes('LORE-DM-WIKI') && !idxP.includes('EVO-WIKI'));
 

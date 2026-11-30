@@ -75,6 +75,7 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 - **Ringkasan sesi** (kolom log): log sesi terakhir dalam bentuk markdown untuk note Session di HackMD. "Versi untuk pemain" tanpa HP & aksi musuh.
 - **:ic-eye: Lihat** di kartu: melihat persis tampilan pemain itu (tombol tidak bisa dipakai).
 - **Wiki di tracker**: tombol **Pindahkan ke tracker** di note HackMD (sekali; setelah itu HackMD tidak dibaca lagi), lalu **:ic-pencil: Edit** membuka editor: toolbar (Tebal, Sorot, Boost, Rahasia DM, Terkunci, …), pratinjau, **:ic-history: Riwayat** (bisa dikembalikan), ketik `[[` untuk link ke halaman/status/skill/item. **+ Halaman baru** di menu kiri wiki. Di editor, **Ctrl+klik** link `[[…]]` = buka halamannya; link merah ke halaman yang belum ada (di halaman wiki atau pratinjau) = klik untuk langsung membuat halaman itu.
+- **Kompendium**: tombol **Edit di tab Data** di halaman Item / Status / Bestiary membuka tab Data di jenis itu; ikon :ic-pencil: di kanan tiap entri langsung membuka form entri itu. Halaman karakter → kartu karakternya di dashboard.
 - **Class Lists** juga dipindah lewat tombol yang sama di note Class Lists. Setiap Simpan langsung mengganti class & skill. Extra Skill tetap di tab ExtraSkill Sheet.
 - :ic-flag: di judul bagian / panel = sematkan untuk semua pemain campaign ini. DM bisa menghapus komentar umum siapa pun (catatan pribadi tidak terlihat DM).
 - **Admin** bisa membuka & mengedit wiki tiap dunia dari halaman Admin (tombol **:ic-book: Wiki dunia ini**).

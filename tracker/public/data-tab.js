@@ -589,6 +589,7 @@ function createDataTab(host, send) {
       del, unlockAll, skillTools));
     formHost.replaceChildren(form);
     form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    form.classList.remove('flash-form'); void form.offsetWidth; form.classList.add('flash-form');
     (inputs.name || Object.values(inputs)[0]).focus({ preventScroll: true });
   }
 
@@ -664,12 +665,30 @@ function createDataTab(host, send) {
     more.hidden = rows.length <= shown;
   }
 
+  // Buka jenis data + form satu entri (dari tombol Edit di wiki: /dm#data/<jenis>/<nama>). Tunggu state kalau belum ada.
+  let pendingOpen = null;
+  function openEntry(k, name) {
+    if (!DATA_KINDS[k]) return false;
+    if (!state) { pendingOpen = [k, name]; return true; }
+    kind = k; editing = null; shown = PAGE; mdOpen = false; filter.value = '*'; q.value = '';
+    draw(true);
+    if (name) {
+      const want = String(name).trim().toLowerCase();
+      const row = list().find((x) => String(x.name ?? x.title ?? '').trim().toLowerCase() === want);
+      if (row) openForm(row);
+      else { toast(`${DATA_KINDS[k].label} "${name}" tidak ditemukan.`, 'error'); host.scrollIntoView({ block: 'start' }); }
+    } else host.scrollIntoView({ block: 'start' });
+    return true;
+  }
+
   return {
     render(next) {
       state = next;
       // Data yang sedang diubah dihapus orang lain → tutup form.
       if (editing && editing.id != null && !list().some((x) => x.id === editing.id)) closeForm();
       draw(false);
+      if (pendingOpen) { const [k, n] = pendingOpen; pendingOpen = null; openEntry(k, n); }
     },
+    open: openEntry,
   };
 }

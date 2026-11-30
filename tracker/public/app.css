@@ -1152,6 +1152,8 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 
 /* Item / Status / Bestiary: kartu entri */
 .ent-entry .ent-skill-h h3 { margin-right: auto; }
+.wiki-content .ent-edit { display: inline-flex; align-items: center; padding: 3px 5px; border-radius: 6px; color: var(--muted); border: 1px solid transparent; }
+.wiki-content .ent-edit:hover { color: var(--accent); border-color: var(--border); background: var(--panel); }
 .ent-entry .ent-skill-h .cost { margin-left: 0; }
 .ent-item { border-left-color: var(--accent); }
 .ent-foe { border-left-color: var(--hp); }
@@ -1372,3 +1374,6 @@ body.wp-noanim .wiki-panel, body.wp-noanim main.wiki-main, body.wp-noanim .wp-ch
   body.panel-on .panel-shade { display: block; position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, .45); }
 }
 @media (prefers-reduced-motion: reduce) { .wiki-panel, .wp-chev, main.wiki-main { transition: none; } }
+/* Sorotan sebentar saat dibuka dari wiki (form tab Data / kartu karakter) */
+.flash-form { animation: flash-form 1.6s ease-out; }
+@keyframes flash-form { from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 70%, transparent); } to { box-shadow: 0 0 0 3px transparent; } }
