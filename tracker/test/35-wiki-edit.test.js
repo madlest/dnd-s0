@@ -56,7 +56,7 @@ module.exports = async (t) => {
     check('[[…]] di dalam `kode` tidak diubah', pp.html.includes('<code>[[bukan link]]</code>'));
     check('pemain tidak dapat tombol edit', !pp.editUrl && !pp.canMove);
     const dp = await req('/api/wiki/kota-baru', dmC);
-    check('DM: link tak dikenal ⚠ + daftar', /class="ph bad"[^>]*><svg[^]*?<\/svg>Tidak Ada Sama Sekali/.test(dp.html) && dp.unresolved.includes('[[Tidak Ada Sama Sekali]]'));
+    check('DM: link tak dikenal ⚠ + daftar', /class="ph bad[^"]*"[^>]*><svg[^]*?<\/svg>Tidak Ada Sama Sekali/.test(dp.html) && dp.unresolved.includes('[[Tidak Ada Sama Sekali]]'));
     check('DM: edit → editor tracker', dp.editUrl === '/wiki-edit#kota-baru' && dp.stored && dp.version === 1);
     const idx = JSON.stringify((await req('/api/wiki-index', k1C)).pages.find((p) => p.id === 'kota-baru'));
     check('halaman tracker bisa dicari, tanpa blok DM', idx && idx.includes('Ramai') && !idx.includes('RAHASIA-EDITOR'));

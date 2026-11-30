@@ -143,6 +143,35 @@ function buildToolbar() {
     : el('span', { class: 'we-sep', 'aria-hidden': 'true' }))));
 }
 
+// ===== Ctrl+klik link di editor → buka tujuannya (tab baru); belum ada → tawarkan membuat halaman =====
+async function openLink(ref) {
+  const r = await fetch(`/api/wiki-resolve?ref=${encodeURIComponent(ref)}`);
+  if (r.ok) { const { href } = await r.json(); window.open(`/wiki#${href}`, '_blank', 'noopener'); return; }
+  const m = /^([a-z]+)\s*:\s*(.+)$/i.exec(ref);
+  if (m && m[1].toLowerCase() !== 'halaman') { toast(`Tujuan link [[${ref}]] tidak ditemukan.`, 'error'); return; }
+  await createPage((m ? m[2] : ref).replace(/#.*$/, '').trim());
+}
+async function createPage(title) {
+  if (!title || !window.confirm(`Halaman "${title}" belum ada. Buat sekarang (dibuka di tab baru)?`)) return;
+  const { ok, data } = await api('/api/wiki-new', { title });
+  if (!ok) { toast(data.error || 'Gagal.', 'error'); return; }
+  linksCache = null; // saran [[ ikut halaman baru
+  toast(`Halaman "${title}" dibuat.`);
+  window.open(`/wiki-edit#${encodeURIComponent(data.id)}`, '_blank', 'noopener');
+  schedulePreview();
+}
+// Pratinjau: link wiki dibuka di tab baru (tulisan di editor tidak hilang); link merah = buat halaman itu.
+$('preview').addEventListener('click', (e) => {
+  const neu = e.target.closest('.wl-new[data-new]');
+  if (neu) { e.preventDefault(); createPage(neu.dataset.new); return; }
+  const a = e.target.closest('a[href]');
+  if (a && /^(\/wiki)?#/.test(a.getAttribute('href')) && !a.closest('.wiki-toc-inline')) {
+    e.preventDefault();
+    const h = a.getAttribute('href');
+    window.open(h.startsWith('#') ? `/wiki${h}` : h, '_blank', 'noopener');
+  }
+});
+
 // ===== Saran [[ =====
 let linksCache = null;
 async function links() {
@@ -307,6 +336,7 @@ async function load() {
       links,
       onChange: () => { setInfo(); schedulePreview(); },
       onSave: () => save(),
+      onLinkOpen: (ref) => openLink(ref),
     });
   } else ed.setText(data.stored ? data.body : '');
   $('split').classList.toggle('not-stored', !data.stored); // belum dipindah: hanya pratinjau

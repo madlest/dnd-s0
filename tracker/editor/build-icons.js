@@ -19,7 +19,7 @@ const NAMES = [
   'pin', 'pinned', 'pinned-fill', 'pinned-off', 'flag', 'flag-fill', 'star', 'star-fill', 'bookmark', 'bookmarks',
   'grip-vertical', 'layout-sidebar-right',
   // editor wiki: toolbar
-  'bold', 'italic', 'strikethrough', 'underline', 'h-2', 'h-3', 'list', 'list-numbers', 'table', 'eye-off', 'caret-down',
+  'bold', 'italic', 'strikethrough', 'underline', 'h-2', 'h-3', 'list', 'list-numbers', 'table', 'file-text', 'eye-off', 'caret-down',
   // wiki: menu Data game
   'backpack', 'spiral', 'skull', 'user', 'users',
 ];

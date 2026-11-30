@@ -371,6 +371,7 @@ async function show(id, anchor = '') {
   restoreY = null;
   rememberPage(id, $('title').firstChild ? $('title').firstChild.textContent : data.title);
   loadPanel();
+  loadBacklinks(id);
   const warn = [
     data.stale ? 'HackMD sedang tidak bisa dihubungi; ini versi terakhir yang tersimpan.' : '',
     data.unresolved.length && data.editUrl ? `${data.unresolved.length} penanda tidak dikenal (ditandai merah).` : '',
@@ -482,6 +483,116 @@ $('content').addEventListener('focusout', hideTip);
 document.addEventListener('click', hideTip); // nama status = link ke halaman Status (diketuk di HP → pindah ke sana)
 window.addEventListener('scroll', () => { if (!tip.hidden && tipFor) showTip(tipFor); }, { passive: true });
 $('reload').addEventListener('click', () => { route(true); loadIndex(); });
+
+// ===== Ditautkan dari (backlink, seperti Obsidian): catatan lain yang menulis [[halaman ini]] — disaring di server =====
+let backlinkSeq = 0;
+async function loadBacklinks(id) {
+  const seq = ++backlinkSeq;
+  $('backlinks').hidden = true;
+  if (!id) return;
+  let pages = [];
+  try {
+    const r = await fetch(`/api/wiki-backlinks/${encodeURIComponent(id)}`);
+    if (r.ok) ({ pages } = await r.json());
+  } catch { /* abaikan */ }
+  if (seq !== backlinkSeq || id !== loadedId) return;
+  $('backlinks').hidden = !pages.length;
+  $('backlinkCount').textContent = pages.length ? `(${pages.length})` : '';
+  $('backlinkList').replaceChildren(...pages.map((p) => el('li', {}, el('a', { href: `#${encodeURIComponent(p.id)}` }, ic('file-text', p.title)))));
+}
+
+// ===== Link [[…]] ke halaman yang belum ada (DM): klik → buat halaman itu lalu buka editornya =====
+async function createFromLink(title) {
+  if (!window.confirm(`Halaman "${title}" belum ada. Buat sekarang?`)) return;
+  const { ok, data } = await post('/api/wiki-new', { title, folder: (allPages().find((p) => p.id === loadedId) || {}).folder || '' });
+  if (!ok) { toast(data.error || 'Gagal.', 'error'); return; }
+  toast(`Halaman "${title}" dibuat.`);
+  window.open(`/wiki-edit#${encodeURIComponent(data.id)}`, '_blank', 'noopener');
+  await reloadTree();
+  route(true);
+}
+$('content').addEventListener('click', (e) => {
+  const t = e.target.closest('.wl-new[data-new]');
+  if (!t) return;
+  e.preventDefault();
+  createFromLink(t.dataset.new);
+});
+
+// ===== Pratinjau link saat disorot (layar dengan mouse): kotak kecil berisi awal isi halaman / bagian tujuan =====
+const peek = el('div', { class: 'wl-peek', role: 'tooltip', hidden: true });
+document.body.append(peek);
+const peekCache = new Map(); // id → Promise<data halaman>
+let peekTimer = null;
+let peekFor = null;
+const canHover = () => window.matchMedia('(hover: hover)').matches;
+function peekTarget(a) {
+  const h = (a.getAttribute('href') || '').replace(/^\/wiki/, '');
+  if (!h.startsWith('#') || a.closest('.wl-peek')) return null;
+  const [page, ...rest] = h.slice(1).split('/');
+  try { return { page: decodeURIComponent(page), anchor: rest.length ? decodeURIComponent(rest.join('/')) : '' }; } catch { return null; }
+}
+/** Teks pratinjau dari HTML halaman: bagian (anchor) sampai judul berikutnya yang setara, atau awal halaman. */
+function peekText(html, anchor) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  const root = tpl.content;
+  root.querySelectorAll('.h-acts, .wiki-toc-inline, script, style').forEach((n) => n.remove());
+  let heading = '';
+  let nodes;
+  const h = anchor ? root.querySelector(`[id="h-${CSS.escape(anchor)}"]`) : null;
+  if (h) {
+    heading = h.textContent.trim();
+    // Lipatan bagian (fold) → isinya; kalau tidak dilipat: saudara sesudahnya sampai judul setara.
+    const fold = h.closest('details');
+    if (fold && fold.querySelector(':scope > summary') && fold.querySelector(':scope > summary').contains(h)) nodes = [...fold.children].filter((n) => n.tagName !== 'SUMMARY');
+    else {
+      nodes = [];
+      const lvl = Number(h.tagName.slice(1)) || 6;
+      for (let n = h.nextElementSibling; n; n = n.nextElementSibling) {
+        if (/^H[1-6]$/.test(n.tagName) && Number(n.tagName.slice(1)) <= lvl) break;
+        nodes.push(n);
+      }
+    }
+  } else nodes = [...root.children];
+  const text = nodes.map((n) => n.textContent).join(' ').replace(/\s+/g, ' ').trim();
+  return { heading, text: text.length > 320 ? `${text.slice(0, 320).replace(/\s+\S*$/, '')} …` : text };
+}
+async function showPeek(a) {
+  const t = peekTarget(a);
+  if (!t || !t.page) return;
+  if (!peekCache.has(t.page)) peekCache.set(t.page, fetch(`/api/wiki/${encodeURIComponent(t.page)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  const data = await peekCache.get(t.page);
+  if (peekFor !== a) return;
+  if (!data || !data.html) { peek.hidden = true; return; }
+  const { heading, text } = data.locked ? { heading: '', text: 'Catatan ini belum terbuka.' } : peekText(data.html, t.anchor);
+  peek.replaceChildren(el('div', { class: 'wl-peek-title' }, data.title, heading && heading !== data.title ? el('span', { class: 'muted' }, ` › ${heading}`) : ''),
+    el('div', { class: 'wl-peek-body' }, text || 'Halaman ini masih kosong.'));
+  peek.hidden = false;
+  const r = a.getBoundingClientRect();
+  const w = peek.offsetWidth;
+  peek.style.left = `${Math.max(8, Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - w - 8))}px`;
+  const below = r.bottom + 8 + peek.offsetHeight < window.innerHeight;
+  peek.style.top = `${window.scrollY + (below ? r.bottom + 6 : r.top - peek.offsetHeight - 6)}px`;
+}
+function hidePeek() { clearTimeout(peekTimer); peekFor = null; peek.hidden = true; }
+$('content').addEventListener('mouseover', (e) => {
+  const a = e.target.closest('a.wl:not(.stl), #backlinkList a');
+  if (!a || !canHover() || a === peekFor) return;
+  hidePeek();
+  peekFor = a;
+  peekTimer = setTimeout(() => showPeek(a), 350);
+});
+$('content').addEventListener('mouseout', (e) => { const a = e.target.closest('a.wl:not(.stl)'); if (a && !a.contains(e.relatedTarget)) hidePeek(); });
+$('backlinks').addEventListener('mouseover', (e) => {
+  const a = e.target.closest('a');
+  if (!a || !canHover() || a === peekFor) return;
+  hidePeek();
+  peekFor = a;
+  peekTimer = setTimeout(() => showPeek(a), 350);
+});
+$('backlinks').addEventListener('mouseout', (e) => { const a = e.target.closest('a'); if (a && !a.contains(e.relatedTarget)) hidePeek(); });
+document.addEventListener('click', hidePeek);
+window.addEventListener('scroll', hidePeek, { passive: true });
 $('q').addEventListener('input', runSearch);
 $('q').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSearch(); });
 $('clearSearch').addEventListener('click', closeSearch);

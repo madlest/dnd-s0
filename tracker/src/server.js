@@ -205,6 +205,23 @@ app.get('/api/wiki/:id', async (req, res) => {
   res.status(p.status).json(p);
 });
 
+// Backlink ("Ditautkan dari") & tujuan satu [[link]] (Ctrl+klik di editor) — disaring per penonton.
+app.get('/api/wiki-backlinks/:id', async (req, res) => {
+  const user = wikiUser(req, res);
+  if (!user) return;
+  const v = wikiViewer(user, req);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ pages: v ? await wiki.backlinks(req.params.id, v) : [] });
+});
+app.get('/api/wiki-resolve', (req, res) => {
+  const user = wikiUser(req, res);
+  if (!user) return;
+  const v = wikiViewer(user, req);
+  const href = v ? wiki.resolveLink(String(req.query.ref || '').slice(0, 200), v) : null;
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(href ? 200 : 404).json(href ? { href } : { error: 'Halaman tujuan link ini tidak ada.' });
+});
+
 // ===== Editor wiki (TODO 9 tahap B): isi halaman di tracker + riwayat =====
 /** Nama penulis di riwayat: nama di kode akses, atau peran. */
 const authorOf = (user) => (user.name ? `${user.name}` : user.role);

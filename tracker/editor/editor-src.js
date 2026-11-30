@@ -1,7 +1,7 @@
 // editor-src.js — editor markdown wiki (CodeMirror 6). Dibundel jadi public/vendor/editor.js:
 //   npm run build:editor   (esbuild; hasilnya ikut di-commit, jadi server & Docker tidak butuh esbuild)
 // Dipakai public/wiki-edit.js lewat global window.WikiEditor.
-import { EditorView, keymap, placeholder as phExt, drawSelection, highlightActiveLine } from '@codemirror/view';
+import { EditorView, keymap, placeholder as phExt, drawSelection, highlightActiveLine, MatchDecorator, Decoration, ViewPlugin } from '@codemirror/view';
 import { EditorState, EditorSelection } from '@codemirror/state';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
@@ -15,6 +15,7 @@ const theme = EditorView.theme({
   '&.cm-focused': { outline: '2px solid color-mix(in srgb, var(--accent) 60%, transparent)' },
   '.cm-content': { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', padding: '10px 0', caretColor: 'var(--accent)' },
   '.cm-line': { padding: '0 12px' },
+  '.cm-wl': { textDecoration: 'underline dotted', textUnderlineOffset: '3px', textDecorationColor: 'var(--mp)' },
   '.cm-scroller': { lineHeight: '1.55' },
   '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--accent) 6%, transparent)' },
   '&.cm-focused .cm-cursor': { borderLeftColor: 'var(--accent)' },
@@ -56,6 +57,27 @@ function linkSource(getLinks) {
   };
 }
 
+// Link [[…]] diberi tanda (garis bawah tipis); Ctrl/Cmd+klik = buka tujuannya (opts.onLinkOpen(ref)).
+const WL_RE = /\[\[([^[\]\n]{1,200})\]\]/g;
+const wlMarks = new MatchDecorator({
+  regexp: WL_RE,
+  decoration: () => Decoration.mark({ class: 'cm-wl', attributes: { title: 'Ctrl+klik untuk membuka' } }),
+});
+const wlPlugin = ViewPlugin.fromClass(class {
+  constructor(view) { this.decorations = wlMarks.createDeco(view); }
+  update(u) { this.decorations = wlMarks.updateDeco(u, this.decorations); }
+}, { decorations: (v) => v.decorations });
+/** Isi [[…]] di posisi pos (tanpa |teks), atau null. */
+function linkAt(state, pos) {
+  const line = state.doc.lineAt(pos);
+  WL_RE.lastIndex = 0;
+  for (let m; (m = WL_RE.exec(line.text));) {
+    const from = line.from + m.index;
+    if (pos >= from && pos <= from + m[0].length) return m[1].replace(/\|.*$/, '').trim();
+  }
+  return null;
+}
+
 function create(parent, opts = {}) {
   const view = new EditorView({
     parent,
@@ -69,6 +91,18 @@ function create(parent, opts = {}) {
         markdown(),
         syntaxHighlighting(hl),
         theme,
+        wlPlugin,
+        EditorView.domEventHandlers({
+          mousedown(e, v) {
+            if (!(e.ctrlKey || e.metaKey) || e.button !== 0 || !opts.onLinkOpen) return false;
+            const pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
+            const ref = pos == null ? null : linkAt(v.state, pos);
+            if (!ref) return false;
+            e.preventDefault();
+            opts.onLinkOpen(ref);
+            return true;
+          },
+        }),
         phExt(opts.placeholder || ''),
         autocompletion({ override: [linkSource(opts.links || (async () => []))], activateOnTyping: true }),
         keymap.of([

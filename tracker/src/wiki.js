@@ -336,6 +336,8 @@ function render(source, links = {}, view = {}) {
 
   // Link wiki [[…]] → <a> ke halaman tracker. Tidak ada / tidak boleh dilihat: pemain = teks biasa, DM = merah + ikon peringatan (salah tulis?).
   const brokenLinks = [];
+  const linked = new Set(); // id halaman tujuan (untuk backlink "Ditautkan dari")
+  const pageOf = (href) => { try { return decodeURIComponent(String(href).split('/')[0]); } catch { return String(href).split('/')[0]; } };
   if (wl.length) {
     const targets = view.targets ? view.targets() : [];
     html = html.replace(new RegExp(`WL${nonce}N(\\d+)E`, 'g'), (all, i) => {
@@ -344,8 +346,15 @@ function render(source, links = {}, view = {}) {
       const text = esc(w.label || (hit ? (hit.anchor || hit.name) : w.ref.replace(/^[a-z]+\s*:\s*/i, '').replace(/#.*$/, '')));
       if (!hit) {
         brokenLinks.push(`[[${w.ref}]]`);
-        return view.dm ? `<span class="ph bad" title="Link tidak ditemukan: [[${esc(w.ref)}]]">${icon('alert-triangle')}${text}</span>` : text;
+        if (!view.dm) return text;
+        // DM: link ke halaman yang belum ada → bisa diklik untuk membuat halaman itu (seperti Obsidian).
+        const nm = /^([a-z]+)\s*:\s*(.+)$/i.exec(w.ref);
+        const kind = nm && LINK_KINDS[nm[1].toLowerCase()];
+        const title = (kind ? nm[2] : w.ref).replace(/#.*$/, '').trim();
+        const canNew = (!kind || kind === 'halaman') && title && title.length <= 80;
+        return `<span class="ph bad${canNew ? ' wl-new' : ''}"${canNew ? ` data-new="${esc(title)}"` : ''} title="Link tidak ditemukan: [[${esc(w.ref)}]]${canNew ? ' — klik untuk membuat halaman ini' : ''}">${icon('alert-triangle')}${text}</span>`;
       }
+      linked.add(pageOf(hit.href));
       return `<a class="wl${hit.cls ? ` ${esc(hit.cls)}` : ''}" href="/wiki#${hit.href}"${hit.tip ? ` data-tip="${esc(hit.tip)}"` : ''}>${text}</a>`;
     });
   }
@@ -355,6 +364,7 @@ function render(source, links = {}, view = {}) {
     html = html.replace(/href="([^"#?]+)(?:\?[^"#]*)?(?:#([^"]*))?"/g, (all, url, anchor) => {
       const id = links.map.get(url.replace(/\/+$/, ''));
       if (!id) return all;
+      linked.add(id);
       return `href="/wiki#${encodeURIComponent(id)}${anchor ? `/${anchor}` : ''}"`;
     });
   }
@@ -369,7 +379,7 @@ function render(source, links = {}, view = {}) {
   // Link keluar dibuka di tab baru.
   html = html.replace(/<a href="(https?:)/g, '<a target="_blank" rel="noopener noreferrer" href="$1');
 
-  return { html, unresolved: [...found.filter((f) => f.value === undefined).map((f) => f.inner), ...brokenLinks], toc: env.headings, locks: [...locks] };
+  return { html, unresolved: [...found.filter((f) => f.value === undefined).map((f) => f.inner), ...brokenLinks], toc: env.headings, locks: [...locks], linked: [...linked] };
 }
 
 const LOCKED_HTML = '<div class="wiki-locked">??? <span>Bagian ini belum terbuka.</span></div>';
@@ -698,4 +708,30 @@ async function page(id, viewer) {
   }
 }
 
-module.exports = { render, page, tree, resolve, clearCache, index, parseTags, LOCKED_HTML, linkTargets, renderView, fetchFresh, viewOf, setClassList, isClassListNote };
+/**
+ * Backlink: catatan yang menautkan ke halaman id (lewat [[…]] atau link HackMD), dari sudut pandang penonton ini —
+ * link di blok :::dm / :::terkunci yang tidak boleh dilihat sudah dibuang saat render, note terkunci/DM tidak ikut.
+ */
+async function backlinks(id, viewer) {
+  const { pages, ex, guide } = viewOf(viewer);
+  const view = renderView(viewer);
+  const map = new Map();
+  for (const p of pages) for (const a of p.aliases || []) map.set(a, p.noteId);
+  const all = [guide, ...pages, ...(ex ? [ex] : [])].filter((m) => !m.locked && (m.noteId || m.id) !== id);
+  const hits = await Promise.all(all.map(async (meta) => {
+    try {
+      const { text } = await sourceOf(meta);
+      if (!/\[\[|hackmd\.io/i.test(text)) return null;
+      return render(text, { map, self: meta.noteId || meta.id }, view).linked.includes(id) ? { id: meta.noteId || meta.id, title: meta.title } : null;
+    } catch { return null; }
+  }));
+  return hits.filter(Boolean);
+}
+
+/** Tujuan satu [[ref]] untuk penonton ini: alamat (tanpa /wiki#) atau null. */
+function resolveLink(ref, viewer) {
+  const hit = findLink(linkTargets(viewer), String(ref || '').replace(/\|.*$/, '').trim());
+  return hit ? hit.href : null;
+}
+
+module.exports = { backlinks, resolveLink, render, page, tree, resolve, clearCache, index, parseTags, LOCKED_HTML, linkTargets, renderView, fetchFresh, viewOf, setClassList, isClassListNote };
