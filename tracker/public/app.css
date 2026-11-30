@@ -1267,7 +1267,7 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 .we-split.mode-view .we-write { display: none; }
 .we-split.mode-live .we-write { max-width: 980px; width: 100%; justify-self: center; }
 .we-split.not-stored .we-preview { display: block !important; }
-.we-tabs[hidden] { display: none !important; }
+.we-tabs[hidden], .we-modebar[hidden] { display: none !important; }
 .we-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; align-items: start; }
 .we-split.not-stored { grid-template-columns: minmax(0, 1fr); }
 .we-split.not-stored .we-write { display: none; }
@@ -1291,10 +1291,37 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 .we-editor .cm-scroller { overflow: auto; }
 .we-statusbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 2px 0; font-variant-numeric: tabular-nums; }
 .we-statusbar label.check { min-height: 0; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; }
-.we-help { margin-top: 8px; font-size: 14px; max-height: 40%; overflow-y: auto; flex: none; }
-.we-help ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); }
-.we-help li { margin: 3px 0; }
-.we-help code { background: var(--panel-2); border-radius: 4px; padding: 0 4px; color: var(--text); }
+/* Baris mode + Cara menulis + Nomor baris (di atas editor) */
+.we-modebar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; }
+.we-modebar .we-tabs { margin: 0; }
+.we-modebar-tools { display: inline-flex; align-items: center; gap: 14px; }
+.we-modebar-tools label.check { min-height: 0; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; align-self: center; margin: 0; }
+.we-help { position: relative; }
+.we-help > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 30px; padding: 2px 10px; font-size: 13px; font-weight: 500;
+  border: 1px solid var(--border); border-radius: 8px; color: var(--text); background: transparent; }
+.we-help > summary:hover { border-color: var(--accent); }
+.we-help > summary::-webkit-details-marker { display: none; }
+.we-help[open] > summary { border-color: var(--accent); color: var(--accent); }
+.we-help-panel { position: absolute; z-index: 40; right: 0; top: calc(100% + 6px); width: min(860px, calc(100vw - 32px)); max-height: 70vh; overflow-y: auto;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; padding: 14px 16px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, .35); font-size: 13px; }
+.we-help-panel h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
+.we-help-panel table { width: 100%; border-collapse: collapse; }
+.we-help-panel td { padding: 4px 6px; border-bottom: 1px solid var(--border); vertical-align: top; color: var(--muted); }
+.we-help-panel td:first-child { width: 48%; white-space: nowrap; }
+.we-help-panel td:first-child code { white-space: normal; }
+.we-help-panel tr:last-child td { border-bottom: 0; }
+.we-help-panel code { background: var(--panel-2); border-radius: 4px; padding: 1px 5px; color: var(--text); font-size: 12px; }
+.we-help-panel mark { background: rgba(224, 172, 82, .28); color: inherit; border-radius: 3px; padding: 0 2px; }
+.we-help-panel b, .we-help-panel i, .we-help-panel ins, .we-help-panel s { color: var(--text); }
+.we-keys { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; color: var(--muted); }
+.we-keys kbd { display: inline-block; min-width: 2em; margin-right: 6px; padding: 1px 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; background: var(--panel-2); color: var(--text); font: 600 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+@media (max-width: 900px) {
+  .we-modebar { margin: 12px 0 8px; }
+  .we-modebar .we-tabs { width: 100%; }
+  .we-modebar-tools { width: 100%; justify-content: space-between; }
+  .we-help-panel { position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-height: 75vh; grid-template-columns: 1fr; }
+}
 .we-preview { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px; overflow-y: auto; }
 .we-preview .wiki-toc { list-style: none; padding-left: 0; }
 .we-preview .wiki-toc .toc-l2 { padding-left: 14px; }
@@ -1306,7 +1333,7 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 .we-preview-head .section-title { margin: 4px 0; }
 .wiki-content a.wl { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 900px) {
-  .we-tabs { display: flex; margin-bottom: 8px; }
+  .we-tabs { display: flex; }
   .we-tabs button { flex: 1; }
   .we-split { grid-template-columns: minmax(0, 1fr); margin-top: 0; }
   .we-write, .we-preview { height: auto; }

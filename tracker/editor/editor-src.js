@@ -11,11 +11,11 @@ import { tags as t } from '@lezer/highlight';
 
 // Warna dari variabel CSS tracker (tema terang & gelap ikut).
 const theme = EditorView.theme({
-  '&': { color: 'var(--text)', backgroundColor: 'var(--panel-2)', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '15px' },
+  '&': { color: 'var(--text)', backgroundColor: 'var(--panel)', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '15px' },
   '&.cm-focused': { outline: '2px solid color-mix(in srgb, var(--accent) 60%, transparent)' },
   '.cm-content': { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', padding: '10px 0', caretColor: 'var(--accent)' },
   '.cm-line': { padding: '0 12px' },
-  '.cm-gutters': { backgroundColor: 'var(--panel-2)', color: 'var(--faint)', border: 'none', borderRight: '1px solid var(--border)', borderRadius: '8px 0 0 8px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: '12px' },
+  '.cm-gutters': { backgroundColor: 'var(--panel)', color: 'var(--faint)', border: 'none', borderRight: '1px solid var(--border)', borderRadius: '8px 0 0 8px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: '12px' },
   '.cm-lineNumbers .cm-gutterElement': { padding: '0 8px 0 10px', minWidth: '28px' },
   '.cm-activeLineGutter': { backgroundColor: 'color-mix(in srgb, var(--accent) 12%, transparent)', color: 'var(--accent)', fontWeight: '700' },
   '.cm-wl': { textDecoration: 'underline dotted', textUnderlineOffset: '3px', textDecorationColor: 'var(--mp)' },

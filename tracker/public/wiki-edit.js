@@ -418,6 +418,9 @@ function setMode(next, remember = true) {
 /** Dipakai riwayat (HP): tampilkan pratinjau tanpa mengubah pilihan mode yang diingat. */
 function setTab(which) { setMode(which === 'preview' ? 'view' : (localStorage.getItem('wikiEdit.mode') || 'raw'), false); }
 for (const b of document.querySelectorAll('.we-tabs [data-mode]')) b.addEventListener('click', () => setMode(b.dataset.mode));
+// "Cara menulis": panel lipat; menutup saat klik di luar / Esc.
+document.addEventListener('click', (e) => { if ($('helpBox').open && !$('helpBox').contains(e.target)) $('helpBox').open = false; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('helpBox').open) { $('helpBox').open = false; if (ed) ed.focus(); } });
 
 // ===== Muat =====
 async function load() {
@@ -460,7 +463,7 @@ async function load() {
     initLineNumbers();
   } else ed.setText(data.stored ? data.body : '');
   $('split').classList.toggle('not-stored', !data.stored); // belum dipindah: hanya pratinjau
-  document.querySelector('.we-tabs').hidden = !data.stored;
+  document.querySelector('.we-modebar').hidden = !data.stored;
   viewing = null;
   $('previewBack').hidden = true;
   if (data.stored) preview().then(() => { // pratinjau ikut ke bagian yang sama
