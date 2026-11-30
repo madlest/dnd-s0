@@ -54,6 +54,8 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 - **Riwayat**: semua yang terjadi pada karaktermu. Tekan **Tampilkan lebih lama** untuk melihat yang lama.
 - **Wiki**: aturan, class, item, dan halaman tiap karakter. Kotak cari mencari di semua catatan (tekan `/` untuk langsung mengetik). `tag:rules` = hanya catatan bertag *rules*.
 - Menu **Data game** di wiki: **Class** (stats awal, semua skill, Boost, Feat) dan **Skill** (daftar semua skill). Nama status yang bergaris titik-titik bisa disorot atau diketuk untuk melihat artinya. Di HP, menu wiki ada di tombol **☰ Menu**.
+- Tombol **🔖 Panel** di wiki membuka panel kanan (di HP: laci dari kanan): **Disematkan DM** (halaman penting dari DM), **Favoritku**, **Terakhir dibaca**, dan **Komentar** halaman itu.
+- Di samping setiap judul bagian ada **💬** (komentari bagian itu) dan **☆** (tambah ke favorit). Komentar **Umum** terbaca semua orang yang bisa membaca bagian itu (juga party lain di dunia yang sama); **Pribadi** hanya untukmu sendiri, DM pun tidak melihatnya.
 - Tombol ☀️ / 🌙 di atas mengganti tema terang / gelap.
 - Bagian "???" di wiki = rahasia yang belum dibuka DM.
 
@@ -71,5 +73,9 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 - **↶ Batalkan** (kolom log): membatalkan aksi DM terakhir (damage, status, item, giliran, dompet, …). Hanya satu tingkat, dan tidak bisa kalau sesudahnya ada perubahan lain (mis. pemain Cast). Data tab Data, kode login, dan tambah/hapus karakter tidak termasuk.
 - **Ringkasan sesi** (kolom log): log sesi terakhir dalam bentuk markdown untuk note Session di HackMD. "Versi untuk pemain" tanpa HP & aksi musuh.
 - **👁 Lihat sebagai pemain** di kartu: melihat persis tampilan pemain itu (tombol tidak bisa dipakai).
+- **Wiki di tracker**: tombol **Pindahkan ke tracker** di note HackMD (sekali; setelah itu HackMD tidak dibaca lagi), lalu **✏️ Edit** membuka editor: toolbar (Tebal, Sorot, Boost, Rahasia DM, Terkunci, …), pratinjau, **🕘 Riwayat** (bisa dikembalikan), ketik `[[` untuk link ke halaman/status/skill/item. **+ Halaman baru** di menu kiri wiki.
+- **Class Lists** juga dipindah lewat tombol yang sama di note Class Lists. Setiap Simpan langsung mengganti class & skill. Extra Skill tetap di tab ExtraSkill Sheet.
+- **📌** di judul bagian / panel = sematkan untuk semua pemain campaign ini. DM bisa menghapus komentar umum siapa pun (catatan pribadi tidak terlihat DM).
+- **Admin** bisa membuka & mengedit wiki tiap dunia dari halaman Admin (📖 Wiki dunia ini).
 - **Cadangan database** dibuat otomatis tiap minggu di VM (`~/dnd-s0/backups/auto`, 8 terakhir).
 :::

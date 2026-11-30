@@ -178,7 +178,7 @@ const hasPages = (worldId) => worldId != null && q.count.get(worldId).n > 0;
 function pagesFor(viewer) {
   const open = openKeys(viewer);
   return list(viewer.worldId)
-    .filter((p) => p.campaignId == null || p.campaignId === viewer.campaignId)
+    .filter((p) => viewer.admin || p.campaignId == null || p.campaignId === viewer.campaignId)
     .filter((p) => viewer.dm || p.visibility !== 'dm')
     .map((p) => ({ ...p, locked: !viewer.dm && p.visibility === 'terkunci' && !open.has(noteKey(p.noteId)) }));
 }

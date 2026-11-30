@@ -17,7 +17,10 @@ module.exports = async (t) => {
   check('Admin tidak bisa aksi DM campaign', !!(await adm.emit2('charAdd', { charName: 'X', cls: 'Warrior' })).error);
   const lgA = await t.login(codes.Admin);
   check('login Admin → peran Admin', lgA.body.role === 'Admin');
-  check('Admin tidak membuka wiki tracker', (await get('/api/wiki', lgA.cookie)).status === 401);
+  // TODO 9 B4: Admin membuka wiki per dunia (pilih dari /admin); tanpa dunia terpilih = kosong.
+  const awr = await get('/api/wiki', lgA.cookie);
+  const aw = await awr.json();
+  check('Admin tanpa dunia terpilih: wiki kosong', awr.status === 200 && aw.world === null && aw.tree[0].children.length === 0, JSON.stringify(aw).slice(0, 200));
 
   // ===== DM membuat campaign baru =====
   const dm1 = await t.as(codes.DM);

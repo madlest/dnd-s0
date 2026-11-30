@@ -31,6 +31,7 @@ function campaignCard(c) {
     el('div', { class: 'admin-actions' },
       el('button', { type: 'button', class: 'small', onclick: () => send('dmCodeAdd', { id: c.id }) }, '+ Kode DM'),
       el('button', { type: 'button', class: 'small', title: 'Keluar dari Admin lalu masuk dengan kode DM ini', onclick: () => switchCode(c.dmCodes[0]) }, 'Masuk sebagai DM'),
+      c.world ? el('a', { class: 'button small ghost', href: `/wiki?dunia=${c.world.id}`, title: `Baca & edit wiki dunia "${c.world.name}" (dipakai semua campaign di dunia itu)` }, '📖 Wiki dunia ini') : '',
       c.archived
         ? el('button', { type: 'button', class: 'small', onclick: () => send('campaignEdit', { id: c.id, archived: false }) }, 'Pulihkan')
         : twoClick('Arsipkan', 'Yakin? Semua kodenya berhenti', 'ghost danger small', () => send('campaignEdit', { id: c.id, archived: true }))));

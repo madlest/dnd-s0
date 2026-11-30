@@ -142,6 +142,13 @@ app.get('/api/me', (req, res) => {
 });
 
 // ===== Wiki (baca note HackMD di tracker) =====
+const WIKI_WORLD_COOKIE = 'wikiw';
+/** Wiki: Pemain, DM, dan Admin (Admin memilih dunia dari /admin). */
+function wikiUser(req, res) {
+  const user = whoIs(readCookie(req.headers.cookie, COOKIE_NAME));
+  if (!user || !SOCKET_ROLES.has(user.role)) { res.status(401).json({ error: 'Belum login.' }); return null; }
+  return user;
+}
 /** Pemain & DM saja. */
 function trackerUser(req, res) {
   const user = whoIs(readCookie(req.headers.cookie, COOKIE_NAME));
@@ -152,18 +159,25 @@ function trackerUser(req, res) {
  * Penonton wiki: dunia campaign-nya + karakter (pemain) atau DM. Semua penyaringan visibilitas memakai ini.
  * DM yang memakai "Lihat sebagai pemain" tetap DM di wiki (wiki dibuka di tab sendiri).
  */
-function wikiViewer(user) {
+function wikiViewer(user, req) {
+  // Admin (TODO 9 tahap B4): dunia yang dipilih di /admin (cookie wikiw, dipasang /wiki?dunia=N); melihat & mengedit
+  // seperti DM, termasuk note khusus campaign mana pun di dunia itu; tidak membuka kunci (tidak punya campaign).
+  if (user.role === 'Admin') {
+    const w = Number(readCookie(req && req.headers.cookie, WIKI_WORLD_COOKIE));
+    return stmt.worldAll.all().some((x) => x.id === w) ? { worldId: w, campaignId: null, charId: null, dm: true, admin: true } : null;
+  }
   if (user.campaign_id == null) return null;
   return { worldId: defs.worldOfCampaign(user.campaign_id), campaignId: user.campaign_id, charId: user.role === 'Pemain' ? user.char_id : null, dm: user.role === 'DM' };
 }
 
 app.get('/api/wiki', async (req, res) => {
-  const user = trackerUser(req, res);
+  const user = wikiUser(req, res);
   if (!user) return;
   res.setHeader('Cache-Control', 'no-store');
-  const v = wikiViewer(user);
+  const v = wikiViewer(user, req);
   try {
-    res.json({ role: user.role, tree: v ? await wiki.tree(v) : [{ title: null, children: [] }] });
+    const world = v ? stmt.worldAll.all().find((x) => x.id === v.worldId) : null;
+    res.json({ role: user.role, world: world ? world.name : null, tree: v ? await wiki.tree(v) : [{ title: null, children: [] }] });
   } catch (err) {
     res.status(502).json({ role: user.role, tree: [], error: err.name === 'TimeoutError' ? 'Wiki tidak menjawab.' : err.message });
   }
@@ -171,19 +185,19 @@ app.get('/api/wiki', async (req, res) => {
 
 // Isi semua catatan per bagian + tag, untuk pencarian & filter tag di browser (tanpa Extra Skill, blok DM/terkunci).
 app.get('/api/wiki-index', async (req, res) => {
-  const user = trackerUser(req, res);
+  const user = wikiUser(req, res);
   if (!user) return;
   res.setHeader('Cache-Control', 'no-store');
-  const v = wikiViewer(user);
+  const v = wikiViewer(user, req);
   res.json({ pages: v ? await wiki.index(v) : [] });
 });
 
 app.get('/api/wiki/:id', async (req, res) => {
-  const user = trackerUser(req, res);
+  const user = wikiUser(req, res);
   if (!user) return;
-  const v = wikiViewer(user);
+  const v = wikiViewer(user, req);
   const p = v ? await wiki.page(req.params.id, v) : { status: 404, error: 'Campaign ini belum punya wiki.' };
-  if (p.status === 200 && v.dm) {
+  if (p.status === 200 && v.dm && !v.admin) {
     // DM-ONLY: karakter campaign ini untuk tombol "Buka untuk…".
     p.chars = stmt.activeChars.all(user.campaign_id).map((c) => ({ id: c.id, name: c.char_name || c.id }));
   }
@@ -198,8 +212,8 @@ require('./wiki-edit-api').mount({
   app,
   editorOf(req, res) {
     const user = whoIs(readCookie(req.headers.cookie, COOKIE_NAME));
-    if (!user || user.role !== 'DM') { res.status(user ? 403 : 401).json({ error: user ? 'Hanya DM yang bisa mengedit wiki.' : 'Belum login.' }); return null; }
-    const viewer = wikiViewer(user);
+    if (!user || !['DM', 'Admin'].includes(user.role)) { res.status(user ? 403 : 401).json({ error: user ? 'Hanya DM / Admin yang bisa mengedit wiki.' : 'Belum login.' }); return null; }
+    const viewer = wikiViewer(user, req);
     if (!viewer) { res.status(404).json({ error: 'Campaign ini belum punya dunia.' }); return null; }
     return { user, viewer, author: authorOf(user) };
   },
@@ -208,9 +222,9 @@ require('./wiki-edit-api').mount({
 });
 // Panel kanan wiki: komentar & bookmark (TODO 9 tahap B3). Pemain & DM (penyaringan di wiki-notes.js).
 require('./wiki-notes').mount(app, (req, res) => {
-  const user = trackerUser(req, res);
+  const user = wikiUser(req, res);
   if (!user) return null;
-  const viewer = wikiViewer(user);
+  const viewer = wikiViewer(user, req);
   if (!viewer) { res.status(404).json({ error: 'Campaign ini belum punya wiki.' }); return null; }
   return { user, viewer };
 });
@@ -260,7 +274,17 @@ const PUBLIC = path.join(__dirname, '..', 'public');
 app.get('/', (req, res) => res.sendFile(path.join(PUBLIC, 'index.html')));
 app.get('/pemain', (req, res) => res.sendFile(path.join(PUBLIC, 'player.html')));
 app.get('/dm', (req, res) => res.sendFile(path.join(PUBLIC, 'dm.html')));
-app.get('/wiki', (req, res) => res.sendFile(path.join(PUBLIC, 'wiki.html')));
+app.get('/wiki', (req, res) => {
+  // Admin membuka wiki satu dunia dari /admin: /wiki?dunia=N → ingat dunia itu (cookie), lalu halaman wiki biasa.
+  const user = req.query.dunia ? whoIs(readCookie(req.headers.cookie, COOKIE_NAME)) : null;
+  if (user && user.role === 'Admin' && stmt.worldAll.all().some((w) => w.id === Number(req.query.dunia))) {
+    const parts = [`${WIKI_WORLD_COOKIE}=${Number(req.query.dunia)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${60 * 60 * 24 * SESSION_DAYS}`];
+    if (COOKIE_SECURE) parts.push('Secure');
+    res.setHeader('Set-Cookie', parts.join('; '));
+    return res.redirect('/wiki');
+  }
+  res.sendFile(path.join(PUBLIC, 'wiki.html'));
+});
 app.get('/admin', (req, res) => res.sendFile(path.join(PUBLIC, 'admin.html')));
 // no-cache: browser selalu cek versi terbaru ke server (cukup refresh biasa / F5).
 app.use(express.static(PUBLIC, { index: false, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));

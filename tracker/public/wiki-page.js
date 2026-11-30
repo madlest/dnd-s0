@@ -385,7 +385,7 @@ const post = async (url, body) => {
   return { ok: r.ok, data: await r.json().catch(() => ({})) };
 };
 function renderEditorTools() {
-  const dm = list.role === 'DM';
+  const dm = list.role === 'DM' || list.role === 'Admin';
   $('editorTools').hidden = !dm;
   if (!dm) return;
   const n = allPages().filter((p) => p.hackmd).length;
@@ -427,7 +427,12 @@ async function init() {
   if (r.status === 401) { location.replace('/'); return; }
   list = await r.json();
   renderEditorTools();
-  $('back').href = list.role === 'DM' ? '/dm' : '/pemain';
+  $('back').href = list.role === 'DM' ? '/dm' : list.role === 'Admin' ? '/admin' : '/pemain';
+  if (list.role === 'Admin') { // Admin: wiki satu dunia (dipilih di /admin)
+    campName = list.world ? `dunia ${list.world}` : '';
+    $('wikiTitle').textContent = list.world ? `Wiki — dunia ${list.world}` : 'Wiki';
+    if (!list.world) $('pages').replaceChildren(el('li', { class: 'muted small' }, 'Pilih dunia dari halaman Admin (tombol 📖 Wiki).'));
+  }
   if (window.matchMedia('(max-width: 720px)').matches) $('tocBox').open = false; // HP: daftar isi terlipat
   const first = allPages().find((p) => !p.data) || allPages()[0];
   if (!parseHash().id && first) { location.replace(pageHref(first.id)); }
@@ -566,7 +571,9 @@ function renderPanel() {
     : [el('li', { class: 'muted small' }, 'Belum ada. Tekan 📌 di halaman atau judul bagian.')]));
   $('wpFavs').replaceChildren(...(panel.favs.length ? panel.favs.map((b) => markItem(b, 'fav'))
     : [el('li', { class: 'muted small' }, 'Belum ada. Tekan ☆ di halaman atau judul bagian.')]));
-  const rec = recentList().filter((r) => r.id !== loadedId).slice(0, 6);
+  // Hanya halaman yang bisa dibuka orang yang sedang login (HP/laptop bisa dipakai bergantian DM & pemain).
+  const known = new Set(allPages().map((p) => p.id));
+  const rec = recentList().filter((r) => r.id !== loadedId && known.has(r.id)).slice(0, 6);
   $('wpRecent').replaceChildren(...(rec.length ? rec.map((r) => {
     const a = el('a', { href: pageHref(r.id) }, r.title || r.id);
     a.addEventListener('click', () => { restoreY = r.y || 0; });
