@@ -777,6 +777,26 @@ header.top > div:first-child { display: flex; align-items: center; gap: 10px; fl
 .wiki-toc .toc-leaf > a { margin-left: 1em; }
 .wiki-content .wiki-toc-inline { border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); padding: 8px 12px; margin: 10px 0; }
 .wiki-content .wiki-toc-inline .section-title { margin-top: 0; }
+/* Daftar isi di halaman (kartu bernomor) */
+.wiki-content .wiki-toc-inline.has-card { border: 0; background: none; padding: 0; }
+.toc-card { margin: 12px 0 16px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 10px; background: var(--panel-2); padding: 10px 14px 12px; }
+.toc-card > summary { display: flex; align-items: center; gap: 0; cursor: pointer; list-style: none; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text); }
+.toc-card > summary::-webkit-details-marker { display: none; }
+.toc-card > summary .ic { color: var(--accent); }
+.toc-card > summary::after { content: '▾'; margin-left: 8px; color: var(--muted); font-size: 11px; transition: transform .15s; }
+.toc-card:not([open]) > summary::after { transform: rotate(-90deg); }
+.toc-count { margin-left: auto; order: 2; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.toc-card[open] > summary { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.toc-card-list, .toc-card-sub { list-style: none; margin: 0; padding: 0; }
+.toc-cols .toc-card-list { columns: 2 240px; column-gap: 20px; }
+.toc-card-list > li { break-inside: avoid; padding: 1px 0; }
+.wiki-content .toc-card a { display: flex; align-items: baseline; gap: 8px; padding: 4px 8px; border-radius: 6px; color: var(--text); text-decoration: none; line-height: 1.35; }
+.wiki-content .toc-card a:hover { background: var(--panel-3); color: var(--accent); }
+.toc-card .toc-main { font-weight: 600; }
+.toc-card .toc-num { flex: none; min-width: 1.6em; font-size: 12px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.toc-card-sub { margin: 0 0 4px 22px; border-left: 1px solid var(--border); }
+.toc-card .toc-subl { font-size: 14px; color: var(--muted); padding-top: 2px; padding-bottom: 2px; }
+.toc-card .toc-subl .toc-num { color: var(--faint); font-weight: 600; min-width: 2.2em; }
 .wiki-content .wiki-toc a { color: inherit; }
 .wiki-content [id^="h-"] { scroll-margin-top: calc(var(--header-h, 56px) + 12px); }
 .wiki-content .flash { animation: wiki-flash 1.6s ease-out; border-radius: 4px; }

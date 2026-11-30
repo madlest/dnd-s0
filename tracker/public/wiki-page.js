@@ -71,6 +71,33 @@ function buildToc(headings, pageId) {
   return el('ul', { class: 'wiki-toc' }, ...root.children.map((c) => item(c, 0)));
 }
 
+/**
+ * Daftar isi di dalam halaman (tempat [TOC]): kartu bernomor (1, 2 … / 1.1, 1.2 …), dua tingkat, dua kolom di layar lebar.
+ * Kalau seluruh catatan berada di bawah satu judul utama, anak-anaknya yang jadi daftar.
+ */
+function buildInlineToc(headings, pageId) {
+  if (!headings || !headings.length) return null;
+  const root = { children: [] };
+  const stack = [{ level: 0, node: root }];
+  for (const h of headings) {
+    while (stack[stack.length - 1].level >= h.level) stack.pop();
+    const node = { h, children: [] };
+    stack[stack.length - 1].node.children.push(node);
+    stack.push({ level: h.level, node });
+  }
+  const top = root.children.length === 1 && root.children[0].children.length ? root.children[0].children : root.children;
+  const link = (n, num, cls) => el('a', { href: pageHref(pageId, n.h.id), class: cls }, el('span', { class: 'toc-num' }, num), el('span', { class: 'toc-text' }, n.h.text));
+  const list = el('ol', { class: 'toc-card-list' }, ...top.map((n, i) => el('li', {},
+    link(n, String(i + 1), 'toc-main'),
+    n.children.length ? el('ol', { class: 'toc-card-sub' }, ...n.children.map((c, j) => el('li', {}, link(c, `${i + 1}.${j + 1}`, 'toc-subl')))) : '')));
+  const subCount = top.reduce((s, n) => s + n.children.length, 0);
+  const d = el('details', { class: 'toc-card', open: true },
+    el('summary', {}, ...ic('list', 'Daftar isi'), el('span', { class: 'toc-count' }, `${top.length} bagian${subCount ? ` · ${subCount} sub-bagian` : ''}`)),
+    list);
+  if (top.length >= 6) d.classList.add('toc-cols');
+  return d;
+}
+
 /** Lompat ke bagian: buka semua lipatan di atasnya, gulir, lalu sorot sebentar. */
 function goToAnchor(anchor) {
   if (!anchor) return;
@@ -360,8 +387,8 @@ async function show(id, anchor = '') {
   $('toc').replaceChildren(...(toc ? [toc] : []));
   $('tocBox').hidden = !toc;
   box.querySelectorAll('.wiki-toc-inline').forEach((slot) => {
-    const t = buildToc(data.toc, id);
-    if (t) slot.replaceChildren(el('div', { class: 'section-title' }, 'Daftar isi'), t);
+    const t = buildInlineToc(data.toc, id);
+    if (t) { slot.replaceChildren(t); slot.classList.add('has-card'); }
   });
   renderTagBar();
   goToAnchor(anchor);
