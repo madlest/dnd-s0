@@ -1268,11 +1268,13 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 .we-split.mode-live .we-write { max-width: 980px; width: 100%; justify-self: center; }
 .we-split.not-stored .we-preview { display: block !important; }
 .we-tabs[hidden], .we-modebar[hidden] { display: none !important; }
-.we-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; align-items: start; }
+.we-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 10px; align-items: start; }
 .we-split.not-stored { grid-template-columns: minmax(0, 1fr); }
 .we-split.not-stored .we-write { display: none; }
 .we-pane { min-width: 0; }
-.we-toolbar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 8px; }
+.we-toolbar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 10px 0 0; }
+.we-toolbar[hidden] { display: none; }
+.we-toolbar.mode-live { max-width: 980px; margin-left: auto; margin-right: auto; }
 .we-toolbar button { min-height: 32px; padding: 2px 9px; }
 .we-toolbar .tb-icon { padding: 2px 7px; }
 .we-toolbar { position: relative; }

@@ -79,37 +79,60 @@ function initLineNumbers() {
 // Patokan = judul bagian (# … ######) yang dipasangkan berurutan dengan judul di pratinjau; di antara dua patokan
 // posisinya diinterpolasi (tinggi kotak/tabel/lore berbeda tetap pas). Pilihan di localStorage 'wikiEdit.sync' (bawaan: nyala).
 let scrollLead = 'editor'; // pane yang terakhir digulir pengguna
-let syncLock = 0;          // waktu sampai gulir "buatan" diabaikan (supaya tidak saling memantul)
+const syncExpect = new Map(); // elemen → posisi gulir yang KITA pasang (event gulir di posisi itu = buatan, diabaikan)
 const syncOn = () => localStorage.getItem('wikiEdit.sync') !== '0';
-/** Judul di sumber: nomor baris (1..) — di luar blok kode & di luar :::spoiler (isinya terlipat di pratinjau). */
+/** Teks judul untuk dicocokkan: tanpa format markdown, huruf kecil, spasi rapat. */
+const headKey = (t) => String(t)
+  .replace(/\[\[([^\]|]*)\|([^\]]*)\]\]/g, '$2').replace(/\[\[([^\]]*)\]\]/g, (a, x) => x.replace(/^[a-z]+\s*:\s*/i, '').replace(/#.*$/, ''))
+  .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/:ic-[a-z0-9-]+:/g, '').replace(/\{\{[^}]*\}\}/g, '')
+  .replace(/[*_~=+`#]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+/** Judul di sumber: { line, key } — di luar blok kode, komentar <!-- -->, <style>, dan :::spoiler (isinya terlipat di pratinjau). */
 function sourceHeadings(text) {
   const out = [];
   let fence = null;
   let spoiler = 0;
+  let comment = false;
+  let style = false;
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i++) {
-    const l = lines[i];
+    let l = lines[i];
     const f = /^\s*(`{3,}|~{3,})/.exec(l);
-    if (f) { if (!fence) fence = f[1][0]; else if (f[1][0] === fence) fence = null; continue; }
+    if (!comment && !style && f) { if (!fence) fence = f[1][0]; else if (f[1][0] === fence) fence = null; continue; }
     if (fence) continue;
+    if (comment) { const e = l.indexOf('-->'); if (e < 0) continue; comment = false; l = l.slice(e + 3); }
+    l = l.replace(/<!--[\s\S]*?-->/g, '');
+    if (l.includes('<!--')) { comment = true; l = l.slice(0, l.indexOf('<!--')); }
+    if (/^\s*<style[\s>]/i.test(l)) style = true;
+    if (style) { if (/<\/style>/i.test(l)) style = false; continue; }
     if (/^\s*:::\s*spoiler\b/i.test(l)) { spoiler++; continue; }
     if (spoiler && /^\s*:::\s*$/.test(l)) { spoiler--; continue; }
-    if (!spoiler && /^#{1,6}\s+\S/.test(l)) out.push(i + 1);
+    const m = /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(l);
+    if (!spoiler && m) out.push({ line: i + 1, key: headKey(m[1]) });
   }
   return out;
 }
-/** Pasangan posisi [y editor, y pratinjau] dari atas sampai bawah. */
+/**
+ * Pasangan posisi [y editor, y pratinjau] dari atas sampai bawah. Judul dipasangkan menurut TEKSNYA (berurutan, mencari ke depan),
+ * jadi judul yang hanya ada di satu sisi (komentar, :::dm yang disembunyikan, setext, dll.) tidak menggeser pasangan lain.
+ */
 function scrollAnchors() {
   const view = ed.view;
   const pane = $('previewPane');
   const paneTop = pane.getBoundingClientRect().top - pane.scrollTop;
-  const heads = [...$('preview').querySelectorAll('h1, h2, h3, h4, h5, h6')].filter((h) => h.offsetParent && !h.closest('details:not([open]), .wiki-toc-inline'));
+  const heads = [...$('preview').querySelectorAll('h1, h2, h3, h4, h5, h6')].filter((h) => h.offsetParent && !h.closest('details:not([open]), .wiki-toc-inline'))
+    .map((h) => ({ el: h, key: headKey(h.textContent) }));
   const src = sourceHeadings(view.state.doc.toString());
-  const headH = ($('previewPane').querySelector('.we-preview-head')?.offsetHeight || 0) - 4;
+  const headH = (pane.querySelector('.we-preview-head')?.offsetHeight || 0) - 4;
+  const pad = (view.documentPadding && view.documentPadding.top) || 0;
   const pairs = [[0, 0]];
-  for (let i = 0; i < Math.min(src.length, heads.length); i++) {
-    const ey = view.lineBlockAt(view.state.doc.line(src[i]).from).top + ((view.documentPadding && view.documentPadding.top) || 0);
-    const py = heads[i].getBoundingClientRect().top - paneTop - headH; // judul tepat di bawah kepala pratinjau yang menempel
+  let j = 0;
+  for (const s of src) {
+    let k = j;
+    while (k < heads.length && heads[k].key !== s.key) k++;
+    if (k >= heads.length) continue; // judul ini tidak ada di pratinjau
+    j = k + 1;
+    const ey = view.lineBlockAt(view.state.doc.line(s.line).from).top + pad;
+    const py = heads[k].el.getBoundingClientRect().top - paneTop - headH; // judul tepat di bawah kepala pratinjau yang menempel
     if (ey >= pairs[pairs.length - 1][0] && py >= pairs[pairs.length - 1][1]) pairs.push([ey, py]);
   }
   pairs.push([Math.max(view.contentHeight, pairs[pairs.length - 1][0] + 1), Math.max(pane.scrollHeight, pairs[pairs.length - 1][1] + 1)]);
@@ -134,21 +157,29 @@ function syncScroll(lead, again) {
   const pane = $('previewPane');
   if (!pane.offsetParent || !sc.offsetParent) return; // HP: salah satu pane tersembunyi
   const pairs = scrollAnchors();
-  syncLock = Date.now() + 120;
+  const setTop = (node, y) => {
+    const before = node.scrollTop;
+    node.scrollTop = y;
+    if (Math.abs(node.scrollTop - before) >= 1) syncExpect.set(node, node.scrollTop); // akan memicu event gulir
+  };
   // Ujung atas/bawah persis ikut (judul terakhir sering tidak sampai bawah).
   if (lead === 'editor') {
     const atEnd = sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2;
-    pane.scrollTop = atEnd ? pane.scrollHeight : mapY(pairs, sc.scrollTop, 0);
+    setTop(pane, atEnd ? pane.scrollHeight : mapY(pairs, sc.scrollTop, 0));
   } else {
     const atEnd = pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2;
-    sc.scrollTop = atEnd ? sc.scrollHeight : mapY(pairs, pane.scrollTop, 1);
+    setTop(sc, atEnd ? sc.scrollHeight : mapY(pairs, pane.scrollTop, 1));
     // Baris editor di luar layar tingginya baru perkiraan → setelah digambar, hitung sekali lagi dengan ukuran sebenarnya.
     if (!atEnd && !again) requestAnimationFrame(() => requestAnimationFrame(() => { if (scrollLead === 'preview') syncScroll('preview', true); }));
   }
 }
 let syncFrame = 0;
-function onPaneScroll(lead) {
-  if (Date.now() < syncLock) return; // gulir buatan dari sisi lain
+function onPaneScroll(lead, node) {
+  if (syncExpect.has(node)) { // gulir buatan dari sisi lain → abaikan (sekali)
+    const y = syncExpect.get(node);
+    syncExpect.delete(node);
+    if (Math.abs(node.scrollTop - y) <= 2) return;
+  }
   scrollLead = lead;
   cancelAnimationFrame(syncFrame);
   syncFrame = requestAnimationFrame(() => syncScroll(lead));
@@ -159,8 +190,8 @@ function initScrollSync() {
     try { localStorage.setItem('wikiEdit.sync', e.target.checked ? '1' : '0'); } catch { /* abaikan */ }
     if (e.target.checked) syncScroll('editor');
   });
-  ed.view.scrollDOM.addEventListener('scroll', () => onPaneScroll('editor'), { passive: true });
-  $('previewPane').addEventListener('scroll', () => onPaneScroll('preview'), { passive: true });
+  ed.view.scrollDOM.addEventListener('scroll', () => onPaneScroll('editor', ed.view.scrollDOM), { passive: true });
+  $('previewPane').addEventListener('scroll', () => onPaneScroll('preview', $('previewPane')), { passive: true });
 }
 function schedulePreview() {
   if (viewing) return; // sedang melihat versi lain
@@ -409,7 +440,8 @@ function setMode(next, remember = true) {
   }
   if (ed) {
     ed.setLive(mode === 'live');
-    $('toolbar').hidden = mode === 'view';
+    $('toolbar').hidden = mode === 'view' || $('split').classList.contains('not-stored');
+    $('toolbar').classList.toggle('mode-live', mode === 'live');
     if (mode !== 'view') requestAnimationFrame(() => ed.view.requestMeasure());
   }
   if (remember) { try { localStorage.setItem('wikiEdit.mode', mode); } catch { /* abaikan */ } }
@@ -464,6 +496,7 @@ async function load() {
   } else ed.setText(data.stored ? data.body : '');
   $('split').classList.toggle('not-stored', !data.stored); // belum dipindah: hanya pratinjau
   document.querySelector('.we-modebar').hidden = !data.stored;
+  $('toolbar').hidden = !data.stored || mode === 'view';
   viewing = null;
   $('previewBack').hidden = true;
   if (data.stored) preview().then(() => { // pratinjau ikut ke bagian yang sama
