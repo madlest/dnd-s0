@@ -29,7 +29,11 @@ function downloadUrl(link) {
  * @param {number} [o.minRatio] batas turun jumlah skill (0.5 = boleh turun sampai setengah)
  */
 function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
-  const status = { enabled: true, url, lastCheck: null, lastOk: null, error: null, warnings: [], counts: null };
+  const status = { enabled: true, url, lastCheck: null, lastOk: null, error: null, warnings: [], counts: null, owner: 'hackmd' };
+  // TODO 9 tahap B2: setelah "Pindahkan ke tracker", isi Class Lists disimpan & diedit di tracker (kv classlist_owner =
+  // 'tracker'); HackMD tidak dibaca lagi. Riwayat di wiki_revisions (doc "classlist:<dunia pertama>").
+  const owned = () => kvGet.get('classlist_owner')?.value === 'tracker';
+  if (owned()) status.owner = 'tracker';
   let timer = null;
   let running = false;
 
@@ -54,6 +58,11 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
   }
 
   async function refresh() {
+    if (owned()) { // disimpan di tracker: tidak ada yang diambil
+      status.lastCheck = status.lastOk = new Date().toISOString();
+      status.error = null;
+      return false;
+    }
     if (running) return false;
     running = true;
     status.lastCheck = new Date().toISOString();
@@ -92,7 +101,82 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
     return changed;
   }
 
+  /** Hasil baca teks Class Lists + pemeriksaan yang sama dengan saat mengambil dari HackMD. */
+  function check(text, { force = false } = {}) {
+    if (/^\s{0,3}#{1,6}\s+extra\s*skills?\b/im.test(text)) {
+      throw new ClassListError('Bagian "Extra Skill" tidak boleh ditulis di Class Lists (spoiler). Isi Extra Skill di tab ExtraSkill Sheet.');
+    }
+    const parsed = parseClassList(text);
+    const data = { classes: parsed.classes, skills: parsed.skills, boosts: parsed.boosts, feats: parsed.feats };
+    if (!data.classes.length || !data.skills.length) throw new ClassListError('Tidak ada class/skill yang terbaca. Cek format judul (# Melee → ## Nama → ### Skills → #### Slot: Nama (X MP)).');
+    if (!force && good && data.skills.length < good.skills.length * minRatio) {
+      throw new ClassListError(`Jumlah skill turun drastis (${good.skills.length} → ${data.skills.length}). Kalau memang disengaja, centang "Saya yakin" lalu simpan lagi.`, 'drop');
+    }
+    return { data, warnings: parsed.warnings };
+  }
+  const docKey = () => `classlist:${require('./skills').firstWorldId()}`;
+  const version = () => Number(kvGet.get('classlist_version')?.value || 0);
+
+  /**
+   * Simpan teks Class Lists dari editor tracker = versi baru + aturan langsung dipakai (class/skill di database ikut).
+   * base ≠ versi sekarang → ConflictError (wiki-db).
+   */
+  function saveText(text, { base, author = '', note = '', force = false } = {}) {
+    const wikiDb = require('./wiki-db');
+    const body = String(text ?? '');
+    if (body.length > 500000) throw new ClassListError('Isi terlalu panjang.');
+    const cur = version();
+    if (Number(base ?? cur) !== cur) {
+      throw new wikiDb.ConflictError({ version: cur, title: 'Class Lists', body: kvGet.get('classlist_raw')?.value ?? '', ...lastAuthor() });
+    }
+    const { data, warnings } = check(body, { force });
+    if (owned() && body === kvGet.get('classlist_raw')?.value) return { version: cur, unchanged: true, warnings, counts: countsOf(data) };
+    const v = cur + 1;
+    db.transaction(() => {
+      wikiDb.q.revAdd.run(docKey(), v, 'Class Lists', body, String(author).slice(0, 60), String(note).slice(0, 120));
+      kvSet.run('classlist_version', String(v));
+      kvSet.run('classlist_raw', body);
+      kvSet.run('classlist', JSON.stringify(data));
+      kvSet.run('classlist_owner', 'tracker');
+    })();
+    const changed = JSON.stringify(data) !== JSON.stringify(good);
+    good = data;
+    rules.setClassListOverride(data);
+    Object.assign(status, { owner: 'tracker', warnings: warnings.slice(0, 50), counts: countsOf(data), error: null, lastOk: new Date().toISOString() });
+    if (changed) onChange();
+    return { version: v, unchanged: false, warnings, counts: countsOf(data) };
+  }
+  function lastAuthor() {
+    const r = require('./wiki-db').q.revLast.get(docKey());
+    return r ? { updatedBy: r.author, updatedAt: r.created_at } : {};
+  }
+
+  /** Pindahkan sekali dari HackMD: versi terbaru (atau yang tersimpan kalau HackMD tidak menjawab), tanpa Extra Skill. */
+  async function moveToTracker(author) {
+    if (owned()) throw new ClassListError('Class Lists sudah disimpan di tracker.');
+    let text = null;
+    try {
+      const r = await fetch(downloadUrl(url), { redirect: 'follow', signal: AbortSignal.timeout(15000) });
+      const t = r.ok ? await r.text() : '';
+      if (t && !/^\s*<!doctype html/i.test(t)) text = t;
+    } catch { /* pakai versi tersimpan */ }
+    text = text ?? kvGet.get('classlist_raw')?.value;
+    if (!text) throw new ClassListError('Note Class Lists belum pernah terbaca dari HackMD.');
+    const { noteWithoutExtra } = require('./classlist-export');
+    return saveText(noteWithoutExtra(text), { base: version(), author, note: 'Dipindah dari HackMD', force: true });
+  }
+
+  /** Kembali membaca HackMD (riwayat di tracker tetap disimpan). */
+  async function backToHackmd() {
+    if (!owned()) throw new ClassListError('Class Lists memang dibaca dari HackMD.');
+    db.prepare('DELETE FROM kv WHERE key = ?').run('classlist_owner');
+    status.owner = 'hackmd';
+    return refresh();
+  }
+
   return {
+    owned, check, saveText, moveToTracker, backToHackmd, docKey, version, lastAuthor,
+    doc: () => ({ text: kvGet.get('classlist_raw')?.value ?? '', version: version(), owned: owned(), url, ...lastAuthor() }),
     refresh,
     start(ms = 30 * 60 * 1000) { if (!timer) timer = setInterval(refresh, ms); },
     stop() { clearInterval(timer); timer = null; },
@@ -102,8 +186,12 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
   };
 }
 
+class ClassListError extends Error {
+  constructor(msg, code) { super(msg); this.code = code || null; }
+}
+
 function countsOf(d) {
   return { classes: d.classes.length, skills: d.skills.length, boosts: d.boosts.length, feats: d.feats.length };
 }
 
-module.exports = { createClassListSource, downloadUrl };
+module.exports = { createClassListSource, downloadUrl, ClassListError };

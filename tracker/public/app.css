@@ -1219,3 +1219,4 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 }
 .wiki-editor-tools { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
 .wiki-editor-tools button { text-align: left; }
+.we-force { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; color: var(--hp); }

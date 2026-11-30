@@ -204,6 +204,7 @@ require('./wiki-edit-api').mount({
     return { user, viewer, author: authorOf(user) };
   },
   changed: (worldId) => broadcastWorld(worldId),
+  classList: () => classList,
 });
 app.get('/wiki-edit', (req, res) => res.sendFile(path.join(PUBLIC, 'wiki-edit.html')));
 
@@ -614,6 +615,7 @@ let codes = null;
 if (CLASSLIST_URL) {
   const { createClassListSource } = require('./classlist-source');
   classList = createClassListSource({ url: CLASSLIST_URL, onChange: broadcastAll });
+  wiki.setClassList(classList); // Class Lists bisa dipindah & diedit di tracker (TODO 9 tahap B2)
   // Tiap 30 menit (keputusan pemilik repo 2026-11-29); DM bisa menekan "Segarkan sekarang" kapan saja.
   classList.refresh().finally(() => classList.start(Number(process.env.CLASSLIST_MS || 30 * 60 * 1000)));
   console.log('Class Lists dibaca dari note (tiap 30 menit).');

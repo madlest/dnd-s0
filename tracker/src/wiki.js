@@ -373,6 +373,14 @@ const LOCKED_HTML = '<div class="wiki-locked">??? <span>Bagian ini belum terbuka
 const cache = new Map(); // id → { at, text }
 const HACKMD_CACHE_MS = Number(process.env.HACKMD_CACHE_MS ?? 2 * 60 * 1000);
 
+// ===== Class Lists (TODO 9 tahap B2) =====
+// Note di daftar wiki yang link-nya = CLASSLIST_URL menampilkan Class Lists milik tracker setelah dipindah.
+let classList = null;
+/** Dipasang server.js: sumber Class Lists (classlist-source.js), atau null kalau CLASSLIST_URL kosong. */
+function setClassList(src) { classList = src; }
+const clUrl = () => (classList ? wikiDb.noteRef(classList.status().url)?.url || null : null);
+const isClassListNote = (meta) => !!(classList && meta && meta.noteId && clUrl() && (meta.aliases || []).includes(clUrl()));
+
 /** Isi note HackMD terbaru (tanpa simpanan; untuk "Pindahkan ke tracker"). */
 async function fetchFresh(meta) {
   cache.delete(meta.id);
@@ -521,6 +529,7 @@ async function sourceOf(meta) {
   if (meta.id === EXTRA_PAGE.id) return { text: extraMarkdown(meta.list), stale: false };
   if (meta.id === GUIDE_PAGE.id) return { text: guideText(), stale: false };
   if (meta.stored) return { text: wikiDb.q.one.get(meta.id)?.body_md ?? '', stale: false }; // isi di tracker (tahap B)
+  if (isClassListNote(meta) && classList.owned()) return { text: classList.doc().text, stale: false }; // Class Lists di tracker (B2)
   return fetchPage(meta);
 }
 
@@ -539,7 +548,7 @@ async function tree(viewer) {
       ...(p.locked ? { locked: true } : {}),
       ...(viewer.dm && p.visibility !== 'semua' ? { visibility: p.visibility } : {}),
       ...(viewer.dm && p.campaignId != null ? { campaign: p.campaign } : {}),
-      ...(viewer.dm && !p.stored && p.src ? { hackmd: true, folder: p.folder } : viewer.dm ? { folder: p.folder } : {}),
+      ...(viewer.dm && !p.stored && p.src && !(isClassListNote(p) && classList.owned()) ? { hackmd: true, folder: p.folder } : viewer.dm ? { folder: p.folder } : {}),
     });
   }
   if (ex) {
@@ -642,8 +651,13 @@ async function page(id, viewer) {
       // Item/Status/Bestiary: tab Data dashboard DM; karakter: kartu di dashboard DM.
       let editUrl = null; let editLabel = '';
       if (viewer.dm && /^class|^skill/.test(meta.data)) {
-        editUrl = process.env.CLASSLIST_URL ? process.env.CLASSLIST_URL.replace(/\/download$/, '') : null;
-        editLabel = '✏️ Edit (Class Lists)';
+        if (classList && classList.owned()) { // Class Lists di tracker (tahap B2) → editor, langsung ke class itu
+          editUrl = `/wiki-edit#classlist${meta.name ? `/${encodeURIComponent(meta.name)}` : ''}`;
+          editLabel = '✏️ Edit (Class Lists)';
+        } else {
+          editUrl = process.env.CLASSLIST_URL ? process.env.CLASSLIST_URL.replace(/\/download$/, '') : null;
+          editLabel = '✏️ Edit (Class Lists di HackMD)';
+        }
       } else if (viewer.dm) { editUrl = '/dm'; editLabel = /^char/.test(meta.data) ? '✏️ Edit di dashboard' : '✏️ Edit di tab Data'; }
       return { status: 200, id, title: meta.title, html: b.html, unresolved: [], toc: b.toc, tags: b.tags, head: b.head, data: true, editUrl, editLabel, stale: false };
     }
@@ -657,7 +671,10 @@ async function page(id, viewer) {
     const out = { status: 200, id, title: meta.title, html, unresolved, toc, tags: parseTags(text), editUrl: null, stale };
     if (viewer.dm && meta.noteId) {
       // Halaman tracker → editor tracker; note HackMD → HackMD + tombol "Pindahkan ke tracker" (sekali).
-      if (meta.stored) Object.assign(out, { editUrl: `/wiki-edit#${encodeURIComponent(meta.noteId)}`, editLabel: '✏️ Edit', stored: true, version: meta.version, updatedBy: meta.updatedBy, updatedAt: meta.updatedAt });
+      if (isClassListNote(meta)) {
+        if (classList.owned()) Object.assign(out, { editUrl: '/wiki-edit#classlist', editLabel: '✏️ Edit', stored: true, version: classList.version() });
+        else Object.assign(out, { editUrl: meta.edit || null, editLabel: 'Edit di HackMD', canMove: true });
+      } else if (meta.stored) Object.assign(out, { editUrl: `/wiki-edit#${encodeURIComponent(meta.noteId)}`, editLabel: '✏️ Edit', stored: true, version: meta.version, updatedBy: meta.updatedBy, updatedAt: meta.updatedAt });
       else Object.assign(out, { editUrl: meta.edit || null, editLabel: 'Edit di HackMD', canMove: true });
     }
     if (viewer.dm) {
@@ -675,4 +692,4 @@ async function page(id, viewer) {
   }
 }
 
-module.exports = { render, page, tree, resolve, clearCache, index, parseTags, LOCKED_HTML, linkTargets, renderView, fetchFresh, viewOf };
+module.exports = { render, page, tree, resolve, clearCache, index, parseTags, LOCKED_HTML, linkTargets, renderView, fetchFresh, viewOf, setClassList, isClassListNote };

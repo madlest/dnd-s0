@@ -24,13 +24,15 @@
       </label>
       <div class="we-actions">
         <span class="muted small" id="saveInfo"></span>
+        <label class="we-force" id="forceBox" hidden><input type="checkbox" id="force"> Saya yakin (skill memang dihapus)</label>
+        <button type="button" class="ghost" id="clBack" hidden title="Darurat: Class Lists dibaca lagi dari note HackMD (riwayat di tracker tetap)">↩ Baca dari HackMD lagi</button>
         <button type="button" class="ghost" id="historyBtn" aria-expanded="false">🕘 Riwayat</button>
         <button type="button" class="primary" id="save" disabled>Simpan</button>
       </div>
     </section>
 
     <section class="card we-move" id="moveBox" hidden>
-      <p><strong>Note ini masih dibaca dari HackMD.</strong> Pindahkan sekali ke tracker supaya bisa diedit di sini. Isinya diambil versi terbaru, bagian Extra Skill dibuang, dan link HackMD lama tetap mengarah ke halaman ini. Setelah itu, perubahan di HackMD tidak dibaca lagi.</p>
+      <p><strong>Note ini masih dibaca dari HackMD.</strong> <span id="moveText">Pindahkan sekali ke tracker supaya bisa diedit di sini. Isinya diambil versi terbaru, bagian Extra Skill dibuang, dan link HackMD lama tetap mengarah ke halaman ini. Setelah itu, perubahan di HackMD tidak dibaca lagi.</span></p>
       <div class="we-move-row">
         <a class="button ghost" id="hackmdLink" target="_blank" rel="noopener">Buka di HackMD</a>
         <button type="button" class="primary" id="moveBtn">Pindahkan ke tracker</button>

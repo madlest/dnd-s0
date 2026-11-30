@@ -16,6 +16,8 @@ const wiki = require('./wiki');
 const wikiDb = require('./wiki-db');
 const { DefError } = require('./defs');
 const { noteWithoutExtra } = require('./classlist-export');
+const { ClassListError } = require('./classlist-source');
+const skills = require('./skills');
 
 /**
  * @param {object} deps
@@ -23,8 +25,20 @@ const { noteWithoutExtra } = require('./classlist-export');
  * @param {(req, res) => ({ user, viewer, author } | null)} deps.editorOf penyunting + penonton wiki-nya, atau null (sudah dibalas)
  * @param {(worldId: number) => void} deps.changed dipanggil setelah isi berubah (kirim ulang state DM)
  */
-function mount({ app, editorOf, changed }) {
+function mount({ app, editorOf, changed, classList = () => null }) {
   const big = express.json({ limit: '1mb' }); // isi halaman bisa panjang (Class Lists ± 100 KB)
+
+  // ===== Class Lists (tahap B2): id "classlist", atau note di daftar wiki yang link-nya = note Class Lists =====
+  // Class Lists = aturan dunia pertama; hanya penyunting dunia itu (Admin: semua) yang boleh.
+  const clOf = (viewer, id) => {
+    const src = classList();
+    if (!src) return null;
+    const meta = id === 'classlist' ? null : wikiDb.list(viewer.worldId).find((x) => x.noteId === String(id));
+    if (id !== 'classlist' && !wiki.isClassListNote(meta)) return null;
+    if (!viewer.admin && viewer.worldId !== skills.firstWorldId()) throw new DefError('Class Lists milik dunia pertama; edit dari campaign dunia itu.');
+    return src;
+  };
+  const clFail = (err) => (err instanceof ClassListError ? new DefError(err.message) : err);
 
   const pageOf = (viewer, id) => {
     const p = wikiDb.list(viewer.worldId).find((x) => x.noteId === String(id) && (viewer.admin || x.campaignId == null || x.campaignId === viewer.campaignId));
@@ -46,6 +60,12 @@ function mount({ app, editorOf, changed }) {
   };
 
   app.get('/api/wiki-src/:id', route((req, res, { viewer }) => {
+    const cl = clOf(viewer, req.params.id);
+    if (cl) {
+      const d = cl.doc();
+      return res.json({ id: 'classlist', kind: 'classlist', title: 'Class Lists', body: d.owned ? d.text : '', stored: d.owned, version: d.version,
+        updatedBy: d.updatedBy || '', updatedAt: d.updatedAt || null, hackmd: d.url.replace(/\/download$/, ''), counts: cl.status().counts, warnings: cl.status().warnings });
+    }
     const p = pageOf(viewer, req.params.id);
     const src = wikiDb.source(viewer.worldId, p.id);
     res.json({ id: p.noteId, title: src.title, body: src.body ?? '', stored: src.stored, version: src.version,
@@ -54,6 +74,15 @@ function mount({ app, editorOf, changed }) {
 
   app.post('/api/wiki-save', big, route((req, res, { viewer, author }) => {
     const b = req.body || {};
+    const cl = clOf(viewer, b.id);
+    if (cl) {
+      if (!cl.owned()) throw new DefError('Class Lists masih di HackMD. Tekan "Pindahkan ke tracker" dulu.');
+      let r;
+      try { r = cl.saveText(b.body, { base: b.base, author, force: !!b.force }); } catch (err) { throw clFail(err); }
+      res.json({ ok: true, ...r, warnings: r.warnings.slice(0, 50) });
+      if (!r.unchanged) changed(viewer.worldId);
+      return;
+    }
     const p = pageOf(viewer, b.id);
     if (!p.stored) throw new DefError('Note ini masih di HackMD. Tekan "Pindahkan ke tracker" dulu.');
     const r = wikiDb.saveBody(viewer.worldId, p.id, { title: b.title, body: b.body, base: b.base }, author);
@@ -68,21 +97,35 @@ function mount({ app, editorOf, changed }) {
     const map = new Map();
     for (const p of wikiDb.pagesFor(viewer)) for (const a of p.aliases || []) map.set(a, p.noteId);
     const out = wiki.render(body, { map, self: b.id ? String(b.id) : null }, wiki.renderView(viewer));
-    res.json({ html: out.html, toc: out.toc, unresolved: out.unresolved, tags: wiki.parseTags(body) });
+    const result = { html: out.html, toc: out.toc, unresolved: out.unresolved, tags: wiki.parseTags(body) };
+    const cl = b.id ? clOf(viewer, String(b.id)) : null;
+    if (cl) { // hasil baca class/skill (tanpa menyimpan) supaya salah format terlihat sebelum Simpan
+      try { const { data, warnings } = cl.check(body, { force: true }); result.parse = { counts: { classes: data.classes.length, skills: data.skills.length, boosts: data.boosts.length, feats: data.feats.length }, warnings: warnings.slice(0, 50) }; } catch (err) { result.parse = { error: err.message }; }
+    }
+    res.json(result);
   }));
 
+  const docOf = (viewer, id) => { const cl = clOf(viewer, id); return cl ? cl.docKey() : wikiDb.pageDoc(pageOf(viewer, id).id); };
   app.get('/api/wiki-history/:id', route((req, res, { viewer }) => {
-    const p = pageOf(viewer, req.params.id);
-    res.json({ versions: wikiDb.history(wikiDb.pageDoc(p.id)) });
+    res.json({ versions: wikiDb.history(docOf(viewer, req.params.id)) });
   }));
   app.get('/api/wiki-history/:id/:version', route((req, res, { viewer }) => {
-    const p = pageOf(viewer, req.params.id);
-    const r = wikiDb.revision(wikiDb.pageDoc(p.id), req.params.version);
+    const r = wikiDb.revision(docOf(viewer, req.params.id), req.params.version);
     if (!r) throw new DefError('Versi itu tidak ada.');
     res.json({ version: r.version, title: r.title, body: r.body, author: r.author, note: r.note, at: r.created_at });
   }));
   app.post('/api/wiki-restore', route((req, res, { viewer, author }) => {
     const b = req.body || {};
+    const cl = clOf(viewer, b.id);
+    if (cl) {
+      const rev = wikiDb.revision(cl.docKey(), b.version);
+      if (!rev) throw new DefError('Versi itu tidak ada.');
+      let r;
+      try { r = cl.saveText(rev.body, { base: b.base, author, note: `Dikembalikan ke versi ${rev.version}`, force: true }); } catch (err) { throw clFail(err); }
+      res.json({ ok: true, ...r });
+      changed(viewer.worldId);
+      return;
+    }
     const p = pageOf(viewer, b.id);
     const r = wikiDb.restore(viewer.worldId, p.id, b.version, b.base, author);
     res.json({ ok: true, ...r });
@@ -93,11 +136,23 @@ function mount({ app, editorOf, changed }) {
   // boleh ada di wiki), lalu jadi versi 1. Link HackMD-nya tetap disimpan sebagai alias (link lama tetap mengarah ke sini).
   app.post('/api/wiki-move', route(async (req, res, { viewer, author }) => {
     const b = req.body || {};
+    const cl = !b.all && clOf(viewer, String(b.id));
+    if (cl) {
+      try { await cl.moveToTracker(author); } catch (err) { throw clFail(err); }
+      changed(viewer.worldId);
+      return res.json({ ok: true, moved: ['Class Lists'], errors: [], message: 'Class Lists dipindah ke tracker.' });
+    }
     const list = b.all ? wikiDb.list(viewer.worldId).filter((p) => !p.stored && p.src && (viewer.admin || p.campaignId == null || p.campaignId === viewer.campaignId)) : [pageOf(viewer, b.id)];
     const done = [];
     const errors = [];
     for (const p of list) {
       if (p.stored) { errors.push(`${p.title}: sudah di tracker.`); continue; }
+      if (wiki.isClassListNote(p)) { // note Class Lists → pindahkan Class Lists (aturan), bukan sebagai halaman biasa
+        const src = classList();
+        if (src.owned()) continue;
+        try { clOf(viewer, p.noteId); await src.moveToTracker(author); done.push(p.title); } catch (err) { errors.push(`${p.title}: ${err.message}`); }
+        continue;
+      }
       try {
         const text = noteWithoutExtra(await wiki.fetchFresh(p));
         wikiDb.saveBody(viewer.worldId, p.id, { title: p.title, body: text, base: p.version, note: 'Dipindah dari HackMD' }, author);
@@ -110,6 +165,15 @@ function mount({ app, editorOf, changed }) {
     if (done.length) changed(viewer.worldId);
     if (!b.all && errors.length) return res.status(400).json({ error: errors[0] });
     res.json({ ok: true, moved: done, errors, message: done.length ? `Dipindah ke tracker: ${done.join(', ')}.` : 'Tidak ada note yang dipindah.' });
+  }));
+
+  // Kembali membaca Class Lists dari HackMD (darurat; riwayat di tracker tetap ada).
+  app.post('/api/classlist-hackmd', route(async (req, res, { viewer }) => {
+    const cl = clOf(viewer, 'classlist');
+    if (!cl) throw new DefError('Class Lists tidak dipakai di server ini.');
+    try { await cl.backToHackmd(); } catch (err) { throw clFail(err); }
+    changed(viewer.worldId);
+    res.json({ ok: true, message: 'Class Lists dibaca lagi dari HackMD.' });
   }));
 
   app.post('/api/wiki-new', route((req, res, { viewer }) => {

@@ -498,7 +498,7 @@ function createDataTab(host, send) {
           value: Array.isArray(v) ? v.join(', ') : v ?? '' });
       }
       inputs[key] = input;
-      if (readOnly && opt.content) { input.disabled = true; input.title = `Ubah di ${cur.source === 'extra' ? 'tab ExtraSkill Sheet' : 'note Class Lists (HackMD)'}`; }
+      if (readOnly && opt.content) { input.disabled = true; input.title = `Ubah di ${cur.source === 'extra' ? 'tab ExtraSkill Sheet' : state.classlist && state.classlist.owner === 'tracker' ? 'editor Class Lists (wiki → Class → ✏️ Edit)' : 'note Class Lists (HackMD)'}`; }
       if (opt.list && !input.disabled) {
         const wrapBox = el('span', { class: 'st-name grow' }, input);
         attachPicker(input, () => (typeof opt.list === 'function' ? opt.list(state) : opt.list).map((n) => ({ name: n }))); // dari common.js
@@ -577,7 +577,7 @@ function createDataTab(host, send) {
       kind === 'lore' ? el('span', { class: 'muted small' }, `Tulis {{lore:${row ? row.name : 'Nama'}}} di baris sendiri di note HackMD. Buka per karakter dari halaman wiki.`) : '',
       row && kind === 'item' ? el('span', { class: 'muted small' }, 'Ganti nama → inventori semua campaign di dunia ini ikut berganti.') : '',
       kind === 'skill' ? el('span', { class: 'muted small' }, readOnly
-        ? `Dari ${cur.sourceLabel}: isi skill diubah di ${cur.source === 'extra' ? 'tab ExtraSkill Sheet' : 'note Class Lists (HackMD)'}. Di sini hanya ${cur.source === 'extra' ? 'syarat level, tag & tampil di wiki' : 'syarat level, harga poin, bisa dipelajari & tag'}.${cur.missing ? ' ⚠ Skill ini sudah tidak ada di sumbernya.' : ''}`
+        ? `Dari ${cur.sourceLabel}: isi skill diubah di ${cur.source === 'extra' ? 'tab ExtraSkill Sheet' : state.classlist && state.classlist.owner === 'tracker' ? 'editor Class Lists (wiki → Class → ✏️ Edit)' : 'note Class Lists (HackMD)'}. Di sini hanya ${cur.source === 'extra' ? 'syarat level, tag & tampil di wiki' : 'syarat level, harga poin, bisa dipelajari & tag'}.${cur.missing ? ' ⚠ Skill ini sudah tidak ada di sumbernya.' : ''}`
         : 'Class diisi = otomatis dimiliki semua karakter class itu. Kosong = skill umum (diberikan DM / dipelajari).') : ''),
     readOnly && (cur.boosts || cur.feats) ? el('div', { class: 'small muted data-ro' },
       cur.boosts ? el('p', {}, el('strong', {}, 'Boost: '), cur.boosts.split('\n').join(' · ')) : '',

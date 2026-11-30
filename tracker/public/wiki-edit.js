@@ -1,7 +1,9 @@
 // wiki-edit.js — halaman editor wiki (/wiki-edit#<id halaman>), hanya DM. Editor = CodeMirror 6 (public/vendor/editor.js,
 // dibundel dari editor/editor-src.js). Pratinjau dibuat server (/api/wiki-preview) → sama persis dengan halaman wiki.
 const $ = (id) => document.getElementById(id);
-const pageId = (() => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return location.hash.slice(1); } })();
+// Alamat: /wiki-edit#<id halaman> atau /wiki-edit#classlist/<Nama class> (langsung ke class itu).
+const dec = (x) => { try { return decodeURIComponent(x); } catch { return x; } };
+const [pageId, jumpTo] = (() => { const h = location.hash.slice(1); const i = h.indexOf('/'); return i < 0 ? [dec(h), ''] : [dec(h.slice(0, i)), dec(h.slice(i + 1))]; })();
 let doc = null; // { id, title, body, version, stored, ... } dari server
 let saved = { title: '', body: '' }; // isi terakhir yang tersimpan (untuk tanda "belum disimpan")
 let ed = null;
@@ -43,7 +45,17 @@ async function preview(body = ed ? ed.getText() : '', label = 'Pratinjau') {
   // [TOC] → daftar judul (di halaman wiki diisi wiki-page.js).
   $('preview').querySelectorAll('.wiki-toc-inline').forEach((slot) => slot.replaceChildren(el('div', { class: 'section-title' }, 'Daftar isi'),
     el('ul', { class: 'wiki-toc' }, ...data.toc.map((h) => el('li', { class: `toc-l${h.level}` }, h.text)))));
-  $('previewInfo').textContent = data.unresolved.length ? `⚠ Belum dikenal: ${data.unresolved.join(', ')}` : '';
+  const info = [];
+  if (data.parse) { // Class Lists: hasil baca class/skill
+    if (data.parse.error) info.push(`⚠ ${data.parse.error}`);
+    else {
+      const c = data.parse.counts;
+      info.push(`Terbaca: ${c.classes} class, ${c.skills} skill, ${c.boosts} boost, ${c.feats} feat.`);
+      if (data.parse.warnings.length) info.push(`⚠ ${data.parse.warnings.length} peringatan: ${data.parse.warnings.slice(0, 5).join(' · ')}${data.parse.warnings.length > 5 ? ' …' : ''}`);
+    }
+  }
+  if (data.unresolved.length) info.push(`⚠ Belum dikenal: ${data.unresolved.join(', ')}`);
+  $('previewInfo').textContent = info.join(' ');
 }
 function schedulePreview() {
   if (viewing) return; // sedang melihat versi lain
@@ -106,7 +118,7 @@ async function save(force = false) {
   $('save').disabled = true;
   const body = ed.getText();
   const title = $('title').value.trim();
-  const { status, ok, data } = await api('/api/wiki-save', { id: pageId, title, body, base: doc.version });
+  const { status, ok, data } = await api('/api/wiki-save', { id: pageId, title, body, base: doc.version, force: $('force').checked });
   if (status === 409) {
     conflict = data.current;
     $('conflictWho').textContent = [data.current.updatedBy, when(data.current.updatedAt)].filter(Boolean).join(', ') || `versi ${data.current.version}`;
@@ -115,7 +127,15 @@ async function save(force = false) {
     setInfo();
     return;
   }
-  if (!ok) { toast(data.error || 'Gagal menyimpan.', 'error'); setInfo(); return; }
+  if (!ok) {
+    if (/turun drastis/.test(data.error || '')) $('forceBox').hidden = false;
+    toast(data.error || 'Gagal menyimpan.', 'error');
+    setInfo();
+    return;
+  }
+  $('force').checked = false;
+  $('forceBox').hidden = true;
+  if (data.warnings && data.warnings.length) toast(`Tersimpan (versi ${data.version}), tapi ada ${data.warnings.length} peringatan baca — lihat di bawah pratinjau.`, 'error');
   doc.version = data.version;
   doc.title = title;
   doc.updatedAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
@@ -123,7 +143,7 @@ async function save(force = false) {
   saved = { title, body };
   $('conflictBox').hidden = true;
   conflict = null;
-  toast(data.unchanged ? 'Tidak ada perubahan.' : `Tersimpan (versi ${data.version}).`);
+  if (!(data.warnings && data.warnings.length)) toast(data.unchanged ? 'Tidak ada perubahan.' : `Tersimpan (versi ${data.version}).${doc.kind === 'classlist' ? ' Class & skill langsung dipakai.' : ''}`);
   setInfo();
   if (!$('historyBox').hidden) loadHistory();
 }
@@ -226,7 +246,13 @@ async function load() {
   doc = data;
   saved = { title: data.title, body: data.body };
   $('title').value = data.title;
-  $('title').disabled = !data.stored;
+  $('title').disabled = !data.stored || data.kind === 'classlist'; // judul Class Lists tetap
+  $('clBack').hidden = !(data.kind === 'classlist' && data.stored);
+  if (data.kind === 'classlist') {
+    $('moveText').textContent = 'Class Lists masih dibaca dari HackMD (tiap 30 menit). Pindahkan sekali ke tracker supaya class & skill diedit di sini: '
+      + 'isinya diambil versi terbaru, bagian Extra Skill dibuang (Extra Skill tetap dari tab ExtraSkill Sheet), dan HackMD tidak dibaca lagi. '
+      + 'Setiap Simpan langsung mengganti class & skill di tracker (format salah atau skill turun drastis ditolak).';
+  }
   document.title = `Edit: ${data.title}`;
   $('pageTitle').textContent = 'Edit wiki';
   $('moveBox').hidden = data.stored;
@@ -244,16 +270,35 @@ async function load() {
   $('split').classList.toggle('not-stored', !data.stored); // belum dipindah: hanya pratinjau
   viewing = null;
   $('previewBack').hidden = true;
-  if (data.stored) preview(); else {
+  if (data.stored) preview().then(() => { // pratinjau ikut ke bagian yang sama
+    if (!jumpTo) return;
+    const h = [...$('preview').querySelectorAll('h1, h2, h3')].find((x) => x.textContent.trim().toLowerCase().split(' // ')[0] === jumpTo.toLowerCase());
+    if (h) $('previewPane').scrollTop = h.offsetTop - $('previewPane').offsetTop - 8;
+  }); else {
     // Belum dipindah: pratinjau = isi wiki sekarang (dari HackMD).
     const r = await api(`/api/wiki/${encodeURIComponent(pageId)}`);
     $('preview').innerHTML = r.ok ? r.data.html : '';
     $('previewLabel').textContent = 'Isi sekarang (dari HackMD)';
   }
   setInfo();
+  if (jumpTo && data.stored) { // langsung ke "## Nama class"
+    const want = jumpTo.toLowerCase();
+    ed.goToLine((line) => { const m = /^#{1,4}\s+(.+?)(\s+\/\/.*)?$/.exec(line); return !!m && m[1].trim().toLowerCase() === want; });
+  }
 }
 
-$('back').href = `/wiki#${encodeURIComponent(pageId)}`;
+// Class Lists: kembali dibaca dari HackMD (darurat; riwayat tetap). Klik dua kali.
+let clArmed = null;
+$('clBack').addEventListener('click', async () => {
+  if (!clArmed) { $('clBack').textContent = 'Yakin? Klik lagi'; clArmed = setTimeout(() => { clArmed = null; $('clBack').textContent = '↩ Baca dari HackMD lagi'; }, 3000); return; }
+  clearTimeout(clArmed); clArmed = null;
+  const r = await api('/api/classlist-hackmd', {});
+  if (!r.ok) { toast(r.data.error || 'Gagal.', 'error'); return; }
+  toast(r.data.message);
+  await load();
+});
+
+$('back').href = pageId === 'classlist' ? `/wiki#class${jumpTo ? `-${jumpTo.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : ''}` : `/wiki#${encodeURIComponent(pageId)}`;
 $('title').addEventListener('input', setInfo);
 $('save').addEventListener('click', () => save());
 window.addEventListener('beforeunload', (e) => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });

@@ -11,7 +11,8 @@ function renderClassList(st) {
   $('clDot').className = `sync-dot ${ok ? 'ok' : 'bad'}`;
   const t = st.lastOk ? new Date(st.lastOk).toLocaleTimeString('id-ID') : '—';
   const c = st.counts ? `${st.counts.classes} class, ${st.counts.skills} skill, ${st.counts.boosts} boost` : 'belum ada data';
-  $('clText').textContent = ok ? `Class Lists terbaca ${t} (${c})` : `${st.error} (terakhir benar ${t}, ${c})`;
+  $('clText').textContent = st.owner === 'tracker' ? `Class Lists disimpan di tracker (${c}) — edit di wiki → Class`
+    : ok ? `Class Lists terbaca ${t} (${c})` : `${st.error} (terakhir benar ${t}, ${c})`;
   $('clWarnBox').hidden = !st.warnings.length;
   $('clWarnSum').textContent = `${st.warnings.length} baris Class Lists tidak terbaca`;
   $('clWarn').replaceChildren(...st.warnings.map((w) => el('li', {}, w)));
