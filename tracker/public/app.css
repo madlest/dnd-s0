@@ -284,6 +284,9 @@ button.small { font-size: 13px; min-height: 30px; padding: 2px 10px; }
 .enemy-edit { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .enemy-edit label:first-child { flex: 1 1 140px; }
 .enemy-edit label:first-child input { width: 100%; }
+.enemy-edit { margin: 8px 0; }
+.enemy-edit[hidden] { display: none; }
+.enemy-name { min-width: 0; overflow-wrap: anywhere; }
 .card.enemy { border-left: 3px solid var(--hp); }
 .card.enemy.is-down { opacity: .55; border-left-color: var(--faint); }
 .enemy-name { margin: 0; font-size: 18px; }

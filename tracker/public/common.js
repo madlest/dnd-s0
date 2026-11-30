@@ -967,7 +967,7 @@ function createEnemyCard(initial, send, statusDefs, initialStatuses, initialExtr
   const notes = el('textarea', { rows: 2, placeholder: 'Catatan (status, posisi, dll.)', 'aria-label': 'Catatan musuh' });
   notes.addEventListener('change', () => send('enemyEdit', { id: en.id, notes: notes.value }));
 
-  // Ubah nama / HP max / AC
+  // Ubah nama / HP max / MP max / AC: pensil di samping nama (seperti kartu karakter).
   const fName = el('input', { 'aria-label': 'Nama', class: 'grow' });
   const fHp = el('input', { type: 'number', min: 1, 'aria-label': 'HP max', class: 'qty' });
   const fMp = el('input', { type: 'number', min: 0, 'aria-label': 'MP max', class: 'qty', placeholder: '—' });
@@ -976,15 +976,24 @@ function createEnemyCard(initial, send, statusDefs, initialStatuses, initialExtr
     class: 'enemy-edit',
     onsubmit: async (e) => {
       e.preventDefault();
-      if (await send('enemyEdit', { id: en.id, name: fName.value, hpMax: fHp.value, mpMax: fMp.value, ac: fAc.value })) editBox.open = false;
+      if (await send('enemyEdit', { id: en.id, name: fName.value, hpMax: fHp.value, mpMax: fMp.value, ac: fAc.value })) closeEdit();
     },
   },
   el('label', {}, 'Nama', fName), el('label', {}, 'HP max', fHp), el('label', {}, 'MP max', fMp), el('label', {}, 'AC', fAc),
-  el('button', { type: 'submit', class: 'primary', text: 'Simpan' }));
-  const editBox = el('details', { class: 'fold' }, el('summary', { text: 'Ubah' }), editForm);
-  editBox.addEventListener('toggle', () => {
-    if (editBox.open) { fName.value = en.name; fHp.value = en.hp_max; fMp.value = en.mp_max ?? ''; fAc.value = en.ac ?? ''; }
-  });
+  el('button', { type: 'submit', class: 'primary small', text: 'Simpan' }),
+  el('button', { type: 'button', class: 'ghost small', text: 'Batal', onclick: () => closeEdit() }));
+  editForm.hidden = true;
+  const editBtn = el('button', { type: 'button', class: 'ghost small rename-btn', title: 'Ubah musuh', 'aria-label': 'Ubah musuh', 'aria-expanded': 'false',
+    onclick: () => {
+      if (!editForm.hidden) { closeEdit(); return; }
+      // Isian diisi saat dibuka (tidak tertimpa pembaruan realtime).
+      fName.value = en.name; fHp.value = en.hp_max; fMp.value = en.mp_max ?? ''; fAc.value = en.ac ?? '';
+      editForm.hidden = false;
+      editBtn.setAttribute('aria-expanded', 'true');
+      fName.focus();
+    } }, icon('pencil'));
+  function closeEdit() { editForm.hidden = true; editBtn.setAttribute('aria-expanded', 'false'); }
+  editForm.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeEdit(); });
 
   // Hapus: klik dua kali (tanpa dialog browser).
   let armed = null;
@@ -1092,10 +1101,11 @@ function createEnemyCard(initial, send, statusDefs, initialStatuses, initialExtr
   }
 
   const root = el('div', { class: 'card enemy' },
-    el('div', { class: 'char-head' }, el('div', { class: 'char-id' }, title, chips), attrBox, del),
+    el('div', { class: 'char-head' }, el('div', { class: 'char-id' }, el('div', { class: 'char-name' }, title, editBtn), chips), attrBox, del),
+    editForm,
     pickRow,
     statusBox.node,
-    meter.node, mpMeter.node, skillBox, notes, infoBox, editBox);
+    meter.node, mpMeter.node, skillBox, notes, infoBox);
 
   function update(next, statuses, nextExtra) {
     en = next;
