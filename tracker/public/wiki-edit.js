@@ -80,10 +80,13 @@ function backToMine() {
 const TOOLS = [
   ['bold', '', 'Tebal (Ctrl+B)', () => ed.wrap('**', '**', 'teks tebal')],
   ['italic', '', 'Miring (Ctrl+I)', () => ed.wrap('*', '*', 'teks miring')],
+  ['underline', '', 'Garis bawah ++teks++ (Ctrl+U)', () => ed.wrap('++', '++', 'teks bergaris bawah')],
+  ['strikethrough', '', 'Coret ~~teks~~ (Ctrl+Shift+X)', () => ed.wrap('~~', '~~', 'teks dicoret')],
   ['highlight', 'Sorot', 'Highlight ==teks==', () => ed.wrap('==', '==', 'teks penting')],
   ['h-2', '', 'Judul bagian', () => ed.prefixLines('## ')],
   ['h-3', '', 'Sub-judul', () => ed.prefixLines('### ')],
-  ['list', 'Daftar', 'Daftar berpoin', () => ed.prefixLines('* ')],
+  ['list', '', 'Daftar berpoin', () => ed.prefixLines('* ')],
+  ['list-numbers', '', 'Daftar bernomor (1. 2. 3.)', () => ed.prefixLines((n) => `${n}. `)],
   ['link', 'Link', 'Link ke halaman / status / skill / item ([[)', () => ed.insertLink()],
   null,
   ['caret-down', 'Spoiler', 'Bagian yang bisa dibuka-tutup', () => ed.block(':::spoiler Judul', ':::', 'isi yang disembunyikan')],
@@ -95,8 +98,45 @@ const TOOLS = [
     if (name) ed.block(`:::terkunci ${name.replace(/\s+/g, ' ').slice(0, 60)}`, ':::', 'isi yang terkunci');
     else ed.focus();
   }],
-  ['table', 'Tabel', 'Sisipkan tabel', () => ed.block('| Kolom 1 | Kolom 2 |\n| --- | --- |', '', '| isi | isi |')],
+  ['table', 'Tabel', 'Sisipkan tabel (pilih ukuran)', (e) => tablePicker(e.currentTarget)],
 ];
+
+// ===== Tabel: pilih ukuran di kotak kecil (seperti Word), lalu sisipkan markdown tabel =====
+const TP_MAX = { cols: 8, rows: 8 };
+function insertTable(cols, rows) {
+  const head = `| ${Array.from({ length: cols }, (_, i) => `Kolom ${i + 1}`).join(' | ')} |`;
+  const sep = `| ${Array(cols).fill('---').join(' | ')} |`;
+  const body = Array.from({ length: rows }, () => `| ${Array(cols).fill('isi').join(' | ')} |`).join('\n');
+  ed.block(`${head}\n${sep}`, '', body);
+}
+let tpBox = null;
+function closeTablePicker() { if (tpBox) { tpBox.remove(); tpBox = null; } }
+function tablePicker(btn) {
+  if (tpBox) { closeTablePicker(); return; }
+  const label = el('div', { class: 'we-tp-label' }, 'Pilih ukuran');
+  const grid = el('div', { class: 'we-tp-grid', role: 'grid', 'aria-label': 'Ukuran tabel' });
+  const cells = [];
+  const mark = (c, r) => {
+    for (const x of cells) x.node.classList.toggle('on', x.c <= c && x.r <= r);
+    label.textContent = `${c} kolom × ${r} baris isi`;
+  };
+  for (let r = 1; r <= TP_MAX.rows; r++) {
+    for (let c = 1; c <= TP_MAX.cols; c++) {
+      const node = el('button', { type: 'button', class: 'we-tp-cell', 'aria-label': `${c} kolom, ${r} baris`,
+        onmouseenter: () => mark(c, r), onfocus: () => mark(c, r), onmousedown: (e) => e.preventDefault(),
+        onclick: () => { closeTablePicker(); insertTable(c, r); } });
+      cells.push({ node, c, r });
+      grid.append(node);
+    }
+  }
+  tpBox = el('div', { class: 'we-tp' }, label, grid);
+  btn.parentNode.append(tpBox);
+  tpBox.style.left = `${btn.offsetLeft}px`;
+  tpBox.style.top = `${btn.offsetTop + btn.offsetHeight + 4}px`;
+  mark(2, 2);
+}
+document.addEventListener('mousedown', (e) => { if (tpBox && !tpBox.contains(e.target) && !e.target.closest('[aria-label^="Sisipkan tabel"]')) closeTablePicker(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tpBox) { closeTablePicker(); ed.focus(); } });
 function buildToolbar() {
   $('toolbar').replaceChildren(...TOOLS.map((t) => (t
     ? el('button', { type: 'button', class: `ghost small${t[1] ? '' : ' tb-icon'}`, title: t[2], 'aria-label': t[2], onmousedown: (e) => e.preventDefault(), onclick: t[3] }, ic(t[0], t[1]))

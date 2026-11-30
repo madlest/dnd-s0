@@ -27,9 +27,12 @@ module.exports = async (t) => {
   let rowId = null;
   try {
     const nw = await req('/api/wiki-new', dmC, { title: 'Uji Ikon' });
-    await req('/api/wiki-save', dmC, { id: nw.id, title: 'Uji Ikon', body: 'Kunci :ic-lock: dan :ic-tidak-ada: dan `kode`', base: 0 });
+    await req('/api/wiki-save', dmC, { id: nw.id, title: 'Uji Ikon', body: 'Kunci :ic-lock: dan :ic-tidak-ada: dan `kode`\n\n++garis bawah++ ~~dicoret~~ C++ dan D++\n\n## Judul ++bawah++\n\n1. satu\n2. dua', base: 0 });
     const pg = await req(`/api/wiki/${nw.id}`, k1C);
     check(':ic-nama: dikenal → svg, tak dikenal tetap teks', /<svg[^>]*class="ic"[^]*<\/svg> dan :ic-tidak-ada:/.test(pg.html), pg.html);
+    check('++teks++ → <ins>, ~~teks~~ → <s>, "C++ dan D++" tetap teks', pg.html.includes('<ins>garis bawah</ins>') && pg.html.includes('<s>dicoret</s>') && pg.html.includes('C++ dan D++'), pg.html);
+    check('judul dengan ++…++: id & daftar isi tanpa token', pg.toc.some((h) => h.text === 'Judul bawah') && !/UL[0-9a-f]{8}/.test(pg.html), JSON.stringify(pg.toc));
+    check('daftar bernomor', /<ol>\s*<li>satu<\/li>/.test(pg.html));
     for (let i = 0; i < 50 && !dm.last().wikiPages.some((p) => p.noteId === nw.id); i++) await new Promise((r) => setTimeout(r, 20));
     rowId = dm.last().wikiPages.find((p) => p.noteId === nw.id).id;
   } finally {

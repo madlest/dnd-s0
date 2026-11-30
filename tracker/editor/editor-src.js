@@ -74,6 +74,8 @@ function create(parent, opts = {}) {
         keymap.of([
           { key: 'Mod-b', run: () => (wrap('**', '**', 'teks tebal'), true) },
           { key: 'Mod-i', run: () => (wrap('*', '*', 'teks miring'), true) },
+          { key: 'Mod-u', run: () => (wrap('++', '++', 'teks bergaris bawah'), true) },
+          { key: 'Mod-Shift-x', run: () => (wrap('~~', '~~', 'teks dicoret'), true) },
           { key: 'Mod-s', run: () => { if (opts.onSave) opts.onSave(); return true; } },
           ...completionKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab,
         ]),
@@ -94,18 +96,28 @@ function create(parent, opts = {}) {
     view.dispatch(view.state.update(tr, { scrollIntoView: true, userEvent: 'input' }));
     view.focus();
   }
-  /** Awali tiap baris terpilih (mis. "## ", "* "). */
+  /** Awali tiap baris terpilih (mis. "## ", "* "). prefix = fungsi(nomor urut) untuk daftar bernomor ("1. ", "2. ", …). */
   function prefixLines(prefix) {
     const { state } = view;
     const changes = [];
     const seen = new Set();
+    let n = 0;
+    // Daftar bernomor: kalau semua baris terpilih sudah bernomor → nomornya dibuang (tombol = nyala/mati).
+    const numbered = typeof prefix === 'function';
+    let allNum = numbered;
+    if (numbered) {
+      for (const r of state.selection.ranges) {
+        for (let pos = r.from; pos <= r.to;) { const line = state.doc.lineAt(pos); if (!/^\d+\. /.test(line.text)) allNum = false; pos = line.to + 1; }
+      }
+    }
     for (const r of state.selection.ranges) {
       for (let pos = r.from; pos <= r.to;) {
         const line = state.doc.lineAt(pos);
         if (!seen.has(line.number)) {
           seen.add(line.number);
           const cur = /^(#{1,6} |\* |- |\d+\. |> )/.exec(line.text);
-          changes.push({ from: line.from, to: line.from + (cur ? cur[0].length : 0), insert: cur && cur[0] === prefix ? '' : prefix });
+          const add = numbered ? (allNum ? '' : prefix(++n)) : (cur && cur[0] === prefix ? '' : prefix);
+          changes.push({ from: line.from, to: line.from + (cur ? cur[0].length : 0), insert: add });
         }
         pos = line.to + 1;
       }

@@ -120,7 +120,7 @@ function containerPlugin(mdi) {
 
 /**
  * Bersihkan sintaks khusus HackMD sebelum diubah ke HTML:
- * blok <style>, komentar <!-- --> dan {%hackmd ... %} dibuang; ==teks== ditandai token (jadi <mark> setelahnya).
+ * blok <style>, komentar <!-- --> dan {%hackmd ... %} dibuang; ==teks== dan ++teks++ ditandai token (jadi <mark> / <ins> = garis bawah ala HackMD setelahnya).
  * Visibilitas (lihat atas): {{lore:Nama}} disisipkan; blok :::dm / :::terkunci yang tidak boleh dilihat penonton
  * DIBUANG di sini (jadi tidak masuk HTML, daftar isi, maupun indeks pencarian).
  * Isi blok kode ``` tidak diubah.
@@ -192,7 +192,8 @@ function preprocess(text, nonce, view = {}, locks = new Set(), wikiLinks = []) {
       if (/^\s*\{%\s*hackmd\b.*%\}\s*$/i.test(line)) continue;
       // [TOC] ala HackMD → paragraf sendiri berisi token (jadi tempat daftar isi setelah diubah ke HTML).
       if (/^\s*\[toc\]\s*$/i.test(line)) { out.push('', `TOC${nonce}X`, ''); continue; }
-      out.push(wikiLinkTokens(line, nonce, wikiLinks).replace(/==(?=\S)((?:[^=\n]|=(?!=))*?\S)==/g, `MK${nonce}O$1MK${nonce}C`));
+      out.push(wikiLinkTokens(line, nonce, wikiLinks).replace(/==(?=\S)((?:[^=\n]|=(?!=))*?\S)==/g, `MK${nonce}O$1MK${nonce}C`)
+        .replace(/\+\+(?=\S)((?:[^+\n]|\+(?!\+))*?\S)\+\+/g, `UL${nonce}O$1UL${nonce}C`));
     } else out.push(line);
   }
   return out.join('\n');
@@ -315,13 +316,15 @@ function render(source, links = {}, view = {}) {
   const env = {
     headings: [],
     // Teks heading untuk id & daftar isi: tanda ==mark== dibuang, penanda diganti nilainya.
-    clean: (s) => s.replace(new RegExp(`MK${nonce}[OC]`, 'g'), '')
+    clean: (s) => s.replace(new RegExp(`(?:MK|UL)${nonce}[OC]`, 'g'), '')
       .replace(new RegExp(`WL${nonce}N(\\d+)E`, 'g'), (all, i) => wl[Number(i)].label || wl[Number(i)].ref.replace(/^[a-z]+\s*:\s*/i, '').replace(/#.*$/, ''))
       .replace(new RegExp(`PH${nonce}N(\\d+)E`, 'g'), (all, i) => String(found[Number(i)].value ?? `{{${found[Number(i)].inner}}}`)),
   };
   let html = md.render(withTokens, env)
     .replace(new RegExp(`MK${nonce}O`, 'g'), '<mark>')
-    .replace(new RegExp(`MK${nonce}C`, 'g'), '</mark>');
+    .replace(new RegExp(`MK${nonce}C`, 'g'), '</mark>')
+    .replace(new RegExp(`UL${nonce}O`, 'g'), '<ins>')
+    .replace(new RegExp(`UL${nonce}C`, 'g'), '</ins>');
   // :ic-nama: = ikon Tabler (mis. :ic-lock:), hanya nama yang dikenal (src/icons.json); lainnya tetap teks.
   html = html.replace(/:ic-([a-z0-9-]{1,40}):/g, (all, name) => (hasIcon(name) ? icon(name) : all));
   html = html.replace(new RegExp(`PH${nonce}N(\\d+)E`, 'g'), (all, i) => {

@@ -1205,6 +1205,14 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 .we-toolbar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 8px; }
 .we-toolbar button { min-height: 32px; padding: 2px 9px; }
 .we-toolbar .tb-icon { padding: 2px 7px; }
+.we-toolbar { position: relative; }
+.we-tp { position: absolute; z-index: 30; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .3); }
+.we-tp-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.we-tp-grid { display: grid; grid-template-columns: repeat(8, 18px); gap: 3px; }
+.we-toolbar .we-tp-cell { width: 18px; height: 18px; min-height: 0; padding: 0; border-radius: 3px; background: var(--panel-2); border: 1px solid var(--border); }
+.we-toolbar .we-tp-cell.on { background: color-mix(in srgb, var(--accent) 35%, transparent); border-color: var(--accent); }
+.wiki-content ins { text-decoration: underline; text-underline-offset: 3px; }
+.wiki-content del, .wiki-content s { color: var(--muted); }
 .we-sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
 .we-write, .we-preview { height: max(420px, calc(100vh - var(--header-h, 56px) - 160px)); }
 .we-write { display: flex; flex-direction: column; }
