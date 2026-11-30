@@ -78,7 +78,8 @@ Keputusan: tidak memakai Kanka/Quartz/alat baru; wiki tracker diperbaiki, data d
 - [ ] **Tahap B — tulis di tracker** (tabel baru, tanya skema & library editor dulu): editor dengan toolbar (Tebal, Highlight, kotak Boost, Rahasia DM, Terkunci) + pratinjau + `[[` untuk link ke status/skill/item, supaya yang belum biasa markdown nyaman. Pindahkan note HackMD sekali (termasuk Class Lists → class/skill di database), HackMD tidak dipakai lagi.
 - [x] **Tema terang / gelap** (tombol ☀️/🌙 di header semua halaman, `theme.js`, localStorage `theme`).
 - [x] Status: kelompok **Kondisi** terpisah dari Buff (Advantage, Disadvantage, Critical → Kondisi; Stealth, Temporary HP, Lifesteal, Guaranteed Hit → Buff; migrasi otomatis dari "Buff & Kondisi").
-- [ ] Nama campaign pertama → **Project:S0** (data produksi, saat deploy berikutnya).
+- [x] Nama campaign pertama → **Project:S0** (2026-11-30, saat deploy).
+- [x] Deploy tahap A (2026-11-30; cadangan `backup-pre-todo9-20261130-0137.db`).
 
 ### Nanti (setelah playtest / aturannya ada)
 
