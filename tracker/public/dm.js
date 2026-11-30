@@ -100,7 +100,7 @@ $('charForm').addEventListener('submit', async (e) => {
   const dmPlayed = f.elements.dmPlayed.checked;
   if (await send('charAdd', { charName: v('charName'), playerName: v('playerName'), cls: v('cls'), level: v('level'), dmPlayed })) {
     f.reset();
-    toast(dmPlayed ? 'Karakter DM ditambahkan. Mainkan lewat tombol "▶ Mainkan" di kartunya.' : 'Pemain ditambahkan. Kode login ada di kartunya.');
+    toast(dmPlayed ? 'Karakter DM ditambahkan. Mainkan lewat tombol "Mainkan" di kartunya.' : 'Pemain ditambahkan. Kode login ada di kartunya.');
   }
 });
 

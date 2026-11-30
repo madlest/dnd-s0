@@ -122,8 +122,8 @@ function renderReports(reports) {
   box.replaceChildren(el('div', { class: 'section-title small-title' }, 'Laporanmu'),
     el('ul', {}, ...reports.map((r) => el('li', {},
       el('span', { class: 'grow' }, r.kind === 'interaksi'
-        ? `Interaksi → ${r.target}: “${r.note}”${r.roll != null ? ` 🎲${r.roll}` : ''}`
-        : `${r.skill} → ${r.target}: ${r.hit ? [r.amount ? `${r.kind === 'heal' ? 'heal' : 'dmg'} ${r.amount}` : '', r.status].filter(Boolean).join(', ') || 'kena' : 'meleset'}${r.roll != null ? ` 🎲${r.roll}` : ''}`),
+        ? `Interaksi → ${r.target}: “${r.note}”${r.roll != null ? ` · dadu ${r.roll}` : ''}`
+        : `${r.skill} → ${r.target}: ${r.hit ? [r.amount ? `${r.kind === 'heal' ? 'heal' : 'dmg'} ${r.amount}` : '', r.status].filter(Boolean).join(', ') || 'kena' : 'meleset'}${r.roll != null ? ` · dadu ${r.roll}` : ''}`),
       el('span', { class: `chip rep-${r.state}` }, REP_STATE[r.state])))));
 }
 
@@ -137,12 +137,12 @@ function renderTurn(enc) {
   box.classList.toggle('my-turn', !!mine);
   box.replaceChildren(
     el('div', { class: 'turn-title' },
-      el('strong', {}, `⚔ ${enc.name}`), ' ', el('span', { class: 'chip' }, `Ronde ${enc.round}`),
+      el('strong', {}, ic('swords', enc.name)), ' ', el('span', { class: 'chip' }, `Ronde ${enc.round}`),
       mine ? el('span', { class: 'chip chip-me' }, 'Giliranmu!') : cur ? el('span', { class: 'muted small' }, ` Giliran: ${cur.name}`) : ''),
     el('ol', { class: 'turn-order' }, ...enc.order.map((x) =>
       el('li', { class: [x.current ? 'current' : '', x.me ? 'me' : '', x.kind === 'enemy' ? 'enemy' : ''].filter(Boolean).join(' ') || null }, x.name))),
     enc.order.some((x) => x.me)
-      ? el('div', { class: 'turn-actions' }, el('button', { type: 'button', class: mine ? 'primary small' : 'small', onclick: () => openReport('') }, dmMode ? '⚔ Aksi' : '⚔ Aksi (lapor ke DM)'))
+      ? el('div', { class: 'turn-actions' }, el('button', { type: 'button', class: mine ? 'primary small' : 'small', onclick: () => openReport('') }, dmMode ? ic('sword', 'Aksi') : ic('sword', 'Aksi (lapor ke DM)')))
       : '',
   );
   if (!enc.order.some((x) => x.me)) repForm.hidden = true;
@@ -180,10 +180,10 @@ function renderParty(state) {
   const defs = new Map((state.rules.statuses || []).map((d) => [d.name, d]));
   document.getElementById('partyGrid').replaceChildren(...(party.length ? party.map((m) => el('article', { class: 'card party-card' },
     el('div', { class: 'party-title' }, el('h3', {}, m.name),
-      m.wiki && state.campaign && state.campaign.hasWiki ? el('a', { class: 'button small ghost', href: `/wiki#karakter-${encodeURIComponent(m.id)}`, title: 'Halaman wiki karakter ini' }, '📖 Wiki') : ''),
+      m.wiki && state.campaign && state.campaign.hasWiki ? el('a', { class: 'button small ghost', href: `/wiki#karakter-${encodeURIComponent(m.id)}`, title: 'Halaman wiki karakter ini' }, ic('book', 'Wiki')) : ''),
     el('div', { class: 'chips' },
       el('span', { class: 'chip' }, m.class), el('span', { class: 'chip' }, `Level ${m.level}`),
-      m.dmPlayed ? el('span', { class: 'chip chip-dm' }, '🎲 DM') : m.player ? el('span', { class: 'chip' }, m.player) : ''),
+      m.dmPlayed ? el('span', { class: 'chip chip-dm' }, ic('dice-5', 'DM')) : m.player ? el('span', { class: 'chip' }, m.player) : ''),
     miniMeter('HP', 'hp', m.hp, m.hpMax),
     miniMeter('MP', 'mp', m.mp, m.mpMax),
     m.statuses.length ? el('div', { class: 'st-list' }, m.statuses.map((r) => {
@@ -277,7 +277,7 @@ const { send } = connect((state) => {
   if (!learnBox) { learnBox = createLearnBox(send); document.getElementById('learnHost').append(learnBox.node); }
   learnBox.render(state);
   document.getElementById('campTitle').textContent = campName;
-  document.title = `${dmMode ? '🎲 ' : viewAs ? '👁 ' : ''}${state.character.char_name} — ${campName}`;
+  document.title = `${dmMode ? '[DM] ' : viewAs ? '[Lihat] ' : ''}${state.character.char_name} — ${campName}`;
   last = state;
   renderTurn(state.encounter);
   /** Nama musuh; musuh dari bestiary bisa diklik → deskripsi (atau "???" kalau DM belum membukanya). */

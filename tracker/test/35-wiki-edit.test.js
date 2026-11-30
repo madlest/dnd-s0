@@ -52,11 +52,11 @@ module.exports = async (t) => {
     check('[[Tenet]] → link status + keterangan', /<a class="wl stl [^"]*" href="\/wiki#status\/Tenet" data-tip="[^"]+">Tenet<\/a>/.test(pp.html), pp.html.slice(0, 600));
     check('[[status:Tenet|teks]] → teks lain', pp.html.includes('>tanda tenet</a>'));
     check('[[halaman:…]] → halaman panduan', pp.html.includes('href="/wiki#panduan"'));
-    check('link tak dikenal: pemain teks biasa', pp.html.includes('Salah: Tidak Ada Sama Sekali.') && !pp.html.includes('⚠'));
+    check('link tak dikenal: pemain teks biasa', pp.html.includes('Salah: Tidak Ada Sama Sekali.') && !pp.html.includes('class="ph bad"'));
     check('[[…]] di dalam `kode` tidak diubah', pp.html.includes('<code>[[bukan link]]</code>'));
     check('pemain tidak dapat tombol edit', !pp.editUrl && !pp.canMove);
     const dp = await req('/api/wiki/kota-baru', dmC);
-    check('DM: link tak dikenal ⚠ + daftar', dp.html.includes('⚠Tidak Ada Sama Sekali') && dp.unresolved.includes('[[Tidak Ada Sama Sekali]]'));
+    check('DM: link tak dikenal ⚠ + daftar', /class="ph bad"[^>]*><svg[^]*?<\/svg>Tidak Ada Sama Sekali/.test(dp.html) && dp.unresolved.includes('[[Tidak Ada Sama Sekali]]'));
     check('DM: edit → editor tracker', dp.editUrl === '/wiki-edit#kota-baru' && dp.stored && dp.version === 1);
     const idx = JSON.stringify((await req('/api/wiki-index', k1C)).pages.find((p) => p.id === 'kota-baru'));
     check('halaman tracker bisa dicari, tanpa blok DM', idx && idx.includes('Ramai') && !idx.includes('RAHASIA-EDITOR'));

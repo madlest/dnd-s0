@@ -17,6 +17,7 @@
 const skills = require('./skills');
 const defs = require('./defs');
 const bestiary = require('./bestiary');
+const { icon } = require('./icons');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const slugOf = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -85,17 +86,17 @@ function pages(viewer, chars = []) {
   const d = load(viewer.worldId);
   if (d.classes.length) {
     const cls = d.classes.map((c) => ({ id: `${CLASS_PREFIX}${slugOf(c.name)}`, title: c.name, data: 'class', name: c.name }));
-    out.push({ id: CLASS_INDEX, title: 'Class', data: 'class-index', icon: '⚔', count: d.classes.length, children: cls });
-    out.push({ id: SKILL_INDEX, title: 'Skill', data: 'skill-index', icon: '✨', count: d.skills.length, children: [] });
+    out.push({ id: CLASS_INDEX, title: 'Class', data: 'class-index', icon: 'swords', count: d.classes.length, children: cls });
+    out.push({ id: SKILL_INDEX, title: 'Skill', data: 'skill-index', icon: 'sparkles', count: d.skills.length, children: [] });
   }
   const items = itemsFor(viewer);
-  if (items.length) out.push({ id: 'item', title: 'Item', data: 'item-index', icon: '🎒', count: items.length, children: [] });
+  if (items.length) out.push({ id: 'item', title: 'Item', data: 'item-index', icon: 'backpack', count: items.length, children: [] });
   const sts = viewer.worldId == null ? [] : defs.statuses(viewer.worldId);
-  if (sts.length) out.push({ id: 'status', title: 'Status', data: 'status-index', icon: '🌀', count: sts.length, children: [] });
+  if (sts.length) out.push({ id: 'status', title: 'Status', data: 'status-index', icon: 'spiral', count: sts.length, children: [] });
   const foes = bestiaryFor(viewer);
-  if (foes.length) out.push({ id: 'bestiary', title: 'Bestiary', data: 'bestiary-index', icon: '👹', count: foes.length, children: [] });
+  if (foes.length) out.push({ id: 'bestiary', title: 'Bestiary', data: 'bestiary-index', icon: 'skull', count: foes.length, children: [] });
   if (chars.length) {
-    out.push({ id: 'karakter', title: 'Karakter', data: 'char-index', icon: '🧝', count: chars.length,
+    out.push({ id: 'karakter', title: 'Karakter', data: 'char-index', icon: 'users', count: chars.length,
       children: chars.map((c) => ({ id: c.id, title: c.title, data: 'char', char: c.char })) });
   }
   return out;
@@ -273,7 +274,7 @@ function byCategory(list) {
 const chip = (text, cls = '') => `<span class="ent-chip ${cls}">${esc(text)}</span>`;
 const tagsHtml = (tags) => (tags && tags.length ? `<div class="ent-tags">${tags.map((t) => `<span class="ent-tag">#${esc(t)}</span>`).join('')}</div>` : '');
 const card = (cls, name, chips, body) => `<section class="ent-skill ent-entry ${cls}"><div class="ent-skill-h"><h3 id="h-${esc(hid(name))}">${esc(name)}</h3>${chips}</div><div class="ent-skill-body">${body}</div></section>`;
-const visBadge = (vis) => (vis === 'dm' ? chip('DM saja', 'dm') : vis === 'terkunci' ? chip('🔒 terkunci', 'lock') : '');
+const visBadge = (vis) => (vis === 'dm' ? chip('DM saja', 'dm') : vis === 'terkunci' ? `<span class="ent-chip lock">${icon('lock')} terkunci</span>` : '');
 
 function itemIndex(items, md, viewer) {
   const toc = [];
@@ -288,7 +289,7 @@ function itemIndex(items, md, viewer) {
       const body = [it.effect ? `<p>${md.plain(it.effect)}</p>` : '<p class="muted">Belum ada deskripsi.</p>'];
       if (it.loreLocked) body.push('<div class="wiki-locked">??? <span>Lore item ini belum terbuka.</span></div>');
       else if (it.lore) body.push(`<blockquote class="ent-lore">${viewer.dm ? visBadge(it.loreVisibility) : ''}“${esc(it.lore)}”</blockquote>`);
-      if (viewer.dm && it.evolvesTo) body.push(`<p class="muted small">✨ Berevolusi jadi <b>${esc(it.evolvesTo)}</b>${it.evolveNote ? ` — ${esc(it.evolveNote)}` : ''} <span class="ent-chip dm">DM saja</span></p>`);
+      if (viewer.dm && it.evolvesTo) body.push(`<p class="muted small">${icon('sparkles')} Berevolusi jadi <b>${esc(it.evolvesTo)}</b>${it.evolveNote ? ` — ${esc(it.evolveNote)}` : ''} <span class="ent-chip dm">DM saja</span></p>`);
       body.push(tagsHtml(it.tags));
       out.push(card('ent-item', it.name, chips, body.join('')));
     }
@@ -321,7 +322,7 @@ function statusIndex(statuses, md) {
 function bestiaryIndex(foes, md, viewer) {
   const toc = [];
   const out = ['<div class="ent-index">'];
-  if (viewer.dm) out.push('<div class="wiki-note-lock dm-only"><strong>👁 Pemain hanya melihat entri dengan deskripsi "semua" atau yang sudah dibuka, dan hanya nama, kategori, deskripsi.</strong></div>');
+  if (viewer.dm) out.push(`<div class="wiki-note-lock dm-only"><strong>${icon('eye')} Pemain hanya melihat entri dengan deskripsi "semua" atau yang sudah dibuka, dan hanya nama, kategori, deskripsi.</strong></div>`);
   if (!foes.length) out.push('<p class="muted">Belum ada entri.</p>');
   for (const [cat, list] of byCategory(foes)) {
     toc.push({ level: 2, text: cat, id: hid(cat) });

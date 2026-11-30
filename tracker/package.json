@@ -12,7 +12,8 @@
     "dev": "node --watch src/server.js",
     "codes": "node src/show-codes.js",
     "test": "node test/run.js",
-    "build:editor": "esbuild editor/editor-src.js --bundle --minify --format=iife --target=es2020 --outfile=public/vendor/editor.js --legal-comments=eof"
+    "build:editor": "esbuild editor/editor-src.js --bundle --minify --format=iife --target=es2020 --outfile=public/vendor/editor.js --legal-comments=eof",
+    "build:icons": "node editor/build-icons.js"
   },
   "dependencies": {
     "@googleapis/sheets": "^18.1.3",
@@ -32,6 +33,7 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
     "@lezer/highlight": "^1.2.5",
+    "@tabler/icons": "^3.54.0",
     "codemirror": "^6.0.2",
     "esbuild": "^0.28.2",
     "socket.io-client": "^4.8.4"

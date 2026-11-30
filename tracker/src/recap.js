@@ -94,7 +94,7 @@ function build(cid, o = {}) {
     else if (r.action === 'Mempelajari skill') h.skills.push(r.change.replace(/\s*\(.*$/, ''));
     else if ((m = /^Inventory (.+)$/.exec(r.action)) && num(r.change) > 0) h.got.push(`${m[1]} ×${num(r.change)}`);
     else if ((m = /^Pakai (.+)$/.exec(r.action))) h.used.push(m[1]);
-    else if ((m = /^Evolusi: (.+)$/.exec(r.action))) h.got.push(`✨ ${m[1]}`);
+    else if ((m = /^Evolusi: (.+)$/.exec(r.action))) h.got.push(`${m[1]} (evolusi)`);
     else if (r.action === 'Dompet') h.gold += num(r.change);
     else if (r.action === 'Uang masuk') h.gold += num(r.change.replace(/^.*?:\s*/, ''));
     else if (r.action === 'Uang keluar') h.gold += num(r.change.replace(/^.*?:\s*/, ''));
@@ -110,7 +110,7 @@ function build(cid, o = {}) {
   const out = [];
   out.push(`# Ringkasan sesi — ${md(camp.name)}`, '');
   out.push(`**${day(from)}** · ${clock(from)}–${clock(to)} (${TZ === 'Asia/Makassar' ? 'WITA' : TZ})${day(from) !== day(to) ? ` sampai ${day(to)}` : ''}`, '');
-  if (!forPlayers) out.push('> ⚠️ Versi DM: berisi info DM-only (musuh, HP musuh). Jangan ditempel ke note yang dibaca pemain.', '');
+  if (!forPlayers) out.push('> **Perhatian — Versi DM:** berisi info DM-only (musuh, HP musuh). Jangan ditempel ke note yang dibaca pemain.', '');
 
   if (hi.size) {
     out.push('## Sorotan', '');

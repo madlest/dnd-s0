@@ -47,15 +47,16 @@ async function preview(body = ed ? ed.getText() : '', label = 'Pratinjau') {
     el('ul', { class: 'wiki-toc' }, ...data.toc.map((h) => el('li', { class: `toc-l${h.level}` }, h.text)))));
   const info = [];
   if (data.parse) { // Class Lists: hasil baca class/skill
-    if (data.parse.error) info.push(`⚠ ${data.parse.error}`);
+    if (data.parse.error) info.push(`Perhatian: ${data.parse.error}`);
     else {
       const c = data.parse.counts;
       info.push(`Terbaca: ${c.classes} class, ${c.skills} skill, ${c.boosts} boost, ${c.feats} feat.`);
-      if (data.parse.warnings.length) info.push(`⚠ ${data.parse.warnings.length} peringatan: ${data.parse.warnings.slice(0, 5).join(' · ')}${data.parse.warnings.length > 5 ? ' …' : ''}`);
+      if (data.parse.warnings.length) info.push(`${data.parse.warnings.length} peringatan: ${data.parse.warnings.slice(0, 5).join(' · ')}${data.parse.warnings.length > 5 ? ' …' : ''}`);
     }
   }
-  if (data.unresolved.length) info.push(`⚠ Belum dikenal: ${data.unresolved.join(', ')}`);
-  $('previewInfo').textContent = info.join(' ');
+  if (data.unresolved.length) info.push(`Belum dikenal: ${data.unresolved.join(', ')}`);
+  const warn = (data.parse && (data.parse.error || data.parse.warnings.length)) || data.unresolved.length;
+  setLabel($('previewInfo'), warn ? ic('alert-triangle', info.join(' ')) : info.join(' '));
 }
 function schedulePreview() {
   if (viewing) return; // sedang melihat versi lain
@@ -75,29 +76,30 @@ function backToMine() {
 }
 
 // ===== Toolbar =====
+// [ikon Tabler, teks (kosong = ikon saja), keterangan, aksi]
 const TOOLS = [
-  ['B', 'Tebal (Ctrl+B)', () => ed.wrap('**', '**', 'teks tebal'), 'b'],
-  ['I', 'Miring (Ctrl+I)', () => ed.wrap('*', '*', 'teks miring'), 'i'],
-  ['🖍 Sorot', 'Highlight ==teks==', () => ed.wrap('==', '==', 'teks penting')],
-  ['H2', 'Judul bagian', () => ed.prefixLines('## ')],
-  ['H3', 'Sub-judul', () => ed.prefixLines('### ')],
-  ['• Daftar', 'Daftar berpoin', () => ed.prefixLines('* ')],
-  ['🔗 Link', 'Link ke halaman / status / skill / item ([[)', () => ed.insertLink()],
+  ['bold', '', 'Tebal (Ctrl+B)', () => ed.wrap('**', '**', 'teks tebal')],
+  ['italic', '', 'Miring (Ctrl+I)', () => ed.wrap('*', '*', 'teks miring')],
+  ['highlight', 'Sorot', 'Highlight ==teks==', () => ed.wrap('==', '==', 'teks penting')],
+  ['h-2', '', 'Judul bagian', () => ed.prefixLines('## ')],
+  ['h-3', '', 'Sub-judul', () => ed.prefixLines('### ')],
+  ['list', 'Daftar', 'Daftar berpoin', () => ed.prefixLines('* ')],
+  ['link', 'Link', 'Link ke halaman / status / skill / item ([[)', () => ed.insertLink()],
   null,
-  ['▸ Spoiler', 'Bagian yang bisa dibuka-tutup', () => ed.block(':::spoiler Judul', ':::', 'isi yang disembunyikan')],
-  ['⚡ Boost', 'Kotak Boost skill', () => ed.block(':::spoiler Boost', ':::', '* (+10 MP) efek boost\n* (Per 5 MP) efek yang bisa diulang')],
-  ['ℹ Info', 'Kotak info berwarna', () => ed.block(':::info', ':::', 'catatan penting')],
-  ['👁 Rahasia DM', 'Hanya DM yang melihat bagian ini', () => ed.block(':::dm', ':::', 'rahasia DM')],
-  ['🔒 Terkunci', 'Pemain melihat "???" sampai DM membuka', () => {
+  ['caret-down', 'Spoiler', 'Bagian yang bisa dibuka-tutup', () => ed.block(':::spoiler Judul', ':::', 'isi yang disembunyikan')],
+  ['bolt', 'Boost', 'Kotak Boost skill', () => ed.block(':::spoiler Boost', ':::', '* (+10 MP) efek boost\n* (Per 5 MP) efek yang bisa diulang')],
+  ['info-circle', 'Info', 'Kotak info berwarna', () => ed.block(':::info', ':::', 'catatan penting')],
+  ['eye-off', 'Rahasia DM', 'Hanya DM yang melihat bagian ini', () => ed.block(':::dm', ':::', 'rahasia DM')],
+  ['lock', 'Terkunci', 'Pemain melihat "???" sampai DM membuka', () => {
     const name = (window.prompt('Nama bagian terkunci (dipakai DM untuk membukanya), mis. "Kota Hilang":') || '').trim();
     if (name) ed.block(`:::terkunci ${name.replace(/\s+/g, ' ').slice(0, 60)}`, ':::', 'isi yang terkunci');
     else ed.focus();
   }],
-  ['▦ Tabel', 'Sisipkan tabel', () => ed.block('| Kolom 1 | Kolom 2 |\n| --- | --- |', '', '| isi | isi |')],
+  ['table', 'Tabel', 'Sisipkan tabel', () => ed.block('| Kolom 1 | Kolom 2 |\n| --- | --- |', '', '| isi | isi |')],
 ];
 function buildToolbar() {
   $('toolbar').replaceChildren(...TOOLS.map((t) => (t
-    ? el('button', { type: 'button', class: `ghost small${t[3] ? ` tb-${t[3]}` : ''}`, title: t[1], 'aria-label': t[1], onmousedown: (e) => e.preventDefault(), onclick: t[2] }, t[0])
+    ? el('button', { type: 'button', class: `ghost small${t[1] ? '' : ' tb-icon'}`, title: t[2], 'aria-label': t[2], onmousedown: (e) => e.preventDefault(), onclick: t[3] }, ic(t[0], t[1]))
     : el('span', { class: 'we-sep', 'aria-hidden': 'true' }))));
 }
 
@@ -290,7 +292,7 @@ async function load() {
 // Class Lists: kembali dibaca dari HackMD (darurat; riwayat tetap). Klik dua kali.
 let clArmed = null;
 $('clBack').addEventListener('click', async () => {
-  if (!clArmed) { $('clBack').textContent = 'Yakin? Klik lagi'; clArmed = setTimeout(() => { clArmed = null; $('clBack').textContent = '↩ Baca dari HackMD lagi'; }, 3000); return; }
+  if (!clArmed) { $('clBack').textContent = 'Yakin? Klik lagi'; clArmed = setTimeout(() => { clArmed = null; setLabel($('clBack'), ic('arrow-back-up', 'Baca dari HackMD lagi')); }, 3000); return; }
   clearTimeout(clArmed); clArmed = null;
   const r = await api('/api/classlist-hackmd', {});
   if (!r.ok) { toast(r.data.error || 'Gagal.', 'error'); return; }

@@ -52,8 +52,8 @@ function syncCards(container, map, rows, make, update) {
 function twoClick(btn, label, confirmLabel, action) {
   let armed = null;
   btn.addEventListener('click', () => {
-    if (armed) { clearTimeout(armed); armed = null; btn.textContent = label; action(); return; }
-    btn.textContent = confirmLabel;
-    armed = setTimeout(() => { armed = null; btn.textContent = label; }, 3000);
+    if (armed) { clearTimeout(armed); armed = null; setLabel(btn, label); action(); return; }
+    setLabel(btn, confirmLabel);
+    armed = setTimeout(() => { armed = null; setLabel(btn, label); }, 3000);
   });
 }

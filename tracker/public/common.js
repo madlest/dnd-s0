@@ -18,6 +18,11 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
+/** Label tombol/teks dengan ikon Tabler di depan (vendor/icons.js): ic('lock', 'Kunci lagi') → [<svg>, ' Kunci lagi']. */
+const ic = (name, text) => (text == null || text === '' ? [icon(name)] : [icon(name, 'ic-l'), String(text)]);
+/** Ganti isi node dengan label (teks, node, atau array dari ic()). */
+const setLabel = (node, label) => node.replaceChildren(...[label].flat());
+
 let toastTimer;
 function toast(msg, kind = 'ok') {
   const t = document.getElementById('toast');
@@ -288,7 +293,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
       ? send('statSet', { charId: ch.id, statId: s.id, value, mode })
       : send('walletAdjust', { charId: ch.id, value, mode })));
     pickRow.replaceChildren(el('span', { class: 'attr-edit-cur' }, cur), ctl.node,
-      el('button', { type: 'button', class: 'ghost small', 'aria-label': 'Tutup', title: 'Tutup', onclick: () => { picked = null; renderAttrs(); renderPick(); } }, '✕'));
+      el('button', { type: 'button', class: 'ghost small', 'aria-label': 'Tutup', title: 'Tutup', onclick: () => { picked = null; renderAttrs(); renderPick(); } }, icon('x')));
     ctl.input.focus({ preventScroll: true });
   }
 
@@ -356,9 +361,9 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     if (!on || sig === wikiSig) return;
     wikiSig = sig;
     wikiRow.replaceChildren(...(ch.wiki_hidden
-      ? [el('span', { class: 'muted grow' }, '📖 Disembunyikan dari wiki'),
+      ? [el('span', { class: 'muted grow' }, ic('book', 'Disembunyikan dari wiki')),
         el('button', { type: 'button', class: 'ghost small', onclick: () => send('charWikiHidden', { charId: ch.id, hidden: false }) }, 'Tampilkan di wiki')]
-      : [el('a', { class: 'button small ghost', href: `/wiki#karakter-${encodeURIComponent(ch.id)}`, target: '_blank', rel: 'noopener', title: 'Profil + skill; terlihat semua campaign di dunia ini' }, '📖 Lihat di wiki'),
+      : [el('a', { class: 'button small ghost', href: `/wiki#karakter-${encodeURIComponent(ch.id)}`, target: '_blank', rel: 'noopener', title: 'Profil + skill; terlihat semua campaign di dunia ini' }, ic('book', 'Lihat di wiki')),
         el('span', { class: 'grow' }),
         el('button', { type: 'button', class: 'ghost small', onclick: () => send('charWikiHidden', { charId: ch.id, hidden: true }) }, 'Sembunyikan dari wiki')]));
   }
@@ -366,7 +371,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     el('summary', {}, opts.dm ? 'Deskripsi & catatan DM' : 'Deskripsi', descPeek),
     wikiRow,
     descBlock.node,
-    notesBlock ? el('div', { class: 'dm-notes' }, el('div', { class: 'small-title muted small' }, '🔒 Catatan DM (hanya DM)'), notesBlock.node) : ''));
+    notesBlock ? el('div', { class: 'dm-notes' }, el('div', { class: 'small-title muted small' }, ic('lock', 'Catatan DM (hanya DM)')), notesBlock.node) : ''));
 
   // --- Inventory ---
   let invSection = null;
@@ -415,9 +420,9 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     let armed = null;
     b.addEventListener('click', (e) => {
       e.preventDefault(); // tombol di dalam <summary>: jangan ikut membuka/menutup (JANGAN stopPropagation, lihat CLAUDE.md)
-      if (armed) { clearTimeout(armed); armed = null; b.textContent = label; action(); return; }
-      b.textContent = confirmLabel;
-      armed = setTimeout(() => { armed = null; b.textContent = label; }, 3000);
+      if (armed) { clearTimeout(armed); armed = null; setLabel(b, label); action(); return; }
+      setLabel(b, confirmLabel);
+      armed = setTimeout(() => { armed = null; setLabel(b, label); }, 3000);
     });
     return b;
   }
@@ -430,7 +435,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     if (!def || (!def.lore && !def.loreLocked)) return '';
     if (def.loreLocked) return el('p', { class: 'inv-quote locked', title: 'Belum terungkap' }, '“???”');
     return el('p', { class: 'inv-quote' }, `“${def.lore}”`,
-      opts.dm && def.loreVisibility !== 'semua' ? el('span', { class: `chip vis-${def.loreVisibility}` }, def.loreVisibility === 'dm' ? 'DM saja' : '🔒 terkunci') : '');
+      opts.dm && def.loreVisibility !== 'semua' ? el('span', { class: `chip vis-${def.loreVisibility}` }, def.loreVisibility === 'dm' ? 'DM saja' : ic('lock', 'terkunci')) : '');
   }
 
   /** Kontrol DM: buka/kunci lore terkunci untuk karakter ini, evolusi item. */
@@ -441,11 +446,11 @@ function createCharCard(initial, ruleset, send, opts = {}) {
       const mine = unlocks.some((u) => u.itemId === def.id && u.charId === ch.id);
       const all = unlocks.some((u) => u.itemId === def.id && u.charId == null);
       if (all) out.push(el('span', { class: 'muted small' }, 'Lore terbuka untuk semua'));
-      else if (mine) out.push(el('button', { type: 'button', class: 'ghost small', onclick: () => send('loreUnlock', { itemId: def.id, charId: ch.id, unlock: false }) }, '🔒 Kunci lagi'));
-      else out.push(twice('🔓 Buka lore', 'Yakin? Klik lagi', 'small', () => send('loreUnlock', { itemId: def.id, charId: ch.id })));
+      else if (mine) out.push(el('button', { type: 'button', class: 'ghost small', onclick: () => send('loreUnlock', { itemId: def.id, charId: ch.id, unlock: false }) }, ic('lock', 'Kunci lagi')));
+      else out.push(twice(ic('lock-open', 'Buka lore'), 'Yakin? Klik lagi', 'small', () => send('loreUnlock', { itemId: def.id, charId: ch.id })));
     }
     if (def.evolvesTo) {
-      out.push(twice(`✨ Evolusi → ${def.evolvesTo}`, 'Yakin? Klik lagi', 'small evolve', () => send('itemEvolve', { charId: ch.id, item: r.item })));
+      out.push(twice(ic('sparkles', `Evolusi → ${def.evolvesTo}`), 'Yakin? Klik lagi', 'small evolve', () => send('itemEvolve', { charId: ch.id, item: r.item })));
       if (def.evolveNote) out.push(el('span', { class: 'muted small' }, `Syarat: ${def.evolveNote}`));
     }
     return out.length ? el('div', { class: 'inv-dm' }, out) : '';
@@ -547,8 +552,8 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     skillTools.hidden = mine.length < 2;
     skillTools.replaceChildren(
       el('button', { type: 'button', class: 'ghost small', 'aria-pressed': String(ordering), title: 'Ubah urutan skill di kartu',
-        onclick: () => { ordering = !ordering; renderSkills(true); } }, ordering ? '✓ Selesai' : '↕ Atur urutan'),
-      ordering ? el('button', { type: 'button', class: 'ghost small', onclick: () => send('skillOrder', { charId: ch.id, ids: [] }) }, '↺ Urutan bawaan') : '',
+        onclick: () => { ordering = !ordering; renderSkills(true); } }, ordering ? ic('check', 'Selesai') : ic('arrows-sort', 'Atur urutan')),
+      ordering ? el('button', { type: 'button', class: 'ghost small', onclick: () => send('skillOrder', { charId: ch.id, ids: [] }) }, ic('rotate-2', 'Urutan bawaan')) : '',
       hasPassive || hasLocked ? el('span', { class: 'muted small' }, 'Sembunyikan:') : '',
       hasPassive ? toggle('Pasif', 'passive') : '',
       hasLocked ? toggle('Terkunci', 'locked') : '',
@@ -651,7 +656,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     btn.addEventListener('click', (e) => e.preventDefault());
     const lockTag = skill.locked
       ? el('span', { class: 'lock-tag', title: skill.lockBy === 'level' ? `Terbuka di Level ${skill.levelReq}` : 'Dikunci DM' },
-        skill.lockBy === 'level' ? `🔒 Lv ${skill.levelReq}` : '🔒 Dikunci')
+        skill.lockBy === 'level' ? ic('lock', `Lv ${skill.levelReq}`) : ic('lock', 'Dikunci'))
       : null;
     const originTag = skill.source === 'extra' ? el('span', { class: 'origin extra', text: 'Extra' })
       : skill.origin === 'dm' ? el('span', { class: 'origin', text: 'DM', title: 'Diberikan DM' })
@@ -696,17 +701,17 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     const lockBtn = (label, state, title) => el('button', { type: 'button', class: 'ghost small', title,
       onclick: (e) => { e.preventDefault(); send('skillLock', { charId: ch.id, skillId: skill.id, state }); } }, label);
     const tools = [];
-    if (skill.lockOverride) tools.push(lockBtn('↺ Ikuti syarat level', null, skill.levelReq ? `Terkunci sampai Level ${skill.levelReq}` : 'Tanpa syarat level = terbuka'));
-    if (skill.locked) tools.push(lockBtn('🔓 Buka untuk karakter ini', 'open', skill.lockBy === 'level' ? 'Buka lebih awal dari syarat level' : ''));
-    else tools.push(lockBtn('🔒 Kunci untuk karakter ini', 'locked', ''));
+    if (skill.lockOverride) tools.push(lockBtn(ic('rotate-2', 'Ikuti syarat level'), null, skill.levelReq ? `Terkunci sampai Level ${skill.levelReq}` : 'Tanpa syarat level = terbuka'));
+    if (skill.locked) tools.push(lockBtn(ic('lock-open', 'Buka untuk karakter ini'), 'open', skill.lockBy === 'level' ? 'Buka lebih awal dari syarat level' : ''));
+    else tools.push(lockBtn(ic('lock', 'Kunci untuk karakter ini'), 'locked', ''));
     if (skill.origin === 'dm' || skill.origin === 'learn') {
       // Pemberian DM: Cabut. Dipelajari: Respec (skill point kembali).
-      const label = skill.origin === 'dm' ? '✕ Cabut' : `↩ Respec (+${skill.costPaid} poin)`;
+      const label = skill.origin === 'dm' ? ic('x', 'Cabut') : ic('arrow-back-up', `Respec (+${skill.costPaid} poin)`);
       const rm = el('button', { type: 'button', class: 'ghost small danger' }, label);
       let armed = null;
       rm.addEventListener('click', (e) => {
         e.preventDefault();
-        if (!armed) { rm.textContent = 'Yakin? Klik lagi'; armed = setTimeout(() => { armed = null; rm.textContent = label; }, 3000); return; }
+        if (!armed) { rm.textContent = 'Yakin? Klik lagi'; armed = setTimeout(() => { armed = null; setLabel(rm, label); }, 3000); return; }
         clearTimeout(armed);
         send(skill.origin === 'dm' ? 'skillRevoke' : 'skillRespec', { charId: ch.id, skillId: skill.id });
       });
@@ -743,11 +748,11 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     if (notesBlock) notesBlock.set(ch.dm_notes);
     descPeek.textContent = ch.descr ? ` · ${ch.descr.length > 60 ? `${ch.descr.slice(0, 60)}…` : ch.descr}` : '';
     const wallet = ch.wallet || 0;
-    const walletText = `💰 ${wallet} ${money()}`;
+    const walletText = () => ic('coin', `${wallet} ${money()}`);
     const walletChip = opts.dm
       ? el('button', { type: 'button', class: `chip wallet-chip${wallet < 0 ? ' neg' : ''}`, 'aria-pressed': String(picked === 'wallet'), title: 'Dompet (klik untuk mengubah)',
-        onclick: () => { picked = picked === 'wallet' ? null : 'wallet'; renderAttrs(); renderPick(); update(ch); } }, walletText)
-      : el('span', { class: `chip wallet-chip${wallet < 0 ? ' neg' : ''}`, title: wallet < 0 ? 'Dompet (minus = utang)' : 'Dompet' }, walletText);
+        onclick: () => { picked = picked === 'wallet' ? null : 'wallet'; renderAttrs(); renderPick(); update(ch); } }, walletText())
+      : el('span', { class: `chip wallet-chip${wallet < 0 ? ' neg' : ''}`, title: wallet < 0 ? 'Dompet (minus = utang)' : 'Dompet' }, walletText());
     const lvl = (d) => el('button', { type: 'button', class: 'lv-btn', 'aria-label': d > 0 ? 'Naik level' : 'Turun level', disabled: (d < 0 ? ch.level <= 1 : ch.level >= 99) || null,
       onclick: () => send('charLevel', { charId: ch.id, delta: d }) }, d > 0 ? '+' : '−');
     const sp = (d) => el('button', { type: 'button', class: 'lv-btn', 'aria-label': d > 0 ? 'Tambah skill point' : 'Kurangi skill point', disabled: (d < 0 && !ch.skill_points) || null,
@@ -800,12 +805,12 @@ function createLearnBox(send) {
     for (const id of [...picked]) if (!list.some((s) => s.id === id && s.levelOk)) picked.delete(id);
 
     const last = lastDone ? el('p', { class: `small learn-last ${lastDone.state}` },
-      lastDone.state === 'approved' ? '✓ Disetujui DM: ' : '✕ Ditolak DM: ', lastDone.names,
+      lastDone.state === 'approved' ? ic('check', 'Disetujui DM: ') : ic('x', 'Ditolak DM: '), lastDone.names,
       lastDone.dmNote ? el('span', { class: 'muted' }, ` — “${lastDone.dmNote}”`) : '') : '';
     if (pending) {
       box.replaceChildren(last,
         el('div', { class: 'learn-pending' },
-          el('span', {}, '⏳ Menunggu DM: ', el('strong', {}, pending.names), el('span', { class: 'muted' }, ` (${pending.cost} poin)`)),
+          el('span', {}, ic('hourglass', 'Menunggu DM: '), el('strong', {}, pending.names), el('span', { class: 'muted' }, ` (${pending.cost} poin)`)),
           el('button', { type: 'button', class: 'ghost small', onclick: () => send('skillRequestCancel', { id: pending.id }) }, 'Batalkan')));
       return;
     }
@@ -828,7 +833,7 @@ function createLearnBox(send) {
             el('span', { class: 'name' }, s.name, el('span', { class: 'muted small' }, ` · ${s.cls || 'Umum'} · ${s.slot}`)),
             el('span', { class: 'cost' }, [s.mp && `${s.mp} MP`, s.hp && `${s.hp} HP`].filter(Boolean).join(' + ') || ''),
             el('span', { class: `learn-cost${s.levelOk ? '' : ' muted'}`, title: s.levelOk ? 'Harga skill point' : `Butuh Level ${s.levelReq}` },
-              s.levelOk ? `${s.cost} poin` : `🔒 Lv ${s.levelReq}`)),
+              s.levelOk ? `${s.cost} poin` : ic('lock', `Lv ${s.levelReq}`))),
           s.desc ? el('p', { class: 'small' }, s.desc) : '',
           s.boosts.length ? el('p', { class: 'small' }, el('strong', {}, 'Boost: '), s.boosts.join(' · ')) : '',
           s.feats.length ? el('p', { class: 'small' }, el('strong', {}, 'Feat: '), s.feats.join(' · ')) : ''));
@@ -912,7 +917,7 @@ function createEnemyCard(initial, send, statusDefs, initialStatuses, initialExtr
     pickedSig = String(x.id);
     const ctl = amtControl(x.short || x.name, (value, mode) => send('enemyStatSet', { id: en.id, statId: x.id, value, mode }));
     pickRow.replaceChildren(el('span', { class: 'attr-edit-cur' }, cur), ctl.node,
-      el('button', { type: 'button', class: 'ghost small', 'aria-label': 'Tutup', title: 'Tutup', onclick: () => { picked = null; renderAttrs(); } }, '✕'));
+      el('button', { type: 'button', class: 'ghost small', 'aria-label': 'Tutup', title: 'Tutup', onclick: () => { picked = null; renderAttrs(); } }, icon('x')));
     ctl.input.focus({ preventScroll: true });
   }
 
@@ -963,8 +968,8 @@ function createEnemyCard(initial, send, statusDefs, initialStatuses, initialExtr
     infoSig = sig;
     const all = opened.some((u) => u.charId == null);
     const who = all ? 'semua pemain' : opened.map((u) => (chars.find((c) => c.id === u.charId) || { name: u.charId }).name).join(', ');
-    infoSum.replaceChildren(`📖 ${d.name}`, d.category ? el('span', { class: 'muted small' }, ` · ${d.category}`) : '');
-    const visText = { semua: 'Terlihat semua pemain', dm: 'DM saja', terkunci: who ? `🔓 Terbuka untuk: ${who}` : '🔒 Terkunci (pemain lihat "???")' }[d.descVisibility];
+    infoSum.replaceChildren(...ic('book', d.name), d.category ? el('span', { class: 'muted small' }, ` · ${d.category}`) : '');
+    const visText = { semua: 'Terlihat semua pemain', dm: 'DM saja', terkunci: who ? ic('lock-open', `Terbuka untuk: ${who}`) : ic('lock', 'Terkunci (pemain lihat "???")') }[d.descVisibility];
     let unlock = '';
     if (d.desc && d.descVisibility === 'terkunci') {
       const keep = unlockPick.value;
@@ -972,7 +977,7 @@ function createEnemyCard(initial, send, statusDefs, initialStatuses, initialExtr
       if ([...unlockPick.options].some((o) => o.value === keep)) unlockPick.value = keep;
       const isOpen = () => opened.some((u) => (u.charId ?? '') === unlockPick.value);
       const btn = el('button', { type: 'button', class: 'small' });
-      const label = () => { btn.textContent = isOpen() ? '🔒 Kunci lagi' : '🔓 Buka'; };
+      const label = () => setLabel(btn, isOpen() ? ic('lock', 'Kunci lagi') : ic('lock-open', 'Buka'));
       unlockPick.onchange = label;
       label();
       btn.addEventListener('click', () => send('enemyDescUnlock', { defId: d.id, charId: unlockPick.value || null, unlock: !isOpen() }));
@@ -982,7 +987,7 @@ function createEnemyCard(initial, send, statusDefs, initialStatuses, initialExtr
       d.desc ? el('p', { class: 'inv-quote' }, `“${d.desc}”`) : el('p', { class: 'muted small' }, 'Belum ada deskripsi.'),
       d.desc ? el('p', { class: 'muted small' }, visText) : '',
       unlock,
-      d.wiki ? el('p', { class: 'small' }, el('a', { href: d.wiki, target: '_blank', rel: 'noopener' }, 'Buka di wiki ↗')) : '');
+      d.wiki ? el('p', { class: 'small' }, el('a', { href: d.wiki, target: '_blank', rel: 'noopener' }, 'Buka di wiki ', icon('external-link'))) : '');
   }
 
   const root = el('div', { class: 'card enemy' },
@@ -1023,7 +1028,7 @@ function renderLog(ul, entries, opts = {}) {
       el('div', {}, opts.showChar && e.char_id ? el('b', { text: `${(opts.charNames && opts.charNames[e.char_id]) || e.char_id} · ` }) : '', e.action),
       el('div', { class: 'meta' }, e.change ? el('span', { class: 'chg', text: e.change }) : '', e.change ? ' · ' : '', `oleh ${e.actor}`),
     ),
-    opts.onDelete ? el('button', { type: 'button', class: 'log-del', title: 'Hapus entri ini', 'aria-label': 'Hapus entri log', text: '✕', onclick: () => opts.onDelete(e) }) : null,
+    opts.onDelete ? el('button', { type: 'button', class: 'log-del', title: 'Hapus entri ini', 'aria-label': 'Hapus entri log', onclick: () => opts.onDelete(e) }, icon('x')) : null,
   )));
   if (!entries.length) ul.append(el('li', { class: 'empty', text: 'Belum ada aksi.' }));
 }
@@ -1261,7 +1266,7 @@ function createStatusBox(target, getId, defs, send, opts = {}) {
           max > 1 ? el('button', { type: 'button', text: '+', title: 'Tambah stack', disabled: r.stack >= max, onclick: () => send('statusUpdate', { statusId: r.id, stackDelta: 1 }) }) : '',
           r.turns != null ? turnBtn(r, -1) : '',
           r.turns != null ? turnBtn(r, 1) : '',
-          el('button', { type: 'button', class: 'x', text: '✕', title: 'Lepas status', 'aria-label': `Lepas ${r.status}`, onclick: () => send('statusRemove', { statusId: r.id }) })),
+          el('button', { type: 'button', class: 'x', title: 'Lepas status', 'aria-label': `Lepas ${r.status}`, onclick: () => send('statusRemove', { statusId: r.id }) }, icon('x'))),
       );
     }));
     list.hidden = !rows.length;

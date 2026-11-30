@@ -6,9 +6,9 @@ function twoClick(label, confirmLabel, cls, action) {
   const btn = el('button', { type: 'button', class: cls }, label);
   let armed = null;
   btn.addEventListener('click', () => {
-    if (armed) { clearTimeout(armed); armed = null; btn.textContent = label; action(); return; }
-    btn.textContent = confirmLabel;
-    armed = setTimeout(() => { armed = null; btn.textContent = label; }, 3000);
+    if (armed) { clearTimeout(armed); armed = null; setLabel(btn, label); action(); return; }
+    setLabel(btn, confirmLabel);
+    armed = setTimeout(() => { armed = null; setLabel(btn, label); }, 3000);
   });
   return btn;
 }
@@ -23,7 +23,7 @@ function campaignCard(c) {
     el('div', { class: 'admin-head' },
       name,
       c.archived ? el('span', { class: 'chip' }, 'Diarsipkan') : '',
-      c.world ? el('span', { class: 'chip', title: 'Dunia (berbagi item, status, wiki)' }, `🌍 ${c.world.name}`) : '',
+      c.world ? el('span', { class: 'chip', title: 'Dunia (berbagi item, status, wiki)' }, ic('world', c.world.name)) : '',
       c.hasWiki ? el('span', { class: 'chip', title: 'Dunia ini punya wiki' }, 'Wiki') : ''),
     el('p', { class: 'small muted' },
       `${c.characters} karakter aktif · ${c.enemies} musuh · mata uang ${c.currencyName} (${c.currencyShort}) · dibuat ${c.createdAt.slice(0, 10)}`),
@@ -31,7 +31,7 @@ function campaignCard(c) {
     el('div', { class: 'admin-actions' },
       el('button', { type: 'button', class: 'small', onclick: () => send('dmCodeAdd', { id: c.id }) }, '+ Kode DM'),
       el('button', { type: 'button', class: 'small', title: 'Keluar dari Admin lalu masuk dengan kode DM ini', onclick: () => switchCode(c.dmCodes[0]) }, 'Masuk sebagai DM'),
-      c.world ? el('a', { class: 'button small ghost', href: `/wiki?dunia=${c.world.id}`, title: `Baca & edit wiki dunia "${c.world.name}" (dipakai semua campaign di dunia itu)` }, '📖 Wiki dunia ini') : '',
+      c.world ? el('a', { class: 'button small ghost', href: `/wiki?dunia=${c.world.id}`, title: `Baca & edit wiki dunia "${c.world.name}" (dipakai semua campaign di dunia itu)` }, ic('book', 'Wiki dunia ini')) : '',
       c.archived
         ? el('button', { type: 'button', class: 'small', onclick: () => send('campaignEdit', { id: c.id, archived: false }) }, 'Pulihkan')
         : twoClick('Arsipkan', 'Yakin? Semua kodenya berhenti', 'ghost danger small', () => send('campaignEdit', { id: c.id, archived: true }))));

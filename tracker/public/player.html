@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="/app.css">
+  <script src="/vendor/icons.js"></script>
   <script src="/theme.js"></script>
 </head>
 <body>
@@ -17,7 +18,7 @@
       <span id="conn" class="conn wait">Menghubungkan…</span>
     </div>
     <div class="top-actions">
-      <a class="button ghost" href="/wiki#panduan" title="Cara pakai tracker">❔ Bantuan</a>
+      <a class="button ghost" href="/wiki#panduan" title="Cara pakai tracker"><i data-ic="help-circle"></i> Bantuan</a>
       <a class="button ghost" href="/wiki">Wiki</a>
       <button class="ghost" type="button" data-logout>Keluar</button>
     </div>
@@ -34,17 +35,17 @@
       </span>
     </nav>
     <section id="partyView" class="party-view" hidden>
-      <p class="muted small">Teman se-party: HP, MP, status, dan deskripsi. Profil &amp; skill juga ada di 📖 Wiki. Inventori, stat, dan dompet hanya terlihat pemiliknya.</p>
+      <p class="muted small">Teman se-party: HP, MP, status, dan deskripsi. Profil &amp; skill juga ada di Wiki. Inventori, stat, dan dompet hanya terlihat pemiliknya.</p>
       <div id="partyGrid" class="party-grid"></div>
     </section>
     <div class="p-left">
     <div id="viewBanner" class="card dm-play-banner view-banner" hidden>
-      <span class="chip">👁 Lihat sebagai pemain</span>
+      <span class="chip"><i data-ic="eye"></i> Lihat sebagai pemain</span>
       <span class="grow small">Tampilan persis seperti yang dilihat pemain ini. Hanya untuk melihat — tombol tidak bisa dipakai.</span>
       <button class="ghost small" type="button" data-close>Tutup</button>
     </div>
     <div id="dmBanner" class="card dm-play-banner" hidden>
-      <span class="chip chip-dm">🎲 Dimainkan DM</span>
+      <span class="chip chip-dm"><i data-ic="dice-5"></i> Dimainkan DM</span>
       <span class="grow small">Kamu (DM) memainkan karakter ini. Cast &amp; aksi langsung berlaku tanpa persetujuan.</span>
       <a class="button ghost small" href="/dm">← Dashboard DM</a>
     </div>
@@ -59,13 +60,13 @@
         <button type="button" class="ghost small" id="repClose">Batal</button>
       </div>
       <div class="rep-type" role="radiogroup" aria-label="Jenis aksi">
-        <label><input type="radio" name="jenis" value="damage" checked> ⚔ Serang</label>
-        <label><input type="radio" name="jenis" value="heal"> ✚ Bantu</label>
-        <label id="repTypeInter"><input type="radio" name="jenis" value="interaksi"> 💬 Interaksi</label>
+        <label><input type="radio" name="jenis" value="damage" checked> <i data-ic="sword"></i> Serang</label>
+        <label><input type="radio" name="jenis" value="heal"> <i data-ic="heart-plus"></i> Bantu</label>
+        <label id="repTypeInter"><input type="radio" name="jenis" value="interaksi"> <i data-ic="message-circle"></i> Interaksi</label>
       </div>
       <div class="rep-row">
         <label class="grow">Target <select name="target" required></select></label>
-        <label>🎲 Angka dadu <input name="roll" type="number" min="-99" max="999" class="qty" inputmode="numeric" placeholder="—" title="Hasil dadu dari meja (opsional)"></label>
+        <label><i data-ic="dice-5"></i> Angka dadu <input name="roll" type="number" min="-99" max="999" class="qty" inputmode="numeric" placeholder="—" title="Hasil dadu dari meja (opsional)"></label>
       </div>
       <div class="rep-row" id="repEffect">
         <div class="rep-field">

@@ -15,12 +15,13 @@
 //   {{Warrior.ShieldSlam.Boost2.MP}}  boost ke-2 skill itu: MP, Efek  (Boost = Boost1)
 //   {{Item.HealingHerb.PulihHP}}      item: PulihHP (jumlah HP dari Efek Pakai), EfekPakai, Deskripsi (nama lama: Efek)
 //   {{Status.Tenet.MaksStack}}        status: MaksStack, Kategori, Deskripsi
-// Penanda yang tidak dikenal tampil sebagai ⚠{{...}} supaya DM tahu ada yang salah.
+// Penanda yang tidak dikenal tampil dengan ikon peringatan + {{...}} supaya DM tahu ada yang salah.
 //
 // Extra Skill TIDAK PERNAH dipakai di sini (spoiler; tidak boleh ditulis di HackMD), KECUALI halaman buatan tracker
 // "Extra Skill terbuka" yang hanya berisi Extra Skill yang DM tandai "Tampilkan di wiki" (lihat extraPage).
 const crypto = require('crypto');
 const MarkdownIt = require('markdown-it');
+const { icon, has: hasIcon } = require('./icons');
 const rules = require('./rules');
 const wikiDb = require('./wiki-db');
 const wikiData = require('./wiki-data');
@@ -105,13 +106,13 @@ function containerPlugin(mdi) {
     const t = tokens[idx];
     if (t.info === 'spoiler') return `<details class="spoiler"><summary>${mdi.renderInline(t.meta || 'Spoiler')}</summary>\n`;
     // Hanya sampai ke sini kalau penonton BOLEH melihat isinya (lihat preprocess): dm/terkunci = DM, terbuka = pemain.
-    if (t.info === 'dm') return '<div class="box box-dm"><div class="box-label">👁 DM saja — pemain tidak melihat bagian ini</div>\n';
+    if (t.info === 'dm') return `<div class="box box-dm"><div class="box-label">${icon('eye-off')} DM saja — pemain tidak melihat bagian ini</div>\n`;
     if (t.info === 'terkunci') {
       return t.meta
-        ? `<div class="box box-lock" data-lock="${esc(t.meta)}"><div class="box-label">🔒 Terkunci: ${esc(t.meta)}</div>\n`
-        : '<div class="box box-lock"><div class="box-label">⚠ Blok terkunci tanpa nama (tulis :::terkunci Nama) — tidak bisa dibuka</div>\n';
+        ? `<div class="box box-lock" data-lock="${esc(t.meta)}"><div class="box-label">${icon('lock')} Terkunci: ${esc(t.meta)}</div>\n`
+        : `<div class="box box-lock"><div class="box-label">${icon('alert-triangle')} Blok terkunci tanpa nama (tulis :::terkunci Nama) — tidak bisa dibuka</div>\n`;
     }
-    if (t.info === 'terbuka') return '<div class="box box-open"><div class="box-label">🔓 Terbuka</div>\n';
+    if (t.info === 'terbuka') return `<div class="box box-open"><div class="box-label">${icon('lock-open')} Terbuka</div>\n`;
     return `<div class="box box-${t.info}">\n`;
   };
   mdi.renderer.rules.container_close = (tokens, idx) => (tokens[idx].info === 'spoiler' ? '</details>\n' : '</div>\n');
@@ -159,7 +160,7 @@ function preprocess(text, nonce, view = {}, locks = new Set(), wikiLinks = []) {
       queue.splice(i + 1, 0, ...['', ...wrap, ''].map((l) => ({ line: l, lore: true })));
       continue;
     }
-    if (lm && !view.dm && !hideDepth) continue; // lore tidak ada: pemain tidak melihat apa pun (DM melihat ⚠ penanda)
+    if (lm && !view.dm && !hideDepth) continue; // lore tidak ada: pemain tidak melihat apa pun (DM melihat penanda merah)
     const h = !inFence && /^(#{1,6})\s+(.*)$/.exec(line);
     if (h && !hideDepth) {
       if (skipLevel && h[1].length <= skipLevel) skipLevel = 0;
@@ -321,14 +322,16 @@ function render(source, links = {}, view = {}) {
   let html = md.render(withTokens, env)
     .replace(new RegExp(`MK${nonce}O`, 'g'), '<mark>')
     .replace(new RegExp(`MK${nonce}C`, 'g'), '</mark>');
+  // :ic-nama: = ikon Tabler (mis. :ic-lock:), hanya nama yang dikenal (src/icons.json); lainnya tetap teks.
+  html = html.replace(/:ic-([a-z0-9-]{1,40}):/g, (all, name) => (hasIcon(name) ? icon(name) : all));
   html = html.replace(new RegExp(`PH${nonce}N(\\d+)E`, 'g'), (all, i) => {
     const f = found[Number(i)];
     return f.value === undefined
-      ? `<span class="ph bad" title="Penanda tidak dikenal">⚠{{${esc(f.inner)}}}</span>`
+      ? `<span class="ph bad" title="Penanda tidak dikenal">${icon('alert-triangle')}{{${esc(f.inner)}}}</span>`
       : `<span class="ph" title="{{${esc(f.inner)}}}">${esc(f.value)}</span>`;
   });
 
-  // Link wiki [[…]] → <a> ke halaman tracker. Tidak ada / tidak boleh dilihat: pemain = teks biasa, DM = ⚠ (salah tulis?).
+  // Link wiki [[…]] → <a> ke halaman tracker. Tidak ada / tidak boleh dilihat: pemain = teks biasa, DM = merah + ikon peringatan (salah tulis?).
   const brokenLinks = [];
   if (wl.length) {
     const targets = view.targets ? view.targets() : [];
@@ -338,7 +341,7 @@ function render(source, links = {}, view = {}) {
       const text = esc(w.label || (hit ? (hit.anchor || hit.name) : w.ref.replace(/^[a-z]+\s*:\s*/i, '').replace(/#.*$/, '')));
       if (!hit) {
         brokenLinks.push(`[[${w.ref}]]`);
-        return view.dm ? `<span class="ph bad" title="Link tidak ditemukan: [[${esc(w.ref)}]]">⚠${text}</span>` : text;
+        return view.dm ? `<span class="ph bad" title="Link tidak ditemukan: [[${esc(w.ref)}]]">${icon('alert-triangle')}${text}</span>` : text;
       }
       return `<a class="wl${hit.cls ? ` ${esc(hit.cls)}` : ''}" href="/wiki#${hit.href}"${hit.tip ? ` data-tip="${esc(hit.tip)}"` : ''}>${text}</a>`;
     });
@@ -653,12 +656,12 @@ async function page(id, viewer) {
       if (viewer.dm && /^class|^skill/.test(meta.data)) {
         if (classList && classList.owned()) { // Class Lists di tracker (tahap B2) → editor, langsung ke class itu
           editUrl = `/wiki-edit#classlist${meta.name ? `/${encodeURIComponent(meta.name)}` : ''}`;
-          editLabel = '✏️ Edit (Class Lists)';
+          editLabel = 'Edit (Class Lists)';
         } else {
           editUrl = process.env.CLASSLIST_URL ? process.env.CLASSLIST_URL.replace(/\/download$/, '') : null;
-          editLabel = '✏️ Edit (Class Lists di HackMD)';
+          editLabel = 'Edit (Class Lists di HackMD)';
         }
-      } else if (viewer.dm) { editUrl = '/dm'; editLabel = /^char/.test(meta.data) ? '✏️ Edit di dashboard' : '✏️ Edit di tab Data'; }
+      } else if (viewer.dm) { editUrl = '/dm'; editLabel = /^char/.test(meta.data) ? 'Edit di dashboard' : 'Edit di tab Data'; }
       return { status: 200, id, title: meta.title, html: b.html, unresolved: [], toc: b.toc, tags: b.tags, head: b.head, data: true, editUrl, editLabel, stale: false };
     }
     if (meta.locked) {
@@ -672,9 +675,9 @@ async function page(id, viewer) {
     if (viewer.dm && meta.noteId) {
       // Halaman tracker → editor tracker; note HackMD → HackMD + tombol "Pindahkan ke tracker" (sekali).
       if (isClassListNote(meta)) {
-        if (classList.owned()) Object.assign(out, { editUrl: '/wiki-edit#classlist', editLabel: '✏️ Edit', stored: true, version: classList.version() });
+        if (classList.owned()) Object.assign(out, { editUrl: '/wiki-edit#classlist', editLabel: 'Edit', stored: true, version: classList.version() });
         else Object.assign(out, { editUrl: meta.edit || null, editLabel: 'Edit di HackMD', canMove: true });
-      } else if (meta.stored) Object.assign(out, { editUrl: `/wiki-edit#${encodeURIComponent(meta.noteId)}`, editLabel: '✏️ Edit', stored: true, version: meta.version, updatedBy: meta.updatedBy, updatedAt: meta.updatedAt });
+      } else if (meta.stored) Object.assign(out, { editUrl: `/wiki-edit#${encodeURIComponent(meta.noteId)}`, editLabel: 'Edit', stored: true, version: meta.version, updatedBy: meta.updatedBy, updatedAt: meta.updatedAt });
       else Object.assign(out, { editUrl: meta.edit || null, editLabel: 'Edit di HackMD', canMove: true });
     }
     if (viewer.dm) {

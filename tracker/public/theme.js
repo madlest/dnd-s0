@@ -1,6 +1,6 @@
 // Tema terang / gelap. Dimuat di <head> SEBELUM halaman tampil (supaya tidak berkedip gelap→terang).
 // Pilihan disimpan di localStorage 'theme' ('light' / 'dark'); bawaan = gelap.
-// Tombol ☀️/🌙 dipasang otomatis di .top-actions (sebelum Keluar); halaman tanpa header (login) → tombol di pojok.
+// Tombol matahari/bulan (ikon Tabler, vendor/icons.js) dipasang otomatis di .top-actions (sebelum Keluar); halaman tanpa header (login) → tombol di pojok.
 (function () {
   const KEY = 'theme';
   const root = document.documentElement;
@@ -10,7 +10,7 @@
 
   function label(btn) {
     const light = root.dataset.theme === 'light';
-    btn.textContent = light ? '🌙' : '☀️';
+    btn.replaceChildren(window.icon ? window.icon(light ? 'moon' : 'sun') : (light ? 'Gelap' : 'Terang'));
     btn.title = light ? 'Ganti ke tema gelap' : 'Ganti ke tema terang';
     btn.setAttribute('aria-label', btn.title);
   }

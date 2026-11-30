@@ -65,12 +65,12 @@ function cardFoot(card, ch, code) {
   }
   foot.replaceChildren(...[
     ch.dm_played
-      ? el('span', { class: 'chip chip-dm', title: 'Dimainkan DM: tanpa kode login pemain' }, '🎲 Dimainkan DM')
+      ? el('span', { class: 'chip chip-dm', title: 'Dimainkan DM: tanpa kode login pemain' }, ic('dice-5', 'Dimainkan DM'))
       : el('span', { class: 'code-chip small muted' }, code ? `Kode login: ${code}` : 'Belum ada kode login (tab Akses).'),
     renew,
     el('span', { class: 'grow' }),
-    el('a', { class: 'button small ghost', href: `/pemain?as=${encodeURIComponent(ch.id)}&lihat=1`, target: '_blank', rel: 'noopener', title: 'Buka tampilan pemain karakter ini (tab baru, hanya melihat)' }, '👁 Lihat'),
-    ch.dm_played ? el('a', { class: 'button small primary', href: `/pemain?as=${encodeURIComponent(ch.id)}`, target: '_blank', rel: 'noopener', title: 'Buka halaman pemain karakter ini (tab baru)' }, '▶ Mainkan') : null,
+    el('a', { class: 'button small ghost', href: `/pemain?as=${encodeURIComponent(ch.id)}&lihat=1`, target: '_blank', rel: 'noopener', title: 'Buka tampilan pemain karakter ini (tab baru, hanya melihat)' }, ic('eye', 'Lihat')),
+    ch.dm_played ? el('a', { class: 'button small primary', href: `/pemain?as=${encodeURIComponent(ch.id)}`, target: '_blank', rel: 'noopener', title: 'Buka halaman pemain karakter ini (tab baru)' }, ic('player-play', 'Mainkan')) : null,
     el('button', {
       type: 'button', class: 'ghost small',
       title: ch.dm_played ? 'Kembalikan ke pemain (kode login berlaku lagi / dibuatkan)' : 'Jadikan karakter yang dimainkan DM (kode login pemain tidak bisa dipakai)',

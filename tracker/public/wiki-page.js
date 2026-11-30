@@ -146,7 +146,7 @@ function renderTagBar() {
   }));
   $('tagOn').replaceChildren(...[...activeTags].map((t) => {
     const b = tagChip(t, (e) => { e.preventDefault(); toggleTag(t); });
-    b.append(el('span', { class: 'tag-x', 'aria-hidden': 'true' }, '✕'));
+    b.append(el('span', { class: 'tag-x', 'aria-hidden': 'true' }, icon('x')));
     b.title = 'Hapus filter tag';
     return b;
   }));
@@ -227,7 +227,7 @@ function renderDataNav(activeId) {
   $('dataList').replaceChildren(...col.children.map((t) => {
     const on = t.id === activeId || (t.children || []).some((c) => c.id === activeId);
     return el('li', {}, el('a', { href: pageHref(t.id), class: `data-link${on ? ' active' : ''}` },
-      el('span', { class: 'data-ico', 'aria-hidden': 'true' }, t.icon || '•'), el('span', { class: 'data-name' }, t.title),
+      el('span', { class: 'data-ico', 'aria-hidden': 'true' }, t.icon ? icon(t.icon) : '•'), el('span', { class: 'data-name' }, t.title),
       t.count != null ? el('span', { class: 'data-n' }, t.count) : ''));
   }));
 }
@@ -245,9 +245,9 @@ function renderNav(activeId) {
   const visible = (n) => (n.id && passTags(n.id)) || (n.children || []).some(visible);
   const item = (n) => {
     if (activeTags.size && !visible(n)) return null;
-    // Tanda: 🔒 = note terkunci (pemain: belum dibuka); DM juga melihat "DM saja" & note khusus campaign.
+    // Tanda: ikon kunci = note terkunci (pemain: belum dibuka); DM juga melihat "DM saja" & note khusus campaign.
     const badges = n.id ? [
-      n.locked || n.visibility === 'terkunci' ? el('span', { class: 'nav-badge lock', title: n.locked ? 'Belum terbuka' : 'Note terkunci untuk pemain' }, '🔒') : '',
+      n.locked || n.visibility === 'terkunci' ? el('span', { class: 'nav-badge lock', title: n.locked ? 'Belum terbuka' : 'Note terkunci untuk pemain' }, icon('lock')) : '',
       n.visibility === 'dm' ? el('span', { class: 'nav-badge dm', title: 'Hanya DM yang melihat note ini' }, 'DM') : '',
       n.campaign ? el('span', { class: 'nav-badge', title: 'Hanya campaign ini' }, n.campaign) : '',
     ] : [];
@@ -285,7 +285,7 @@ function unlockControls(payload, st, chars) {
     ...chars.map((c) => el('option', { value: `char:${c.id}` }, c.name)));
   const isOn = () => (sel.value === 'campaign' ? !!st.campaign : sel.value === 'world' ? !!st.world : (st.chars || []).includes(sel.value.slice(5)));
   const btn = el('button', { type: 'button', class: 'small' });
-  const sync = () => { btn.textContent = isOn() ? '🔒 Kunci lagi' : '🔓 Buka'; };
+  const sync = () => setLabel(btn, isOn() ? ic('lock', 'Kunci lagi') : ic('lock-open', 'Buka'));
   sel.addEventListener('change', sync);
   sync();
   btn.addEventListener('click', async () => {
@@ -313,9 +313,9 @@ function addUnlockControls(data) {
     if (label) label.append(unlockControls({ lock: name }, st, chars));
   }
   if (data.noteLock) {
-    $('content').prepend(el('div', { class: 'wiki-note-lock' }, el('strong', {}, '🔒 Note ini terkunci untuk pemain'), unlockControls({ page: data.id }, data.noteLock, chars)));
+    $('content').prepend(el('div', { class: 'wiki-note-lock' }, el('strong', {}, ic('lock', 'Note ini terkunci untuk pemain')), unlockControls({ page: data.id }, data.noteLock, chars)));
   } else if (data.visibility === 'dm') {
-    $('content').prepend(el('div', { class: 'wiki-note-lock dm-only' }, el('strong', {}, '👁 Note ini hanya terlihat DM')));
+    $('content').prepend(el('div', { class: 'wiki-note-lock dm-only' }, el('strong', {}, ic('eye', 'Note ini hanya terlihat DM'))));
   }
 }
 
@@ -348,7 +348,7 @@ async function show(id, anchor = '') {
 
   edit.hidden = !data.editUrl; // hanya DM
   if (data.editUrl) edit.href = data.editUrl;
-  edit.textContent = data.editLabel || 'Edit di wiki';
+  setLabel(edit, ic('pencil', data.editLabel || 'Edit di wiki'));
   edit.target = edit.href.startsWith(location.origin) ? '' : '_blank';
   $('move').hidden = !data.canMove; // DM: note HackMD → pindahkan sekali ke tracker
   const box = $('content');
@@ -371,10 +371,11 @@ async function show(id, anchor = '') {
   restoreY = null;
   rememberPage(id, $('title').firstChild ? $('title').firstChild.textContent : data.title);
   loadPanel();
-  $('info').textContent = [
-    data.stale ? '⚠ HackMD sedang tidak bisa dihubungi; ini versi terakhir yang tersimpan.' : '',
-    data.unresolved.length && data.editUrl ? `⚠ ${data.unresolved.length} penanda tidak dikenal (ditandai merah).` : '',
+  const warn = [
+    data.stale ? 'HackMD sedang tidak bisa dihubungi; ini versi terakhir yang tersimpan.' : '',
+    data.unresolved.length && data.editUrl ? `${data.unresolved.length} penanda tidak dikenal (ditandai merah).` : '',
   ].filter(Boolean).join(' ');
+  setLabel($('info'), warn ? ic('alert-triangle', warn) : '');
 }
 
 /** Pindah sesuai alamat: catatan lain → muat; catatan yang sama → cukup lompat ke bagiannya. */
@@ -440,7 +441,7 @@ async function init() {
   if (list.role === 'Admin') { // Admin: wiki satu dunia (dipilih di /admin)
     campName = list.world ? `dunia ${list.world}` : '';
     $('wikiTitle').textContent = list.world ? `Wiki — dunia ${list.world}` : 'Wiki';
-    if (!list.world) $('pages').replaceChildren(el('li', { class: 'muted small' }, 'Pilih dunia dari halaman Admin (tombol 📖 Wiki).'));
+    if (!list.world) $('pages').replaceChildren(el('li', { class: 'muted small' }, 'Pilih dunia dari halaman Admin (tombol Wiki dunia ini).'));
   }
   if (window.matchMedia('(max-width: 720px)').matches) $('tocBox').open = false; // HP: daftar isi terlipat
   const first = allPages().find((p) => !p.data) || allPages()[0];
@@ -450,7 +451,7 @@ async function init() {
 
 window.addEventListener('hashchange', () => { closeDrawer(); route(); });
 
-// ===== HP: menu samping sebagai laci (tombol ☰ Menu) =====
+// ===== HP: menu samping sebagai laci (tombol Menu) =====
 function openDrawer() { document.body.classList.add('nav-open'); $('menuBtn').setAttribute('aria-expanded', 'true'); }
 function closeDrawer() { document.body.classList.remove('nav-open'); $('menuBtn').setAttribute('aria-expanded', 'false'); }
 $('menuBtn').addEventListener('click', () => (document.body.classList.contains('nav-open') ? closeDrawer() : openDrawer()));
@@ -519,7 +520,7 @@ window.addEventListener('scroll', () => {
   }, 400);
 }, { passive: true });
 
-// Panel kanan = laci di tepi layar. 📍 dikunci (hanya layar lebar) = tetap terbuka & isi halaman bergeser;
+// Panel kanan = laci di tepi layar. Ikon pin = dikunci (hanya layar lebar) = tetap terbuka & isi halaman bergeser;
 // tidak dikunci = menutup sendiri saat klik di luar panel / membuka link dari panel. Di HP selalu laci (dengan bayangan).
 const narrow = () => window.matchMedia('(max-width: 1100px)').matches;
 const isOpen = () => document.body.classList.contains('panel-on');
@@ -529,6 +530,7 @@ function syncPanel() {
   document.body.classList.toggle('panel-docked', docked());
   $('panelBtn').setAttribute('aria-expanded', String(isOpen()));
   $('panelPin').setAttribute('aria-pressed', String(isPinned()));
+  setLabel($('panelPin'), icon(isPinned() ? 'pinned-fill' : 'pin'));
   $('panelPin').title = isPinned() ? 'Lepas kunci: panel menutup saat klik di luar' : 'Kunci panel: tetap terbuka di samping';
 }
 function setPanel(on) {
@@ -544,7 +546,7 @@ $('panelPin').addEventListener('click', () => {
   syncPanel();
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen() && !docked()) setPanel(false); });
-// Klik di luar panel (tidak dikunci) → tutup. Tombol 💬 / ☆ / 📌 di judul bagian tidak dihitung "di luar".
+// Klik di luar panel (tidak dikunci) → tutup. Tombol komentar / favorit / sematan di judul bagian tidak dihitung "di luar".
 document.addEventListener('click', (e) => {
   if (!isOpen() || docked() || !(e.target instanceof Element)) return;
   if (e.target.closest('.wiki-panel, .h-acts')) {
@@ -553,7 +555,52 @@ document.addEventListener('click', (e) => {
   }
   setPanel(false);
 });
-window.addEventListener('resize', syncPanel);
+window.addEventListener('resize', () => { syncPanel(); setPanelWidth(panelWidth()); });
+
+// Lebar panel: tarik garis di tepi kirinya (layar lebar). Disimpan di localStorage 'wiki.panelW'.
+// Klik dua kali = lebar bawaan; keyboard: panah kiri/kanan.
+const PANEL_W = { def: 320, min: 260, max: 760 };
+const maxPanelW = () => Math.max(PANEL_W.min, Math.min(PANEL_W.max, Math.round(window.innerWidth * 0.6)));
+const panelWidth = () => {
+  const n = Number(localStorage.getItem('wiki.panelW'));
+  return Number.isFinite(n) && n > 0 ? n : PANEL_W.def;
+};
+function setPanelWidth(w, save) {
+  const v = Math.round(Math.min(maxPanelW(), Math.max(PANEL_W.min, w)));
+  document.documentElement.style.setProperty('--wp-w', `${v}px`);
+  if (save) { try { localStorage.setItem('wiki.panelW', String(v)); } catch { /* abaikan */ } }
+  $('panelResize').setAttribute('aria-valuenow', String(v));
+  return v;
+}
+setPanelWidth(panelWidth());
+$('panelResize').setAttribute('aria-valuemin', String(PANEL_W.min));
+$('panelResize').addEventListener('pointerdown', (e) => {
+  if (narrow() || e.button !== 0) return;
+  e.preventDefault();
+  const grip = e.currentTarget;
+  grip.setPointerCapture(e.pointerId);
+  document.body.classList.add('wp-resizing');
+  $('panelResize').setAttribute('aria-valuemax', String(maxPanelW()));
+  const move = (ev) => setPanelWidth(window.innerWidth - ev.clientX);
+  const done = (ev) => {
+    setPanelWidth(window.innerWidth - ev.clientX, true);
+    document.body.classList.remove('wp-resizing');
+    grip.removeEventListener('pointermove', move);
+    grip.removeEventListener('pointerup', done);
+    grip.removeEventListener('pointercancel', done);
+  };
+  grip.addEventListener('pointermove', move);
+  grip.addEventListener('pointerup', done);
+  grip.addEventListener('pointercancel', done);
+});
+$('panelResize').addEventListener('dblclick', () => setPanelWidth(PANEL_W.def, true));
+$('panelResize').addEventListener('keydown', (e) => {
+  const step = e.shiftKey ? 80 : 20;
+  if (e.key === 'ArrowLeft') setPanelWidth(panelWidth() + step, true);
+  else if (e.key === 'ArrowRight') setPanelWidth(panelWidth() - step, true);
+  else return;
+  e.preventDefault();
+});
 // Mulai: terbuka hanya kalau dikunci & terakhir terbuka (layar lebar).
 setPanel(!narrow() && isPinned() && localStorage.getItem('wiki.panel') !== '0');
 
@@ -582,7 +629,7 @@ async function loadPanel() {
 
 function markItem(b, kind) {
   const href = pageHref(b.page, b.section);
-  const remove = el('button', { type: 'button', class: 'ghost small wp-x', title: kind === 'pin' ? 'Lepas sematan' : 'Hapus dari favorit', 'aria-label': 'Hapus' }, '✕');
+  const remove = el('button', { type: 'button', class: 'ghost small wp-x', title: kind === 'pin' ? 'Lepas sematan' : 'Hapus dari favorit', 'aria-label': 'Hapus' }, icon('x'));
   remove.addEventListener('click', () => toggleMark(b.page, b.section, kind, false));
   return el('li', {}, el('a', { href }, el('span', {}, b.title), b.sectionTitle ? el('span', { class: 'muted small' }, ` › ${b.sectionTitle}`) : ''),
     kind === 'fav' || panel.canPin ? remove : '');
@@ -592,17 +639,17 @@ function renderPanel() {
   // Tombol untuk halaman ini.
   const page = loadedId;
   const pageTitle = $('title').firstChild ? $('title').firstChild.textContent : '';
-  const favBtn = el('button', { type: 'button', class: `ghost small${isFav(page) ? ' on' : ''}` }, isFav(page) ? '★ Difavoritkan' : '☆ Favoritkan halaman');
+  const favBtn = el('button', { type: 'button', class: `ghost small${isFav(page) ? ' on' : ''}` }, isFav(page) ? ic('star-fill', 'Difavoritkan') : ic('star', 'Favoritkan halaman'));
   favBtn.addEventListener('click', () => toggleMark(page, '', 'fav', !isFav(page)));
-  const pinBtn = panel.canPin ? el('button', { type: 'button', class: `ghost small${isPin(page) ? ' on' : ''}`, title: 'Muncul di panel semua pemain campaign ini' }, isPin(page) ? '📌 Disematkan' : '📌 Sematkan untuk pemain') : '';
+  const pinBtn = panel.canPin ? el('button', { type: 'button', class: `ghost small${isPin(page) ? ' on' : ''}`, title: 'Muncul di panel semua pemain campaign ini' }, isPin(page) ? ic('flag-fill', 'Disematkan') : ic('flag', 'Sematkan untuk pemain')) : '';
   if (pinBtn) pinBtn.addEventListener('click', () => toggleMark(page, '', 'pin', !isPin(page)));
   $('wpPage').replaceChildren(...(page ? [favBtn, pinBtn] : []));
 
   $('wpPinsBox').hidden = !panel.pins.length && !panel.canPin;
   $('wpPins').replaceChildren(...(panel.pins.length ? panel.pins.map((b) => markItem(b, 'pin'))
-    : [el('li', { class: 'muted small' }, 'Belum ada. Tekan 📌 di halaman atau judul bagian.')]));
+    : [el('li', { class: 'muted small' }, ['Belum ada. Tekan ', icon('flag'), ' di halaman atau judul bagian.'])]));
   $('wpFavs').replaceChildren(...(panel.favs.length ? panel.favs.map((b) => markItem(b, 'fav'))
-    : [el('li', { class: 'muted small' }, 'Belum ada. Tekan ☆ di halaman atau judul bagian.')]));
+    : [el('li', { class: 'muted small' }, ['Belum ada. Tekan ', icon('star'), ' di halaman atau judul bagian.'])]));
   // Hanya halaman yang bisa dibuka orang yang sedang login (HP/laptop bisa dipakai bergantian DM & pemain).
   const known = new Set(allPages().map((p) => p.id));
   const rec = recentList().filter((r) => r.id !== loadedId && known.has(r.id)).slice(0, 6);
@@ -659,7 +706,7 @@ function commentNode(c, replies) {
     acts.append(db);
   }
   return el('div', { class: `wp-c${c.kind === 'pribadi' ? ' pribadi' : ''}${c.parent ? ' reply' : ''}` },
-    el('div', { class: 'wp-meta' }, el('strong', {}, c.author), c.kind === 'pribadi' ? el('span', { class: 'chip' }, '🔒 Pribadi') : '',
+    el('div', { class: 'wp-meta' }, el('strong', {}, c.author), c.kind === 'pribadi' ? el('span', { class: 'chip' }, ic('lock', 'Pribadi')) : '',
       el('span', { class: 'muted small' }, `${when(c.created)}${c.edited ? ' · diubah' : ''}`)),
     c.orphan && c.sectionTitle ? el('div', { class: 'muted small' }, `(bagian lama: ${c.sectionTitle})`) : '',
     body, acts, ...(replies || []).map((r) => commentNode(r, [])));
@@ -680,7 +727,7 @@ function editInline(c, body) {
 
 function startReply(c) {
   replyTo = c;
-  const x = el('button', { type: 'button', class: 'ghost small', 'aria-label': 'Batal membalas' }, '✕');
+  const x = el('button', { type: 'button', class: 'ghost small', 'aria-label': 'Batal membalas' }, icon('x'));
   x.addEventListener('click', stopReply);
   $('wpReply').replaceChildren(el('span', {}, `Membalas ${c.author}`), x);
   $('wpReply').hidden = false;
@@ -724,15 +771,15 @@ async function toggleMark(page, section, kind, on) {
   } catch (err) { toast(err.message, 'error'); }
 }
 
-/** Tombol kecil di setiap judul bagian: 💬 jumlah komentar (buka panel ke bagian itu) dan ☆ favorit. */
+/** Tombol kecil di setiap judul bagian: komentar + jumlah (buka panel ke bagian itu), favorit, sematan (DM). */
 function decorateHeadings() {
   for (const h of $('content').querySelectorAll('h1[id^="h-"], h2[id^="h-"], h3[id^="h-"]')) {
     h.querySelector(':scope > .h-acts')?.remove();
     const sec = h.id.slice(2);
     const n = panel.counts[sec] || 0;
-    const talk = el('button', { type: 'button', class: `h-act${n ? ' has' : ''}`, title: n ? `${n} komentar` : 'Komentari bagian ini', 'aria-label': n ? `${n} komentar` : 'Komentari bagian ini' }, n ? `💬 ${n}` : '💬');
-    const fav = el('button', { type: 'button', class: `h-act${isFav(loadedId, sec) ? ' on' : ''}`, title: isFav(loadedId, sec) ? 'Hapus dari favorit' : 'Favoritkan bagian ini' }, isFav(loadedId, sec) ? '★' : '☆');
-    const pin = panel.canPin ? el('button', { type: 'button', class: `h-act${isPin(loadedId, sec) ? ' on' : ''}`, title: isPin(loadedId, sec) ? 'Lepas sematan' : 'Sematkan untuk pemain' }, '📌') : '';
+    const talk = el('button', { type: 'button', class: `h-act${n ? ' has' : ''}`, title: n ? `${n} komentar` : 'Komentari bagian ini', 'aria-label': n ? `${n} komentar` : 'Komentari bagian ini' }, n ? ic('message-circle', String(n)) : icon('message-circle'));
+    const fav = el('button', { type: 'button', class: `h-act${isFav(loadedId, sec) ? ' on' : ''}`, title: isFav(loadedId, sec) ? 'Hapus dari favorit' : 'Favoritkan bagian ini' }, icon(isFav(loadedId, sec) ? 'star-fill' : 'star'));
+    const pin = panel.canPin ? el('button', { type: 'button', class: `h-act${isPin(loadedId, sec) ? ' on' : ''}`, title: isPin(loadedId, sec) ? 'Lepas sematan' : 'Sematkan untuk pemain' }, icon(isPin(loadedId, sec) ? 'flag-fill' : 'flag')) : '';
     // Di dalam <summary>: preventDefault saja (JANGAN stopPropagation fase capture — lihat CLAUDE.md "Pelajaran bug").
     talk.addEventListener('click', (e) => {
       e.preventDefault();

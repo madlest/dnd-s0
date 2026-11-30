@@ -19,7 +19,7 @@ const DATA_KINDS = {
       i.useEffect ? el('code', { class: 'use-eff' }, i.useEffect) : '',
       !i.usable ? 'Tidak' : i.consumable ? 'Habis' : 'Tetap',
       i.price ?? '',
-      i.lore ? el('span', { class: `chip vis-${i.loreVisibility}`, title: i.lore }, { semua: 'Lore', dm: 'Lore · DM', terkunci: 'Lore · 🔒' }[i.loreVisibility]) : '',
+      i.lore ? el('span', { class: `chip vis-${i.loreVisibility}`, title: i.lore }, { semua: 'Lore', dm: 'Lore · DM', terkunci: ['Lore · ', icon('lock')] }[i.loreVisibility]) : '',
     ],
     // Field form: [kunci, label, jenis, opsi]
     fields: [
@@ -71,13 +71,13 @@ const DATA_KINDS = {
     catAll: 'Semua class',
     columns: ['Nama', 'Class', 'Slot', 'Biaya', 'Syarat', 'Pelajari', 'Sumber'],
     cells: (s) => [
-      el('strong', {}, s.name, s.missing ? el('span', { class: 'chip warn', title: 'Tidak ada lagi di sumbernya. Sambungkan ke skill baru atau hapus.' }, '⚠ hilang') : ''),
+      el('strong', {}, s.name, s.missing ? el('span', { class: 'chip warn', title: 'Tidak ada lagi di sumbernya. Sambungkan ke skill baru atau hapus.' }, ic('alert-triangle', 'hilang')) : ''),
       s.cls || 'Umum',
       s.slot || '—',
       [s.mp && `${s.mp} MP`, s.hp && `${s.hp} HP`].filter(Boolean).join(' + ') || (s.slot === 'Passive' ? '—' : '0 MP'),
       s.levelReq ?? s.level ? `Lv ${s.levelReq ?? s.level}` : '',
       s.learnable ? `${s.learnCost} poin` : '',
-      el('span', {}, el('span', { class: `chip src-${s.source}` }, s.sourceLabel), s.wikiPublic ? el('span', { class: 'chip', title: 'Tampil di wiki untuk semua pemain' }, ' 📖 Wiki') : ''),
+      el('span', {}, el('span', { class: `chip src-${s.source}` }, s.sourceLabel), s.wikiPublic ? el('span', { class: 'chip', title: 'Tampil di wiki untuk semua pemain' }, ic('book', 'Wiki')) : ''),
     ],
     // content: true = isi skill (hanya bisa diubah untuk skill buatan DM)
     fields: [
@@ -136,12 +136,12 @@ const DATA_KINDS = {
     search: (b) => [b.name, b.category, b.desc, b.dmNotes, b.skillsText, ...(b.tags || [])].join(' '),
     columns: ['Nama', 'Kategori', 'HP', 'MP', 'AC', 'Stat', 'Skill', 'Deskripsi'],
     cells: (b) => [
-      el('strong', {}, b.name, b.wiki ? el('a', { href: b.wiki, target: '_blank', rel: 'noopener', class: 'small', title: 'Buka link wiki', onclick: (e) => e.stopPropagation() }, ' 📖') : ''),
+      el('strong', {}, b.name, b.wiki ? el('a', { href: b.wiki, target: '_blank', rel: 'noopener', class: 'small', title: 'Buka link wiki', onclick: (e) => e.stopPropagation() }, ' ', icon('book')) : ''),
       b.category || '—',
       String(b.hpMax), b.mpMax ?? '—', b.ac ?? '—',
       b.stats.length ? el('span', { class: 'small stat-list' }, b.stats.map((x) => el('span', { class: 'nowrap-item' }, `${x.short || x.name} ${x.value}`))) : '—',
       b.skills.length ? el('span', { class: 'small', title: b.skillsText }, b.skills.map((x) => x.name).join(', ')) : '—',
-      b.desc ? el('span', { class: `chip vis-${b.descVisibility}`, title: b.desc }, { semua: 'Deskripsi', dm: 'Deskripsi · DM', terkunci: 'Deskripsi · 🔒' }[b.descVisibility]) : '',
+      b.desc ? el('span', { class: `chip vis-${b.descVisibility}`, title: b.desc }, { semua: 'Deskripsi', dm: 'Deskripsi · DM', terkunci: ['Deskripsi · ', icon('lock')] }[b.descVisibility]) : '',
     ],
     // Satu kotak angka per stat dunia (kosong = musuh ini tidak memakai stat itu).
     prep: (b) => ({ ...b, ...Object.fromEntries((b.stats || []).map((x) => [`stat:${x.id}`, x.value])) }),
@@ -175,7 +175,7 @@ const DATA_KINDS = {
     catAll: 'Semua folder',
     columns: ['Judul', 'Folder', 'Urutan', 'Campaign', 'Terlihat', 'Link'],
     cells: (p, st) => [
-      el('strong', {}, p.title, el('a', { href: `/wiki#${encodeURIComponent(p.noteId)}`, target: '_blank', rel: 'noopener', class: 'small', title: 'Buka di wiki tracker', onclick: (e) => e.stopPropagation() }, ' 📖')),
+      el('strong', {}, p.title, el('a', { href: `/wiki#${encodeURIComponent(p.noteId)}`, target: '_blank', rel: 'noopener', class: 'small', title: 'Buka di wiki tracker', onclick: (e) => e.stopPropagation() }, ' ', icon('book'))),
       p.folder || '—',
       String(p.sort),
       p.campaign || el('span', { class: 'muted' }, 'Semua'),
@@ -219,7 +219,7 @@ const DATA_KINDS = {
 };
 
 const VIS_LABEL = { semua: 'Semua', terkunci: 'Terkunci', dm: 'DM' };
-const visChip = (v) => el('span', { class: `chip vis-${v}` }, { semua: 'Semua', terkunci: '🔒 Terkunci', dm: 'DM saja' }[v]);
+const visChip = (v) => el('span', { class: `chip vis-${v}` }, { semua: 'Semua', terkunci: ic('lock', 'Terkunci'), dm: 'DM saja' }[v]);
 /** Kunci buka lore (sama dengan server wiki-db.lockKey). */
 const loreKey = (name) => `k:${String(name || '').trim().replace(/\s+/g, ' ').toLowerCase()}`;
 /** Link note → bentuk yang bisa dibandingkan (tanpa ?/#, /download, garis miring akhir). */
@@ -498,7 +498,7 @@ function createDataTab(host, send) {
           value: Array.isArray(v) ? v.join(', ') : v ?? '' });
       }
       inputs[key] = input;
-      if (readOnly && opt.content) { input.disabled = true; input.title = `Ubah di ${cur.source === 'extra' ? 'tab ExtraSkill Sheet' : state.classlist && state.classlist.owner === 'tracker' ? 'editor Class Lists (wiki → Class → ✏️ Edit)' : 'note Class Lists (HackMD)'}`; }
+      if (readOnly && opt.content) { input.disabled = true; input.title = `Ubah di ${cur.source === 'extra' ? 'tab ExtraSkill Sheet' : state.classlist && state.classlist.owner === 'tracker' ? 'editor Class Lists (wiki → Class → Edit)' : 'note Class Lists (HackMD)'}`; }
       if (opt.list && !input.disabled) {
         const wrapBox = el('span', { class: 'st-name grow' }, input);
         attachPicker(input, () => (typeof opt.list === 'function' ? opt.list(state) : opt.list).map((n) => ({ name: n }))); // dari common.js
@@ -534,7 +534,7 @@ function createDataTab(host, send) {
       const nChars = new Set((state.unlocks || []).filter((u) => u.itemId === row.id && u.charId).map((u) => u.charId)).size;
       unlockAll = el('span', { class: 'data-unlock' },
         el('button', { type: 'button', onclick: () => send('loreUnlock', { itemId: row.id, unlock: !isOpen }) },
-          isOpen ? '🔒 Kunci lagi untuk semua' : '🔓 Buka lore untuk semua pemain campaign ini'),
+          isOpen ? ic('lock', 'Kunci lagi untuk semua') : ic('lock-open', 'Buka lore untuk semua pemain campaign ini')),
         nChars ? el('span', { class: 'muted small' }, ` · sudah dibuka untuk ${nChars} karakter`) : '');
     }
     // Bestiary: deskripsi terkunci → buka untuk semua pemain campaign ini (per karakter: di kartu musuh).
@@ -543,7 +543,7 @@ function createDataTab(host, send) {
       const nChars = new Set((state.bestiaryUnlocks || []).filter((u) => u.defId === row.id && u.charId).map((u) => u.charId)).size;
       unlockAll = el('span', { class: 'data-unlock' },
         el('button', { type: 'button', onclick: () => send('enemyDescUnlock', { defId: row.id, unlock: !isOpen }) },
-          isOpen ? '🔒 Kunci lagi untuk semua' : '🔓 Buka deskripsi untuk semua pemain campaign ini'),
+          isOpen ? ic('lock', 'Kunci lagi untuk semua') : ic('lock-open', 'Buka deskripsi untuk semua pemain campaign ini')),
         nChars ? el('span', { class: 'muted small' }, ` · sudah dibuka untuk ${nChars} karakter`) : '');
     }
     // Wiki: note terkunci / lore terkunci → buka untuk campaign ini atau seluruh dunia (per karakter: di halaman wiki).
@@ -553,8 +553,8 @@ function createDataTab(host, send) {
       const u = (state.wikiUnlocks || {})[wikiLock.key] || {};
       const btn = (scope, on, label) => el('button', { type: 'button', onclick: () => send('wikiUnlock', { ...wikiLock.payload, scope, unlock: !on }) }, label);
       unlockAll = el('span', { class: 'data-unlock' },
-        btn('campaign', u.campaign, u.campaign ? '🔒 Kunci lagi (campaign ini)' : '🔓 Buka untuk campaign ini'),
-        btn('world', u.world, u.world ? '🔒 Kunci lagi (seluruh dunia)' : '🌍 Buka untuk seluruh dunia'),
+        btn('campaign', u.campaign, u.campaign ? ic('lock', 'Kunci lagi (campaign ini)') : ic('lock-open', 'Buka untuk campaign ini')),
+        btn('world', u.world, u.world ? ic('lock', 'Kunci lagi (seluruh dunia)') : ic('world', 'Buka untuk seluruh dunia')),
         u.chars && u.chars.length ? el('span', { class: 'muted small' }, ` · sudah dibuka untuk ${u.chars.length} karakter`) : '');
     }
     if (del) {
@@ -577,7 +577,7 @@ function createDataTab(host, send) {
       kind === 'lore' ? el('span', { class: 'muted small' }, `Tulis {{lore:${row ? row.name : 'Nama'}}} di baris sendiri di note HackMD. Buka per karakter dari halaman wiki.`) : '',
       row && kind === 'item' ? el('span', { class: 'muted small' }, 'Ganti nama → inventori semua campaign di dunia ini ikut berganti.') : '',
       kind === 'skill' ? el('span', { class: 'muted small' }, readOnly
-        ? `Dari ${cur.sourceLabel}: isi skill diubah di ${cur.source === 'extra' ? 'tab ExtraSkill Sheet' : state.classlist && state.classlist.owner === 'tracker' ? 'editor Class Lists (wiki → Class → ✏️ Edit)' : 'note Class Lists (HackMD)'}. Di sini hanya ${cur.source === 'extra' ? 'syarat level, tag & tampil di wiki' : 'syarat level, harga poin, bisa dipelajari & tag'}.${cur.missing ? ' ⚠ Skill ini sudah tidak ada di sumbernya.' : ''}`
+        ? `Dari ${cur.sourceLabel}: isi skill diubah di ${cur.source === 'extra' ? 'tab ExtraSkill Sheet' : state.classlist && state.classlist.owner === 'tracker' ? 'editor Class Lists (wiki → Class → Edit)' : 'note Class Lists (HackMD)'}. Di sini hanya ${cur.source === 'extra' ? 'syarat level, tag & tampil di wiki' : 'syarat level, harga poin, bisa dipelajari & tag'}.${cur.missing ? ' Perhatian: skill ini sudah tidak ada di sumbernya.' : ''}`
         : 'Class diisi = otomatis dimiliki semua karakter class itu. Kosong = skill umum (diberikan DM / dipelajari).') : ''),
     readOnly && (cur.boosts || cur.feats) ? el('div', { class: 'small muted data-ro' },
       cur.boosts ? el('p', {}, el('strong', {}, 'Boost: '), cur.boosts.split('\n').join(' · ')) : '',

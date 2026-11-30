@@ -8,12 +8,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="/app.css">
+  <script src="/vendor/icons.js"></script>
   <script src="/theme.js"></script>
 </head>
 <body>
   <header class="top">
     <div>
-      <button class="ghost menu-btn" type="button" id="menuBtn" aria-controls="wikiNav" aria-expanded="false">☰ Menu</button>
+      <button class="ghost menu-btn" type="button" id="menuBtn" aria-controls="wikiNav" aria-expanded="false"><i data-ic="menu-2"></i> Menu</button>
       <h1 id="wikiTitle">Wiki</h1>
     </div>
     <div class="top-actions">
@@ -74,32 +75,33 @@
         </div>
       </article>
       <aside class="wiki-panel" id="wikiPanel" aria-label="Bookmark & komentar">
+        <div class="wp-resize" id="panelResize" role="separator" aria-orientation="vertical" aria-label="Ubah lebar panel (tarik, atau panah kiri/kanan)" tabindex="0" title="Tarik untuk mengubah lebar panel (klik dua kali = lebar bawaan)"></div>
         <button type="button" class="wp-handle" id="panelBtn" aria-controls="wikiPanel" aria-expanded="false" title="Bookmark & komentar (buka / tutup)">
-          <span class="wp-chev" aria-hidden="true">‹</span><span aria-hidden="true">🔖</span><span class="wp-badge" id="panelBadge" hidden></span>
+          <i class="wp-chev" data-ic="chevron-left"></i><i data-ic="bookmarks"></i><span class="wp-badge" id="panelBadge" hidden></span>
         </button>
         <div class="wp-inner">
         <div class="wp-head">
           <strong>Bookmark & komentar</strong>
           <span class="wp-head-btns">
-            <button type="button" class="ghost small wp-pin" id="panelPin" aria-pressed="false" title="Kunci panel: tetap terbuka di samping">📍</button>
-            <button type="button" class="ghost small" id="panelClose" aria-label="Tutup panel" title="Tutup panel">✕</button>
+            <button type="button" class="ghost small wp-pin" id="panelPin" aria-pressed="false" title="Kunci panel: tetap terbuka di samping"><i data-ic="pin"></i></button>
+            <button type="button" class="ghost small" id="panelClose" aria-label="Tutup panel" title="Tutup panel"><i data-ic="x"></i></button>
           </span>
         </div>
         <div class="wp-page" id="wpPage"></div>
         <details class="wp-box" id="wpPinsBox" open>
-          <summary class="section-title">📌 Disematkan DM</summary>
+          <summary class="section-title"><i data-ic="flag"></i> Disematkan DM</summary>
           <ul class="wp-list" id="wpPins"></ul>
         </details>
         <details class="wp-box" open>
-          <summary class="section-title">⭐ Favoritku</summary>
+          <summary class="section-title"><i data-ic="star"></i> Favoritku</summary>
           <ul class="wp-list" id="wpFavs"></ul>
         </details>
         <details class="wp-box" open>
-          <summary class="section-title">🕘 Terakhir dibaca</summary>
+          <summary class="section-title"><i data-ic="history"></i> Terakhir dibaca</summary>
           <ul class="wp-list" id="wpRecent"></ul>
         </details>
         <section class="wp-comments">
-          <div class="section-title">💬 Komentar halaman ini</div>
+          <div class="section-title"><i data-ic="message-circle"></i> Komentar halaman ini</div>
           <div class="wp-filter" id="wpFilter" role="group" aria-label="Saring komentar">
             <button type="button" class="ghost small on" data-f="all">Semua</button>
             <button type="button" class="ghost small" data-f="umum">Umum</button>

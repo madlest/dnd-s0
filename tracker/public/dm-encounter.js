@@ -14,7 +14,7 @@ function renderEncounterSelect(state) {
     selected = running ? String(running.id) : encs.length ? String(encs[encs.length - 1].id) : loose ? NO_ENC : '';
   }
   const sorted = [...encs].sort((a, b) => (b.is_default || 0) - (a.is_default || 0) || a.id - b.id); // "Penjelajahan" paling atas
-  const opts = sorted.map((e) => el('option', { value: String(e.id) }, `${e.name}${e.state === 'berjalan' ? ' ▶' : e.state === 'selesai' ? ' ✓' : ''}`));
+  const opts = sorted.map((e) => el('option', { value: String(e.id) }, `${e.name}${e.state === 'berjalan' ? ' (berjalan)' : e.state === 'selesai' ? ' (selesai)' : ''}`));
   if (loose) opts.push(el('option', { value: NO_ENC }, 'Musuh tanpa encounter'));
   if (!opts.length) opts.push(el('option', { value: '' }, '— belum ada encounter —'));
   const sig = JSON.stringify(opts.map((o) => [o.value, o.textContent]));
@@ -74,10 +74,10 @@ function renderEncounterPanel(state) {
     const enemy = pt.kind === 'enemy' ? enemyById.get(pt.ref_id) : null;
     const ini = el('input', { type: 'number', class: 'qty', value: pt.initiative ?? '', placeholder: '—', 'aria-label': `Inisiatif ${pt.name}`, inputmode: 'numeric' });
     ini.addEventListener('change', () => send('encSetInitiative', { partId: pt.id, initiative: ini.value }));
-    const del = el('button', { type: 'button', class: 'ghost small', title: 'Keluarkan dari giliran' }, '✕');
+    const del = el('button', { type: 'button', class: 'ghost small', title: 'Keluarkan dari giliran', 'aria-label': 'Keluarkan dari giliran' }, icon('x'));
     del.addEventListener('click', () => send('encRemovePart', { partId: pt.id }));
     return el('li', { class: `turn-row${pt.id === enc.current_participant ? ' current' : ''}${enemy && enemy.hp <= 0 ? ' is-down' : ''}` },
-      el('span', { class: 'turn-mark' }, pt.id === enc.current_participant ? '▶' : ''),
+      el('span', { class: 'turn-mark' }, pt.id === enc.current_participant ? icon('player-play-fill') : ''),
       el('span', { class: 'grow' }, pt.name, ' ', el('span', { class: `chip small ${pt.kind === 'enemy' ? 'chip-enemy' : ''}` }, pt.kind === 'enemy' ? 'Musuh' : 'Pemain')),
       ini, del);
   }));
@@ -151,7 +151,7 @@ function renderTurnCard(state) {
     return;
   }
   $('tcRound').textContent = `Ronde ${enc.round}`;
-  $('tcName').textContent = enc.is_default ? 'Penjelajahan' : `⚔ ${enc.name}`;
+  setLabel($('tcName'), enc.is_default ? 'Penjelajahan' : ic('swords', enc.name));
   $('tcPause').textContent = enc.is_default ? 'Jeda' : 'Selesai';
   const enemyById = new Map(state.enemies.map((e) => [String(e.id), e]));
   const dmChars = new Set(state.characters.filter((c) => c.dm_played).map((c) => c.id));
@@ -159,7 +159,7 @@ function renderTurnCard(state) {
     const enemy = pt.kind === 'enemy' ? enemyById.get(pt.ref_id) : null;
     return el('li', { class: [pt.id === enc.current_participant ? 'current' : '', pt.kind === 'enemy' ? 'enemy' : '', enemy && enemy.hp <= 0 ? 'down' : ''].filter(Boolean).join(' ') || null },
       el('span', { class: 'tc-name' }, pt.name),
-      pt.kind === 'char' && dmChars.has(pt.ref_id) ? el('a', { class: 'tc-play', href: `/pemain?as=${encodeURIComponent(pt.ref_id)}`, target: '_blank', rel: 'noopener', title: 'Mainkan karakter DM ini' }, '▶') : '',
+      pt.kind === 'char' && dmChars.has(pt.ref_id) ? el('a', { class: 'tc-play', href: `/pemain?as=${encodeURIComponent(pt.ref_id)}`, target: '_blank', rel: 'noopener', title: 'Mainkan karakter DM ini', 'aria-label': 'Mainkan karakter DM ini' }, icon('player-play')) : '',
       pt.initiative != null ? el('span', { class: 'tc-ini muted small' }, String(pt.initiative)) : '');
   }));
 }

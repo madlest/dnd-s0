@@ -162,7 +162,7 @@ async function bookmarksFor(viewer, me, memo = new Map()) {
   return out;
 }
 
-/** Jumlah komentar per bagian (untuk tanda 💬 di judul) dari daftar yang sudah disaring. */
+/** Jumlah komentar per bagian (untuk tombol komentar di judul) dari daftar yang sudah disaring. */
 const countsOf = (list) => list.reduce((m, c) => { const k = c.section || ''; m[k] = (m[k] || 0) + 1; return m; }, {});
 
 // ===== Ubah =====

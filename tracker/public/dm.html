@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="/app.css">
+  <script src="/vendor/icons.js"></script>
   <script src="/theme.js"></script>
 </head>
 <body>
@@ -20,8 +21,8 @@
     <!-- Bilah giliran: selalu terlihat selama ada encounter yang berjalan -->
     <div class="turn-bar" id="turnBar" hidden>
       <span class="turn-bar-info"><strong id="tbName"></strong> <span class="chip" id="tbRound"></span> <span class="muted">Giliran:</span> <strong id="tbCurrent"></strong></span>
-      <button type="button" class="small" id="tbPrev" title="Giliran sebelumnya">◀</button>
-      <button type="button" class="primary" id="tbNext" title="Giliran berikutnya"><span class="tb-long">Giliran berikutnya </span>▶</button>
+      <button type="button" class="small" id="tbPrev" title="Giliran sebelumnya" aria-label="Giliran sebelumnya"><i data-ic="player-track-prev"></i></button>
+      <button type="button" class="primary" id="tbNext" title="Giliran berikutnya"><span class="tb-long">Giliran berikutnya </span><i data-ic="player-track-next"></i></button>
     </div>
     <div class="top-actions">
       <a class="button ghost" id="sheetLink" target="_blank" rel="noopener noreferrer" hidden>Spreadsheet</a>
@@ -74,8 +75,8 @@
               </div>
               <div class="enc-controls">
                 <button type="button" class="primary" id="encStart">Mulai</button>
-                <button type="button" id="encPrev">◀ Sebelumnya</button>
-                <button type="button" class="primary" id="encNext">Giliran berikutnya ▶</button>
+                <button type="button" id="encPrev"><i data-ic="player-track-prev"></i> Sebelumnya</button>
+                <button type="button" class="primary" id="encNext">Giliran berikutnya <i data-ic="player-track-next"></i></button>
                 <button type="button" class="ghost" id="encEnd">Selesai</button>
                 <button type="button" class="ghost danger small" id="encDelete">Hapus encounter</button>
               </div>
@@ -189,7 +190,7 @@
               <label class="check"><input type="checkbox" name="dmPlayed"> Dimainkan DM</label>
               <button type="submit" class="primary">Tambah</button>
             </form>
-            <p class="muted small">HP/MP awal diambil dari class. Kode login dibuatkan otomatis dan tampil di kartu pemain (juga masuk ke tab Karakter &amp; Akses di Sheet). Karakter <strong>dimainkan DM</strong> (anggota party tanpa pemain) tidak punya kode login; mainkan lewat tombol "▶ Mainkan" di kartunya.</p>
+            <p class="muted small">HP/MP awal diambil dari class. Kode login dibuatkan otomatis dan tampil di kartu pemain (juga masuk ke tab Karakter &amp; Akses di Sheet). Karakter <strong>dimainkan DM</strong> (anggota party tanpa pemain) tidak punya kode login; mainkan lewat tombol "Mainkan" di kartunya.</p>
           </details>
           <div class="dm-grid" id="chars"></div>
           <details class="card camp-panel" id="campPanel">
@@ -235,8 +236,8 @@
           <div class="turn-card-name" id="tcName"></div>
           <ol class="tc-order" id="tcOrder"></ol>
           <div class="tc-btns">
-            <button type="button" class="small" id="tcPrev" title="Giliran sebelumnya">◀</button>
-            <button type="button" class="primary" id="tcNext">Giliran berikutnya ▶</button>
+            <button type="button" class="small" id="tcPrev" title="Giliran sebelumnya" aria-label="Giliran sebelumnya"><i data-ic="player-track-prev"></i></button>
+            <button type="button" class="primary" id="tcNext">Giliran berikutnya <i data-ic="player-track-next"></i></button>
             <button type="button" class="ghost small" id="tcPause">Jeda</button>
           </div>
           <button type="button" class="primary" id="tcStartDefault" hidden>Mulai Penjelajahan</button>
@@ -258,7 +259,7 @@
           <div class="small muted app-version" id="appVersion"></div>
         </div>
         <div class="undo-box" id="undoBox" hidden>
-          <button type="button" class="small" id="undoBtn">↶ Batalkan</button>
+          <button type="button" class="small" id="undoBtn"><i data-ic="arrow-back-up"></i> Batalkan</button>
           <span class="undo-label small" id="undoLabel"></span>
         </div>
         <div class="section-row log-head">

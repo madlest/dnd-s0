@@ -24,14 +24,14 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 - Klik nama skill untuk membaca deskripsi, **Boost**, dan **Feat**.
 - **Cast** langsung mengurangi MP (dan HP kalau skill itu memakai HP). Kalau MP tidak cukup, Cast ditolak.
 - **Boost**: pilih paling banyak **satu** Boost per Cast. Boost "Per N MP" bisa diulang (isi jumlahnya).
-- Skill yang belum terbuka bertanda 🔒 (mis. "🔒 Lv 3" = terbuka di Level 3).
+- Skill yang belum terbuka bertanda :ic-lock: (mis. ":ic-lock: Lv 3" = terbuka di Level 3).
 - **Pelajari skill**: kalau punya skill point, pilih skill lalu tekan **Ajukan ke DM**. Poin baru terpakai setelah DM menyetujui.
 - **Mekanik class** (Tenet, Crest, Katalis): ada penghitung di kartu. Tekan **+ / −** sesuai hasil di meja; tracker tidak menghitungnya sendiri.
 
 ## Giliran & aksi
 
 - Saat encounter berjalan, kotak **Giliran** di atas menunjukkan urutan. Saat tiba giliranmu muncul **Giliranmu!**.
-- Tombol **Aksi** (atau **Serang** di daftar musuh): pilih ⚔ **Serang**, ✚ **Bantu** (heal teman), atau 💬 **Interaksi** (bicara, bujuk, periksa, …).
+- Tombol **Aksi** (atau **Serang** di daftar musuh): pilih :ic-sword: **Serang**, :ic-heart-plus: **Bantu** (heal teman), atau :ic-message-circle: **Interaksi** (bicara, bujuk, periksa, …).
 - Isi target, **angka dadu** dari meja, hasil (Kena / Meleset), dan jumlah damage/heal, lalu **Kirim ke DM**.
 - Laporan baru berlaku setelah **DM menyetujui**. Statusnya terlihat di **Laporanmu**: menunggu, diterapkan, atau ditolak.
 - Klik nama musuh untuk membaca deskripsinya. "???" = DM belum membukanya untukmu.
@@ -53,10 +53,10 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 - Tab **Party**: HP, MP, status, dan deskripsi teman se-party. Inventori, stat, dan dompet teman tidak terlihat.
 - **Riwayat**: semua yang terjadi pada karaktermu. Tekan **Tampilkan lebih lama** untuk melihat yang lama.
 - **Wiki**: aturan, class, item, dan halaman tiap karakter. Kotak cari mencari di semua catatan (tekan `/` untuk langsung mengetik). `tag:rules` = hanya catatan bertag *rules*.
-- Menu **Data game** di wiki: **Class** (stats awal, semua skill, Boost, Feat) dan **Skill** (daftar semua skill). Nama status yang bergaris titik-titik bisa disorot atau diketuk untuk melihat artinya. Di HP, menu wiki ada di tombol **☰ Menu**.
-- Tombol **🔖 Panel** di wiki membuka panel kanan (di HP: laci dari kanan): **Disematkan DM** (halaman penting dari DM), **Favoritku**, **Terakhir dibaca**, dan **Komentar** halaman itu.
-- Di samping setiap judul bagian ada **💬** (komentari bagian itu) dan **☆** (tambah ke favorit). Komentar **Umum** terbaca semua orang yang bisa membaca bagian itu (juga party lain di dunia yang sama); **Pribadi** hanya untukmu sendiri, DM pun tidak melihatnya.
-- Tombol ☀️ / 🌙 di atas mengganti tema terang / gelap.
+- Menu **Data game** di wiki: **Class** (stats awal, semua skill, Boost, Feat) dan **Skill** (daftar semua skill). Nama status yang bergaris titik-titik bisa disorot atau diketuk untuk melihat artinya. Di HP, menu wiki ada di tombol **:ic-menu-2: Menu**.
+- Tab :ic-bookmarks: di tepi kanan layar wiki membuka / menutup panel: **Disematkan DM** (halaman penting dari DM), **Favoritku**, **Terakhir dibaca**, dan **Komentar** halaman itu. Di layar lebar, :ic-pin: mengunci panel supaya tetap terbuka di samping, dan garis di tepi kiri panel bisa ditarik untuk mengubah lebarnya (klik dua kali = lebar bawaan).
+- Di samping setiap judul bagian ada :ic-message-circle: (komentari bagian itu) dan :ic-star: (tambah ke favorit). Komentar **Umum** terbaca semua orang yang bisa membaca bagian itu (juga party lain di dunia yang sama); **Pribadi** hanya untukmu sendiri, DM pun tidak melihatnya.
+- Tombol :ic-sun: / :ic-moon: di atas mengganti tema terang / gelap.
 - Bagian "???" di wiki = rahasia yang belum dibuka DM.
 
 ## Kalau ada masalah
@@ -70,12 +70,12 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 ## Catatan untuk DM
 
 - **Ganti kode** (kartu karakter, klik dua kali): kalau kode pemain bocor. Kode lama langsung tidak berlaku dan semua perangkat yang memakainya keluar; kode baru tampil di kartu.
-- **↶ Batalkan** (kolom log): membatalkan aksi DM terakhir (damage, status, item, giliran, dompet, …). Hanya satu tingkat, dan tidak bisa kalau sesudahnya ada perubahan lain (mis. pemain Cast). Data tab Data, kode login, dan tambah/hapus karakter tidak termasuk.
+- **:ic-arrow-back-up: Batalkan** (kolom log): membatalkan aksi DM terakhir (damage, status, item, giliran, dompet, …). Hanya satu tingkat, dan tidak bisa kalau sesudahnya ada perubahan lain (mis. pemain Cast). Data tab Data, kode login, dan tambah/hapus karakter tidak termasuk.
 - **Ringkasan sesi** (kolom log): log sesi terakhir dalam bentuk markdown untuk note Session di HackMD. "Versi untuk pemain" tanpa HP & aksi musuh.
-- **👁 Lihat sebagai pemain** di kartu: melihat persis tampilan pemain itu (tombol tidak bisa dipakai).
-- **Wiki di tracker**: tombol **Pindahkan ke tracker** di note HackMD (sekali; setelah itu HackMD tidak dibaca lagi), lalu **✏️ Edit** membuka editor: toolbar (Tebal, Sorot, Boost, Rahasia DM, Terkunci, …), pratinjau, **🕘 Riwayat** (bisa dikembalikan), ketik `[[` untuk link ke halaman/status/skill/item. **+ Halaman baru** di menu kiri wiki.
+- **:ic-eye: Lihat** di kartu: melihat persis tampilan pemain itu (tombol tidak bisa dipakai).
+- **Wiki di tracker**: tombol **Pindahkan ke tracker** di note HackMD (sekali; setelah itu HackMD tidak dibaca lagi), lalu **:ic-pencil: Edit** membuka editor: toolbar (Tebal, Sorot, Boost, Rahasia DM, Terkunci, …), pratinjau, **:ic-history: Riwayat** (bisa dikembalikan), ketik `[[` untuk link ke halaman/status/skill/item. **+ Halaman baru** di menu kiri wiki.
 - **Class Lists** juga dipindah lewat tombol yang sama di note Class Lists. Setiap Simpan langsung mengganti class & skill. Extra Skill tetap di tab ExtraSkill Sheet.
-- **📌** di judul bagian / panel = sematkan untuk semua pemain campaign ini. DM bisa menghapus komentar umum siapa pun (catatan pribadi tidak terlihat DM).
-- **Admin** bisa membuka & mengedit wiki tiap dunia dari halaman Admin (📖 Wiki dunia ini).
+- :ic-flag: di judul bagian / panel = sematkan untuk semua pemain campaign ini. DM bisa menghapus komentar umum siapa pun (catatan pribadi tidak terlihat DM).
+- **Admin** bisa membuka & mengedit wiki tiap dunia dari halaman Admin (tombol **:ic-book: Wiki dunia ini**).
 - **Cadangan database** dibuat otomatis tiap minggu di VM (`~/dnd-s0/backups/auto`, 8 terakhir).
 :::

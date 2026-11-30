@@ -16,7 +16,7 @@
   --radius: 12px;
   color-scheme: dark;
 }
-/* Tema terang (tombol ☀️/🌙, theme.js). Warna lain di file ini sebagian besar memakai variabel di atas. */
+/* Tema terang (tombol matahari/bulan, theme.js). Warna lain di file ini sebagian besar memakai variabel di atas. */
 :root[data-theme="light"] {
   --bg: #f3f1ec;
   --panel: #ffffff;
@@ -327,6 +327,15 @@ textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transp
 .st-add button { min-width: 36px; }
 details.st-more > summary { font-size: 12px; }
 
+/* ===== Ikon (Tabler, vendor/icons.js / src/icons.js) ===== */
+.ic { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; }
+i[data-ic] { font-style: normal; display: inline-flex; vertical-align: middle; }
+i[data-ic] > .ic { vertical-align: 0; }
+.ic-l { margin-right: .35em; }
+.ic-r { margin-left: .35em; }
+button .ic, .button .ic { vertical-align: -0.22em; }
+.section-title .ic { width: 1.05em; height: 1.05em; margin-right: 2px; }
+
 /* ===== Tautan berbentuk tombol & akses wiki ===== */
 a.button {
   display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
@@ -503,7 +512,7 @@ details.skill > summary .title { flex: 1; min-width: 0; flex-wrap: nowrap; gap: 
 details.skill > summary .name { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 details.skill > summary .slot { min-width: 2.6em; text-align: center; flex: none; }
 details.skill > summary .cost { white-space: nowrap; font-size: 13px; flex: none; }
-details.skill > summary button.small { flex: none; width: 88px; min-width: 88px; } /* sama lebar dengan tanda 🔒 supaya kolom biaya sejajar */
+details.skill > summary button.small { flex: none; width: 88px; min-width: 88px; } /* sama lebar dengan tanda kunci supaya kolom biaya sejajar */
 details.skill > summary::after { content: '▾'; color: var(--faint); font-size: 12px; transition: transform .15s; flex: none; }
 details.skill[open] > summary::after { transform: rotate(180deg); }
 details.skill[open] > summary { border-bottom: 1px solid var(--border); }
@@ -642,7 +651,7 @@ main.dm-main { max-width: none; padding: 0; margin: 0; }
 details.skill > summary.head { min-width: 0; }
 details.skill > summary button.small { min-width: 56px; padding: 2px 10px; }
 .dm-grid details.skill > summary .cost { font-size: 12px; }
-/* Kartu DM (sempit): tombol Cast & tanda 🔒 lebih kecil, tanda asal (DM/Extra) boleh turun baris bersama nama */
+/* Kartu DM (sempit): tombol Cast & tanda kunci lebih kecil, tanda asal (DM/Extra) boleh turun baris bersama nama */
 .dm-grid details.skill > summary button.small, .dm-grid .lock-tag { width: 68px; min-width: 68px; padding: 2px 4px; }
 .dm-grid .lock-tag { font-size: 11px; }
 
@@ -699,7 +708,7 @@ input[type=checkbox] { border-radius: 3px; }
 .tc-order li.enemy .tc-name { color: var(--hp); }
 .tc-order li.down { opacity: .45; text-decoration: line-through; }
 .tc-order li.current { border-color: var(--accent); background: var(--panel-2); font-weight: 700; }
-.tc-order li.current::before { content: '▶'; color: var(--accent); }
+.tc-order li.current::before { content: ''; width: .62em; height: .72em; margin: 0 .39em 0 .39em; background: var(--accent); clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .tc-btns { display: flex; gap: 6px; }
 .tc-btns #tcNext { flex: 1; }
 #tcStartDefault { width: 100%; }
@@ -1157,7 +1166,7 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
   .ent { grid-template-columns: 1fr; }
   .ent-info { position: static; order: -1; }
 }
-/* HP: menu samping jadi laci (tombol ☰ Menu di header) */
+/* HP: menu samping jadi laci (tombol Menu di header) */
 @media (max-width: 720px) {
   .menu-btn { display: inline-flex; align-items: center; justify-content: center; margin-right: 10px; padding: 0 12px; white-space: nowrap; }
   header.top > div:first-child { display: flex; align-items: center; min-width: 0; }
@@ -1195,8 +1204,7 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 .we-pane { min-width: 0; }
 .we-toolbar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 8px; }
 .we-toolbar button { min-height: 32px; padding: 2px 9px; }
-.we-toolbar .tb-b { font-weight: 800; }
-.we-toolbar .tb-i { font-style: italic; font-family: Georgia, serif; }
+.we-toolbar .tb-icon { padding: 2px 7px; }
 .we-sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
 .we-write, .we-preview { height: max(420px, calc(100vh - var(--header-h, 56px) - 160px)); }
 .we-write { display: flex; flex-direction: column; }
@@ -1273,11 +1281,12 @@ h1:hover > .h-acts, h2:hover > .h-acts, h3:hover > .h-acts, .h-acts:focus-within
 .h-act.has, .h-act.on { color: var(--accent); }
 .h-act.has { opacity: 1; }
 @media (hover: none) { .h-acts { opacity: .8; } }
-/* Panel = laci yang menempel di tepi kanan layar, bergeser keluar-masuk. Tab 🔖 di tepinya = buka/tutup.
-   📍 dikunci (layar lebar): tetap terbuka, isi halaman bergeser memberi tempat. Tidak dikunci: menutup saat klik di luar. */
+/* Panel = laci yang menempel di tepi kanan layar, bergeser keluar-masuk. Tab bookmark di tepinya = buka/tutup.
+   Pin = dikunci (layar lebar): tetap terbuka, isi halaman bergeser memberi tempat. Tidak dikunci: menutup saat klik di luar.
+   Lebar = --wp-w (dipasang wiki-page.js; garis .wp-resize di tepi kiri bisa ditarik). */
+main.wiki-main { max-width: none; }
 .wiki-panel {
-  --wp-w: 320px;
-  position: fixed; z-index: 60; right: 0; top: var(--header-h, 56px); bottom: 0; width: var(--wp-w); max-width: 90vw;
+  position: fixed; z-index: 60; right: 0; top: var(--header-h, 56px); bottom: 0; width: var(--wp-w, 320px); max-width: 90vw;
   background: var(--panel); border-left: 1px solid var(--border); box-shadow: -8px 0 24px rgba(0, 0, 0, .25);
   transform: translateX(100%); transition: transform .22s ease;
 }
@@ -1292,13 +1301,21 @@ body.panel-on .wp-inner { visibility: visible; transition: none; }
 .wp-chev { font-size: 16px; line-height: 1; transition: transform .22s ease; }
 body.panel-on .wp-chev { transform: rotate(180deg); }
 .wp-handle .wp-badge { margin: 0; }
+.wp-handle .ic { width: 18px; height: 18px; }
+.wp-chev { display: inline-flex; }
+.wp-resize { position: absolute; z-index: 2; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; touch-action: none; }
+.wp-resize::after { content: ''; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px; background: transparent; transition: background .15s; }
+.wp-resize:hover::after, .wp-resize:focus-visible::after, body.wp-resizing .wp-resize::after { background: var(--accent); }
+.wp-resize:focus-visible { outline: none; }
+body.wp-resizing { cursor: col-resize; user-select: none; }
+body.wp-resizing .wiki-panel, body.wp-resizing main.wiki-main { transition: none; }
 .wp-head-btns { display: inline-flex; gap: 4px; }
 .wp-pin[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
-body.panel-docked main.wiki-main { max-width: none; padding-right: calc(320px + 38px + 12px); }
+body.panel-docked main.wiki-main { padding-right: calc(var(--wp-w, 320px) + 38px + 12px); }
 main.wiki-main { transition: padding-right .22s ease; }
 .panel-shade { display: none; }
 @media (max-width: 1100px) {
-  .wp-pin { display: none; }
+  .wp-pin, .wp-resize { display: none; }
   .wiki-panel { top: 0; z-index: 75; }
   .wp-handle { top: auto; bottom: 22%; }
   body.panel-on .panel-shade { display: block; position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, .45); }
