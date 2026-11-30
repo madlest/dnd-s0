@@ -75,7 +75,7 @@ Keputusan: tidak memakai Kanka/Quartz/alat baru; wiki tracker diperbaiki, data d
 - [ ] ~~Tahap A — halaman otomatis~~ (rincian awal): menu kiri per jenis (Class, Skill, Item, Status, Bestiary, Karakter + note HackMD), halaman per entri dengan kotak info + deskripsi, link otomatis antar-entri. **Di HP juga ada menu samping** (laci yang bisa dibuka/tutup). Extra Skill & skill buatan DM tidak ikut; lore/deskripsi terkunci = "???".
 - [~] Admin ikut mengedit: **wiki per dunia** sudah (B4, tombol 📖 di /admin). Tab Data (item/status/bestiary) untuk Admin belum.
 - [~] Kemudahan kontributor: editor + pratinjau sudah (B1); tombol ✏️ Edit untuk Item/Status/Bestiary masih ke dashboard DM.
-- [x] **Tahap B — tulis di tracker** (B1–B4 selesai 2026-11-30, belum di-deploy) (tabel baru, tanya skema & library editor dulu): editor dengan toolbar (Tebal, Highlight, kotak Boost, Rahasia DM, Terkunci) + pratinjau + `[[` untuk link ke status/skill/item, supaya yang belum biasa markdown nyaman. Pindahkan note HackMD sekali (termasuk Class Lists → class/skill di database), HackMD tidak dipakai lagi.
+- [x] **Tahap B — tulis di tracker** (B1–B4 selesai & di-deploy 2026-11-30) (tabel baru, tanya skema & library editor dulu): editor dengan toolbar (Tebal, Highlight, kotak Boost, Rahasia DM, Terkunci) + pratinjau + `[[` untuk link ke status/skill/item, supaya yang belum biasa markdown nyaman. Pindahkan note HackMD sekali (termasuk Class Lists → class/skill di database), HackMD tidak dipakai lagi.
   - Keputusan 2026-11-30, **skema isi**: `wiki_pages` + isi markdown & nomor versi, tabel baru `wiki_revisions` (tiap Simpan = satu versi, bisa dikembalikan; simpan yang bentrok ditolak). Class/skill tetap di tabel yang sudah ada.
   - Keputusan 2026-11-30, **editor**: **CodeMirror 6** (dibundel dengan esbuild, file hasil disimpan di repo); pratinjau dibuat server.
   - Keputusan 2026-11-30, **bookmark**: panel di **kanan** yang bisa dibuka/tutup, berisi favorit pribadi, sematan DM, terakhir dibaca, dan komentar.
@@ -85,7 +85,8 @@ Keputusan: tidak memakai Kanka/Quartz/alat baru; wiki tracker diperbaiki, data d
   - [x] **B2** Class Lists dipindah & diedit di tracker (Simpan = class/skill langsung dipakai).
   - [x] **B3** panel kanan: disematkan DM, favorit, terakhir dibaca, komentar per bagian (umum/pribadi).
   - [x] **B4** Admin membuka & mengedit wiki per dunia.
-  - [ ] Deploy (backup DB dulu; migrasi tabel baru), lalu DM menekan "Pindahkan … note HackMD ke tracker".
+  - [x] Deploy (2026-11-30; cadangan `backup-pre-todo9b-20261130-0404.db`).
+  - [ ] Pemilik repo: tekan "Pindahkan 6 note HackMD ke tracker" di menu wiki (termasuk Class Lists).
 - [x] **Tema terang / gelap** (tombol ☀️/🌙 di header semua halaman, `theme.js`, localStorage `theme`).
 - [x] Status: kelompok **Kondisi** terpisah dari Buff (Advantage, Disadvantage, Critical → Kondisi; Stealth, Temporary HP, Lifesteal, Guaranteed Hit → Buff; migrasi otomatis dari "Buff & Kondisi").
 - [x] Nama campaign pertama → **Project:S0** (2026-11-30, saat deploy).
