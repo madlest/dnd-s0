@@ -57,6 +57,95 @@ async function preview(body = ed ? ed.getText() : '', label = 'Pratinjau') {
   if (data.unresolved.length) info.push(`Belum dikenal: ${data.unresolved.join(', ')}`);
   const warn = (data.parse && (data.parse.error || data.parse.warnings.length)) || data.unresolved.length;
   setLabel($('previewInfo'), warn ? ic('alert-triangle', info.join(' ')) : info.join(' '));
+  if (!viewing && scrollLead !== 'preview') syncScroll('editor'); // isi pratinjau berubah → posisinya ikut editor lagi
+}
+
+// ===== Gulir bersama: editor ↔ pratinjau =====
+// Patokan = judul bagian (# … ######) yang dipasangkan berurutan dengan judul di pratinjau; di antara dua patokan
+// posisinya diinterpolasi (tinggi kotak/tabel/lore berbeda tetap pas). Pilihan di localStorage 'wikiEdit.sync' (bawaan: nyala).
+let scrollLead = 'editor'; // pane yang terakhir digulir pengguna
+let syncLock = 0;          // waktu sampai gulir "buatan" diabaikan (supaya tidak saling memantul)
+const syncOn = () => localStorage.getItem('wikiEdit.sync') !== '0';
+/** Judul di sumber: nomor baris (1..) — di luar blok kode & di luar :::spoiler (isinya terlipat di pratinjau). */
+function sourceHeadings(text) {
+  const out = [];
+  let fence = null;
+  let spoiler = 0;
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    const f = /^\s*(`{3,}|~{3,})/.exec(l);
+    if (f) { if (!fence) fence = f[1][0]; else if (f[1][0] === fence) fence = null; continue; }
+    if (fence) continue;
+    if (/^\s*:::\s*spoiler\b/i.test(l)) { spoiler++; continue; }
+    if (spoiler && /^\s*:::\s*$/.test(l)) { spoiler--; continue; }
+    if (!spoiler && /^#{1,6}\s+\S/.test(l)) out.push(i + 1);
+  }
+  return out;
+}
+/** Pasangan posisi [y editor, y pratinjau] dari atas sampai bawah. */
+function scrollAnchors() {
+  const view = ed.view;
+  const pane = $('previewPane');
+  const paneTop = pane.getBoundingClientRect().top - pane.scrollTop;
+  const heads = [...$('preview').querySelectorAll('h1, h2, h3, h4, h5, h6')].filter((h) => h.offsetParent && !h.closest('details:not([open]), .wiki-toc-inline'));
+  const src = sourceHeadings(view.state.doc.toString());
+  const headH = ($('previewPane').querySelector('.we-preview-head')?.offsetHeight || 0) - 4;
+  const pairs = [[0, 0]];
+  for (let i = 0; i < Math.min(src.length, heads.length); i++) {
+    const ey = view.lineBlockAt(view.state.doc.line(src[i]).from).top + ((view.documentPadding && view.documentPadding.top) || 0);
+    const py = heads[i].getBoundingClientRect().top - paneTop - headH; // judul tepat di bawah kepala pratinjau yang menempel
+    if (ey >= pairs[pairs.length - 1][0] && py >= pairs[pairs.length - 1][1]) pairs.push([ey, py]);
+  }
+  pairs.push([Math.max(view.contentHeight, pairs[pairs.length - 1][0] + 1), Math.max(pane.scrollHeight, pairs[pairs.length - 1][1] + 1)]);
+  return pairs;
+}
+/** Petakan y dari satu sisi ke sisi lain (from = 0 editor / 1 pratinjau). */
+function mapY(pairs, y, from) {
+  const to = 1 - from;
+  for (let i = 1; i < pairs.length; i++) {
+    const a = pairs[i - 1]; const b = pairs[i];
+    if (y <= b[from] || i === pairs.length - 1) {
+      const span = b[from] - a[from];
+      const frac = span > 0 ? Math.min(1, Math.max(0, (y - a[from]) / span)) : 0;
+      return a[to] + frac * (b[to] - a[to]);
+    }
+  }
+  return 0;
+}
+function syncScroll(lead, again) {
+  if (!ed || !syncOn() || viewing) return;
+  const sc = ed.view.scrollDOM;
+  const pane = $('previewPane');
+  if (!pane.offsetParent || !sc.offsetParent) return; // HP: salah satu pane tersembunyi
+  const pairs = scrollAnchors();
+  syncLock = Date.now() + 120;
+  // Ujung atas/bawah persis ikut (judul terakhir sering tidak sampai bawah).
+  if (lead === 'editor') {
+    const atEnd = sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2;
+    pane.scrollTop = atEnd ? pane.scrollHeight : mapY(pairs, sc.scrollTop, 0);
+  } else {
+    const atEnd = pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2;
+    sc.scrollTop = atEnd ? sc.scrollHeight : mapY(pairs, pane.scrollTop, 1);
+    // Baris editor di luar layar tingginya baru perkiraan → setelah digambar, hitung sekali lagi dengan ukuran sebenarnya.
+    if (!atEnd && !again) requestAnimationFrame(() => requestAnimationFrame(() => { if (scrollLead === 'preview') syncScroll('preview', true); }));
+  }
+}
+let syncFrame = 0;
+function onPaneScroll(lead) {
+  if (Date.now() < syncLock) return; // gulir buatan dari sisi lain
+  scrollLead = lead;
+  cancelAnimationFrame(syncFrame);
+  syncFrame = requestAnimationFrame(() => syncScroll(lead));
+}
+function initScrollSync() {
+  $('syncScroll').checked = syncOn();
+  $('syncScroll').addEventListener('change', (e) => {
+    try { localStorage.setItem('wikiEdit.sync', e.target.checked ? '1' : '0'); } catch { /* abaikan */ }
+    if (e.target.checked) syncScroll('editor');
+  });
+  ed.view.scrollDOM.addEventListener('scroll', () => onPaneScroll('editor'), { passive: true });
+  $('previewPane').addEventListener('scroll', () => onPaneScroll('preview'), { passive: true });
 }
 function schedulePreview() {
   if (viewing) return; // sedang melihat versi lain
@@ -338,6 +427,7 @@ async function load() {
       onSave: () => save(),
       onLinkOpen: (ref) => openLink(ref),
     });
+    initScrollSync();
   } else ed.setText(data.stored ? data.body : '');
   $('split').classList.toggle('not-stored', !data.stored); // belum dipindah: hanya pratinjau
   viewing = null;
