@@ -75,7 +75,9 @@ function readCost(s) {
  *   bentuk sama dengan data mentah rules.setRules (classes/skills/boosts/feats)
  */
 function parseClassList(markdown) {
-  const lines = String(markdown).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '').split(/\r?\n/);
+  // Komentar HTML <!-- … --> = teks yang sengaja disembunyikan penulis → dibuang (baris kosong tetap, supaya nomor baris peringatan benar).
+  const lines = String(markdown).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
+    .replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, '')).split(/\r?\n/);
   const classes = [];
   const skills = [];
   const boosts = [];
@@ -91,14 +93,24 @@ function parseClassList(markdown) {
   let inStyle = false;
   let inFence = false;
 
+  // Markdown asli (untuk halaman wiki; tanda ==…==, tebal, daftar tetap). Baris kosong di awal/akhir dibuang.
+  const mdOf = (arr) => arr.join('\n').replace(/^\s*\n+/, '').replace(/\s+$/, '');
   const finishSkill = () => {
     if (skill) skill.desc = plain(skill.descLines.join(' ')).slice(0, 600);
-    if (skill) delete skill.descLines;
+    if (skill && !skill.passiveSkip) skill.descMd = mdOf(skill.mdLines).slice(0, 4000);
+    if (skill) { delete skill.descLines; delete skill.mdLines; }
     skill = null;
   };
   const finishClass = () => {
     finishSkill();
     if (!cls) return;
+    cls.introMd = mdOf(cls.introLines).slice(0, 4000);
+    cls.moreMd = mdOf(cls.moreLines).slice(0, 8000);
+    delete cls.introLines;
+    delete cls.moreLines;
+    finishClassOld();
+  };
+  const finishClassOld = () => {
     if (cls.hpMax == null || cls.mpMax == null) warn(cls.line, `${cls.name}: tabel Stats tidak lengkap (HP/MP), class dilewati`);
     else { delete cls.line; classes.push(cls); }
     cls = null;
@@ -116,7 +128,10 @@ function parseClassList(markdown) {
     if (sp) {
       const title = sp[1];
       const lvl = /level\s*(\d+)/i.exec(title);
-      spoiler = { kind: /^boost/i.test(title) ? 'boost' : /^feat/i.test(title) ? 'feat' : 'other', level: lvl ? Number(lvl[1]) : null, lines: [], start: n };
+      spoiler = { kind: /^boost/i.test(title) ? 'boost' : /^feat/i.test(title) ? 'feat' : 'other', level: lvl ? Number(lvl[1]) : null, lines: [], start: n, raw: [] };
+      if (cls && section === 'other') cls.moreLines.push(line.trimEnd());
+      else if (cls && section === null) cls.introLines.push(line.trimEnd());
+      else if (section === 'skills' && skill && !skill.passiveSkip && spoiler.kind === 'other') skill.mdLines.push(line.trimEnd());
       continue;
     }
     if (line.trim() === ':::' && spoiler) {
@@ -125,17 +140,25 @@ function parseClassList(markdown) {
           for (const { text, at } of spoiler.lines) {
             const b = /^[*-]\s*\(\s*(\+|per)\s*(\d+)\s*MP\s*\)\s*(.+)$/i.exec(text);
             if (!b) { if (text) warn(at, `${skill.cls}/${skill.name}: Boost tidak terbaca "${text.slice(0, 60)}"`); continue; }
-            boosts.push({ skill: `${skill.cls}/${skill.name}`, mp: Number(b[2]), repeatable: /per/i.test(b[1]), effect: plain(b[3]) });
+            boosts.push({ skill: `${skill.cls}/${skill.name}`, mp: Number(b[2]), repeatable: /per/i.test(b[1]), effect: plain(b[3]), effectMd: b[3].trim().slice(0, 1000) });
           }
         } else if (spoiler.kind === 'feat') {
           const text = plain(spoiler.lines.map((l) => l.text).join(' '));
-          if (text && !/^to be cooked$/i.test(text)) feats.push({ skill: `${skill.cls}/${skill.name}`, level: spoiler.level, effect: text });
-        }
-      }
+          if (text && !/^to be cooked$/i.test(text)) feats.push({ skill: `${skill.cls}/${skill.name}`, level: spoiler.level, effect: text, effectMd: mdOf(spoiler.raw).slice(0, 2000) });
+        } else skill.mdLines.push(':::'); // spoiler lain di deskripsi skill tetap jadi lipatan
+      } else if (cls && section === 'other') cls.moreLines.push(':::');
+      else if (cls && section === null) cls.introLines.push(':::');
       spoiler = null;
       continue;
     }
-    if (spoiler) { spoiler.lines.push({ text: line.trim(), at: n }); continue; }
+    if (spoiler) {
+      spoiler.lines.push({ text: line.trim(), at: n });
+      spoiler.raw.push(line.trimEnd());
+      if (cls && section === 'other') cls.moreLines.push(line.trimEnd());
+      else if (cls && section === null) cls.introLines.push(line.trimEnd());
+      else if (section === 'skills' && skill && !skill.passiveSkip && spoiler.kind === 'other') skill.mdLines.push(line.trimEnd());
+      continue;
+    }
 
     const h = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
     if (h) {
@@ -151,13 +174,18 @@ function parseClassList(markdown) {
         section = null;
         if (group) {
           const name = title.split('//')[0].trim();
+          const alias = title.split('//').slice(1).join('//').trim();
           if (classes.some((c) => c.name === name)) warn(n, `class "${name}" dobel, dilewati`);
-          else cls = { name, group, hpMax: null, mpMax: null, ac: null, init: null, atkMelee: null, atkRanged: null, def: null, moveFeet: null, reach: '', line: n };
+          else {
+            cls = { name, alias, group, hpMax: null, mpMax: null, ac: null, init: null, atkMelee: null, atkRanged: null, def: null, moveFeet: null, reach: '', line: n,
+              introLines: [], moreLines: [] };
+          }
         }
       } else if (level === 3 && cls) {
         finishSkill();
         const t = title.trim().toLowerCase();
         section = t === 'stats' ? 'stats' : t === 'skills' ? 'skills' : t.startsWith('extra skill') ? 'extra' : 'other';
+        if (section === 'other') cls.moreLines.push('', line.trimEnd()); // mis. ### Senjata, ### Item (judulnya ikut)
       } else if (level === 4 && cls && section === 'skills') {
         finishSkill();
         const m = /^(?:(cantrip\s*\d+|spell\s*tier\s*\d+)\s*:\s*)?(.+?)\s*\(([^()]*)\)\s*$/i.exec(title);
@@ -167,24 +195,28 @@ function parseClassList(markdown) {
         if (!cost.passive && !m[1]) { warn(n, `${cls.name}: skill "${m[2]}" tanpa slot (Cantrip/Spell Tier)`); }
         const name = m[2].trim();
         if (skills.some((s) => s.cls === cls.name && s.name === name)) { warn(n, `${cls.name}/${name} dobel, dilewati`); skill = { passiveSkip: true, descLines: [] }; continue; }
-        skill = { cls: cls.name, slot, name, mp: cost.mp, hp: cost.hp, descLines: [] };
+        skill = { cls: cls.name, slot, name, mp: cost.mp, hp: cost.hp, descLines: [], mdLines: [] };
         skills.push(skill);
       } else if (level <= 4) {
         finishSkill();
-      }
+      } else if (cls && section === 'other') cls.moreLines.push(line.trimEnd());
+      else if (section === 'skills' && skill && !skill.passiveSkip) skill.mdLines.push(line.trimEnd());
       continue;
     }
 
     if (!cls) continue;
     if (section === 'extra') continue; // DM-ONLY: Extra Skill tidak pernah dibaca dari wiki
+    if (section === null) { if (!/^-{3,}$/.test(line.trim())) cls.introLines.push(line.trimEnd()); continue; }
+    if (section === 'other') { if (!/^-{3,}$/.test(line.trim())) cls.moreLines.push(line.trimEnd()); continue; }
     if (section === 'stats' && /^\s*\|/.test(line)) {
       const cells = line.split('|').slice(1, -1).map((c) => c.trim());
       if (cells.length < 2 || /^-+$/.test(cells[0]) || /^stats$/i.test(cells[0])) continue;
       if (!readStat(cls, cells[0], cells[1])) warn(n, `${cls.name}: nilai ${cells[0]} tidak terbaca "${cells[1]}"`);
       continue;
     }
-    if (section === 'skills' && skill && !skill.passiveSkip && line.trim() && !/^-{3,}$/.test(line.trim())) {
-      skill.descLines.push(line.trim());
+    if (section === 'skills' && skill && !skill.passiveSkip && !/^-{3,}$/.test(line.trim())) {
+      if (line.trim()) skill.descLines.push(line.trim());
+      skill.mdLines.push(line.trimEnd());
     }
   }
   finishClass();

@@ -53,6 +53,8 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 - Tab **Party**: HP, MP, status, dan deskripsi teman se-party. Inventori, stat, dan dompet teman tidak terlihat.
 - **Riwayat**: semua yang terjadi pada karaktermu. Tekan **Tampilkan lebih lama** untuk melihat yang lama.
 - **Wiki**: aturan, class, item, dan halaman tiap karakter. Kotak cari mencari di semua catatan (tekan `/` untuk langsung mengetik). `tag:rules` = hanya catatan bertag *rules*.
+- Menu **Data game** di wiki: **Class** (stats awal, semua skill, Boost, Feat) dan **Skill** (daftar semua skill). Nama status yang bergaris titik-titik bisa disorot atau diketuk untuk melihat artinya. Di HP, menu wiki ada di tombol **☰ Menu**.
+- Tombol ☀️ / 🌙 di atas mengganti tema terang / gelap.
 - Bagian "???" di wiki = rahasia yang belum dibuka DM.
 
 ## Kalau ada masalah

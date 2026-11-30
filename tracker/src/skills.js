@@ -68,31 +68,44 @@ db.exec(`
   );
 `);
 
+// Markdown asli dari sumber (2026-11-30, untuk halaman wiki dari database): kolom teks polos lama tetap dipakai
+// kartu Cast/Sheet; kolom *_md hanya untuk tampilan berformat. Class: alias ("// Petarung"), pengantar, bagian lain (Senjata, Item awal).
+function addCol(table, column, def) {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${def}`);
+}
+addCol('class_defs', 'alias', "TEXT NOT NULL DEFAULT ''");
+addCol('class_defs', 'intro_md', "TEXT NOT NULL DEFAULT ''");
+addCol('class_defs', 'more_md', "TEXT NOT NULL DEFAULT ''");
+addCol('skill_defs', 'descr_md', "TEXT NOT NULL DEFAULT ''");
+addCol('boost_defs', 'effect_md', "TEXT NOT NULL DEFAULT ''");
+addCol('feat_defs', 'effect_md', "TEXT NOT NULL DEFAULT ''");
+
 const q = {
   classes: db.prepare('SELECT * FROM class_defs WHERE world_id = ? ORDER BY ord, id'),
   classCount: db.prepare('SELECT COUNT(*) AS n FROM class_defs WHERE world_id = ? AND missing = 0'),
-  classInsert: db.prepare(`INSERT INTO class_defs (world_id, name, grp, hp_max, mp_max, ac, init, atk_melee, atk_ranged, def, move_feet, reach, ord)
-    VALUES (@world_id, @name, @grp, @hp_max, @mp_max, @ac, @init, @atk_melee, @atk_ranged, @def, @move_feet, @reach, @ord)`),
+  classInsert: db.prepare(`INSERT INTO class_defs (world_id, name, grp, hp_max, mp_max, ac, init, atk_melee, atk_ranged, def, move_feet, reach, ord, alias, intro_md, more_md)
+    VALUES (@world_id, @name, @grp, @hp_max, @mp_max, @ac, @init, @atk_melee, @atk_ranged, @def, @move_feet, @reach, @ord, @alias, @intro_md, @more_md)`),
   classUpdate: db.prepare(`UPDATE class_defs SET name = @name, grp = @grp, hp_max = @hp_max, mp_max = @mp_max, ac = @ac, init = @init,
-    atk_melee = @atk_melee, atk_ranged = @atk_ranged, def = @def, move_feet = @move_feet, reach = @reach, ord = @ord, missing = 0 WHERE id = @id`),
+    atk_melee = @atk_melee, atk_ranged = @atk_ranged, def = @def, move_feet = @move_feet, reach = @reach, ord = @ord,
+    alias = @alias, intro_md = @intro_md, more_md = @more_md, missing = 0 WHERE id = @id`),
   classMissing: db.prepare('UPDATE class_defs SET missing = 1 WHERE id = ?'),
   skills: db.prepare('SELECT * FROM skill_defs WHERE world_id = ? ORDER BY ord, id'),
   skillsOf: db.prepare('SELECT * FROM skill_defs WHERE world_id = ? AND source = ? ORDER BY ord, id'),
   skillCount: db.prepare("SELECT COUNT(*) AS n FROM skill_defs WHERE world_id = ? AND source = 'classlist'"),
   skill: db.prepare('SELECT * FROM skill_defs WHERE id = ?'),
-  skillInsert: db.prepare(`INSERT INTO skill_defs (world_id, source, cls, slot, name, mp, hp, descr, level, ord)
-    VALUES (@world_id, @source, @cls, @slot, @name, @mp, @hp, @descr, @level, @ord)`),
+  skillInsert: db.prepare(`INSERT INTO skill_defs (world_id, source, cls, slot, name, mp, hp, descr, level, ord, descr_md)
+    VALUES (@world_id, @source, @cls, @slot, @name, @mp, @hp, @descr, @level, @ord, @descr_md)`),
   skillContent: db.prepare(`UPDATE skill_defs SET cls = @cls, slot = @slot, name = @name, mp = @mp, hp = @hp, descr = @descr, level = @level,
-    ord = @ord, missing = 0 WHERE id = @id`),
+    ord = @ord, descr_md = @descr_md, missing = 0 WHERE id = @id`),
   skillMissing: db.prepare('UPDATE skill_defs SET missing = 1 WHERE id = ?'),
   boosts: db.prepare('SELECT b.* FROM boost_defs b JOIN skill_defs s ON s.id = b.skill_id WHERE s.world_id = ? ORDER BY b.skill_id, b.ord, b.id'),
   boostsOf: db.prepare('SELECT * FROM boost_defs WHERE skill_id = ? ORDER BY ord, id'),
   boost: db.prepare('SELECT * FROM boost_defs WHERE id = ?'),
-  boostInsert: db.prepare('INSERT INTO boost_defs (skill_id, ord, mp, repeatable, effect) VALUES (?, ?, ?, ?, ?)'),
+  boostInsert: db.prepare('INSERT INTO boost_defs (skill_id, ord, mp, repeatable, effect, effect_md) VALUES (?, ?, ?, ?, ?, ?)'),
   boostClear: db.prepare('DELETE FROM boost_defs WHERE skill_id = ?'),
   feats: db.prepare('SELECT f.* FROM feat_defs f JOIN skill_defs s ON s.id = f.skill_id WHERE s.world_id = ? ORDER BY f.skill_id, f.ord, f.id'),
   featsOf: db.prepare('SELECT * FROM feat_defs WHERE skill_id = ? ORDER BY ord, id'),
-  featInsert: db.prepare('INSERT INTO feat_defs (skill_id, ord, level, effect) VALUES (?, ?, ?, ?)'),
+  featInsert: db.prepare('INSERT INTO feat_defs (skill_id, ord, level, effect, effect_md) VALUES (?, ?, ?, ?, ?)'),
   featClear: db.prepare('DELETE FROM feat_defs WHERE skill_id = ?'),
 };
 
@@ -239,14 +252,15 @@ function importClassList(worldId, data, { actor = 'Class Lists' } = {}) {
       const row = {
         world_id: worldId, name: c.name, grp: c.group || '', hp_max: c.hpMax, mp_max: c.mpMax, ac: numOrNull(c.ac), init: numOrNull(c.init),
         atk_melee: numOrNull(c.atkMelee), atk_ranged: numOrNull(c.atkRanged), def: numOrNull(c.def), move_feet: numOrNull(c.moveFeet),
-        reach: c.reach || '', ord,
+        reach: c.reach || '', ord, alias: c.alias || '', intro_md: c.introMd || '', more_md: c.moreMd || '',
       };
       const cur = oldCls.get(lc(c.name));
       seenCls.add(lc(c.name));
       if (!cur) { q.classInsert.run(row); if (!first) changes.push(`Class baru: ${c.name}`); return; }
       const same = cur.name === row.name && cur.grp === row.grp && cur.hp_max === row.hp_max && cur.mp_max === row.mp_max && cur.ac === row.ac &&
         cur.init === row.init && cur.atk_melee === row.atk_melee && cur.atk_ranged === row.atk_ranged && cur.def === row.def &&
-        cur.move_feet === row.move_feet && cur.reach === row.reach && cur.ord === row.ord && !cur.missing;
+        cur.move_feet === row.move_feet && cur.reach === row.reach && cur.ord === row.ord && !cur.missing &&
+        cur.alias === row.alias && cur.intro_md === row.intro_md && cur.more_md === row.more_md;
       if (same) return;
       if (cur.hp_max !== row.hp_max || cur.mp_max !== row.mp_max) changes.push(`${c.name}: HP/MP max ${cur.hp_max}/${cur.mp_max} → ${row.hp_max}/${row.mp_max}`);
       else if (cur.missing) changes.push(`Class kembali: ${c.name}`);
@@ -263,9 +277,10 @@ function importClassList(worldId, data, { actor = 'Class Lists' } = {}) {
       const key = skillKey(s.cls, s.name);
       if (seen.has(key)) return; // nama kembar di class yang sama: yang pertama dipakai
       seen.add(key);
-      const row = { world_id: worldId, source: 'classlist', cls: s.cls, slot: s.slot || '', name: s.name, mp: s.mp || 0, hp: s.hp || 0, descr: s.desc || '', level: null, ord };
-      const bs = (boostsBy.get(key) || []).map((b) => ({ mp: b.mp, repeatable: b.repeatable ? 1 : 0, effect: b.effect || '' }));
-      const fs = (featsBy.get(key) || []).map((f) => ({ level: numOrNull(f.level), effect: f.effect || '' }));
+      const row = { world_id: worldId, source: 'classlist', cls: s.cls, slot: s.slot || '', name: s.name, mp: s.mp || 0, hp: s.hp || 0, descr: s.desc || '', level: null, ord,
+        descr_md: s.descMd || '' };
+      const bs = (boostsBy.get(key) || []).map((b) => ({ mp: b.mp, repeatable: b.repeatable ? 1 : 0, effect: b.effect || '', effect_md: b.effectMd || '' }));
+      const fs = (featsBy.get(key) || []).map((f) => ({ level: numOrNull(f.level), effect: f.effect || '', effect_md: f.effectMd || '' }));
       let cur = oldSk.get(key);
       if (!cur) {
         const id = q.skillInsert.run(row).lastInsertRowid;
@@ -281,15 +296,18 @@ function importClassList(worldId, data, { actor = 'Class Lists' } = {}) {
         if (cur.descr !== row.descr) changes.push(`${label}: deskripsi diubah`);
       }
       if (cur.missing || cur.cls !== row.cls || cur.name !== row.name || cur.slot !== row.slot || cur.mp !== row.mp || cur.hp !== row.hp ||
-        cur.descr !== row.descr || cur.ord !== row.ord) q.skillContent.run({ ...row, id: cur.id });
-      const oldB = q.boostsOf.all(cur.id).map((b) => ({ mp: b.mp, repeatable: b.repeatable, effect: b.effect }));
-      const oldF = q.featsOf.all(cur.id).map((f) => ({ level: f.level, effect: f.effect }));
+        cur.descr !== row.descr || cur.ord !== row.ord || cur.descr_md !== row.descr_md) q.skillContent.run({ ...row, id: cur.id });
+      const oldB = q.boostsOf.all(cur.id).map((b) => ({ mp: b.mp, repeatable: b.repeatable, effect: b.effect, effect_md: b.effect_md }));
+      const oldF = q.featsOf.all(cur.id).map((f) => ({ level: f.level, effect: f.effect, effect_md: f.effect_md }));
       const bChanged = JSON.stringify(oldB) !== JSON.stringify(bs);
       const fChanged = JSON.stringify(oldF) !== JSON.stringify(fs);
       if (bChanged || fChanged) {
         // Boost diganti hanya kalau berubah, supaya id Boost tetap sama selama isi note tidak berubah.
-        if (bChanged) { q.boostClear.run(cur.id); bs.forEach((b, i) => q.boostInsert.run(cur.id, i, b.mp, b.repeatable, b.effect)); }
-        if (fChanged) { q.featClear.run(cur.id); fs.forEach((f, i) => q.featInsert.run(cur.id, i, f.level, f.effect)); }
+        if (bChanged) { q.boostClear.run(cur.id); bs.forEach((b, i) => q.boostInsert.run(cur.id, i, b.mp, b.repeatable, b.effect, b.effect_md)); }
+        if (fChanged) { q.featClear.run(cur.id); fs.forEach((f, i) => q.featInsert.run(cur.id, i, f.level, f.effect, f.effect_md)); }
+        // Hanya format (markdown) yang berubah → tidak dicatat di log DM.
+        const plainSame = (a, b) => JSON.stringify(a.map(({ effect_md: _, ...x }) => x)) === JSON.stringify(b.map(({ effect_md: _, ...x }) => x));
+        if (!cur.missing && plainSame(oldB, bs) && plainSame(oldF, fs)) return;
         if (!cur.missing) changes.push(`${label}: ${[bChanged && 'boost', fChanged && 'feat'].filter(Boolean).join(' & ')} diubah`);
       }
     });
@@ -315,7 +333,7 @@ function importExtra(worldId, list) {
       const key = skillKey(x.cls, x.name);
       if (seen.has(key)) return;
       seen.add(key);
-      const row = { world_id: worldId, source: 'extra', cls: x.cls, slot: 'Extra Skill', name: x.name, mp: x.mp || 0, hp: 0, descr: x.desc || '', level: numOrNull(x.level), ord };
+      const row = { world_id: worldId, source: 'extra', cls: x.cls, slot: 'Extra Skill', name: x.name, mp: x.mp || 0, hp: 0, descr: x.desc || '', level: numOrNull(x.level), ord, descr_md: '' };
       const cur = old.get(key);
       if (!cur) { q.skillInsert.run(row); if (!first) changes.push(`Extra Skill baru: ${x.cls}/${x.name}`); return; }
       if (cur.missing || cur.cls !== row.cls || cur.name !== row.name || cur.mp !== row.mp || cur.descr !== row.descr || cur.level !== row.level || cur.ord !== row.ord) {
@@ -331,8 +349,8 @@ function importExtra(worldId, list) {
 }
 
 function writeBoostsFeats(skillId, bs, fs) {
-  bs.forEach((b, i) => q.boostInsert.run(skillId, i, b.mp, b.repeatable, b.effect));
-  fs.forEach((f, i) => q.featInsert.run(skillId, i, f.level, f.effect));
+  bs.forEach((b, i) => q.boostInsert.run(skillId, i, b.mp, b.repeatable, b.effect, b.effect_md || ''));
+  fs.forEach((f, i) => q.featInsert.run(skillId, i, f.level, f.effect, f.effect_md || ''));
 }
 
 const costText = (s) => [s.mp && `${s.mp} MP`, s.hp && `${s.hp} HP`].filter(Boolean).join(' + ') || '0 MP';

@@ -23,6 +23,7 @@ const crypto = require('crypto');
 const MarkdownIt = require('markdown-it');
 const rules = require('./rules');
 const wikiDb = require('./wiki-db');
+const wikiData = require('./wiki-data');
 
 // html: false → HTML mentah di catatan tidak dijalankan (aman). breaks: true seperti HackMD.
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
@@ -429,9 +430,21 @@ const errMsg = (err) => (err.name === 'TimeoutError' ? 'Wiki tidak menjawab.' : 
 /** Semua halaman yang boleh dilihat penonton: note dunia (+ campaign-nya) + halaman buatan tracker. */
 function viewOf(viewer) {
   const pages = wikiDb.pagesFor(viewer);
-  // Dunia tanpa wiki: hanya panduan (tanpa halaman karakter / Extra Skill).
-  if (!pages.length) return { pages, ex: null, chars: [], guide: GUIDE_PAGE };
-  return { pages, ex: extraPage(viewer.worldId, pages), chars: charPages(viewer.worldId, pages), guide: GUIDE_PAGE };
+  // Halaman dari database (Class, Skill): ada di setiap dunia yang punya data class (TODO 9).
+  let data = [];
+  try { data = wikiData.pages(viewer.worldId); } catch (err) { console.warn('[wiki] halaman data tidak terbaca:', err.message); }
+  // Dunia tanpa wiki: panduan + halaman data (tanpa halaman karakter / Extra Skill).
+  if (!pages.length) return { pages, ex: null, chars: [], guide: GUIDE_PAGE, data };
+  return { pages, ex: extraPage(viewer.worldId, pages), chars: charPages(viewer.worldId, pages), guide: GUIDE_PAGE, data };
+}
+
+/** Halaman data (daftar + anaknya) menurut id. */
+const dataMeta = (data, id) => data.flatMap((p) => [p, ...p.children]).find((p) => p.id === id) || null;
+
+/** HTML halaman data untuk penonton ini (teks berformat lewat render biasa: :::dm, lore, link note tetap berlaku). */
+function buildData(meta, viewer, chars, map) {
+  const view = renderView(viewer);
+  return wikiData.build(meta, { worldId: viewer.worldId, chars, md: (text) => render(text, { map, self: meta.id }, view).html });
 }
 
 /** Pilihan render untuk penonton ini. */
@@ -446,6 +459,7 @@ function renderView(viewer) {
 
 /** Isi markdown satu halaman (note HackMD / buatan tracker). Note terkunci (pemain) tidak pernah diambil. */
 async function sourceOf(meta) {
+  if (meta.data) throw new Error('Halaman data tidak punya teks sumber.'); // dibuat oleh buildData
   if (meta.char) return { text: charMarkdown(meta.char), stale: false };
   if (meta.id === EXTRA_PAGE.id) return { text: extraMarkdown(meta.list), stale: false };
   if (meta.id === GUIDE_PAGE.id) return { text: guideText(), stale: false };
@@ -454,8 +468,13 @@ async function sourceOf(meta) {
 
 /** Daftar catatan sebagai pohon folder. Note terkunci diberi locked: true (judul terlihat, isi belum). */
 async function tree(viewer) {
-  const { pages, ex, chars, guide } = viewOf(viewer);
+  const { pages, ex, chars, guide, data } = viewOf(viewer);
   const root = { children: [{ id: guide.id, title: guide.title, children: [] }] };
+  // Menu "Data game" (jenis data + jumlah; halaman per entri ikut sebagai anak, tidak ditampilkan di menu).
+  const dataTree = data.length ? [{ title: 'Data game', data: true, children: data.map((p) => ({
+    id: p.id, title: p.title, icon: p.icon, count: p.count, data: true,
+    children: p.children.map((c) => ({ id: c.id, title: c.title, data: true, children: [] })),
+  })) }] : [];
   for (const p of pages) {
     addToTree(root, p.folder || '', {
       id: p.noteId, title: p.title, children: [],
@@ -470,7 +489,7 @@ async function tree(viewer) {
     node.children.push({ id: ex.id, title: ex.title, children: [] });
   }
   for (const cp of chars) addToTree(root, cp.folder, { id: cp.id, title: cp.title, children: [] });
-  return [{ title: null, children: root.children }];
+  return [{ title: null, children: root.children }, ...dataTree]; // catatan dulu (bentuk lama), menu data sesudahnya
 }
 
 /**
@@ -510,15 +529,20 @@ const plain = (html) => decode(html
  * @returns {Promise<{id, title, tags, error?, sections: {id, heading, level, text}[]}[]>}
  */
 async function index(viewer) {
-  const { pages, ex, chars, guide } = viewOf(viewer);
+  const { pages, ex, chars, guide, data } = viewOf(viewer);
   const view = renderView(viewer);
-  const all = [guide, ...pages, ...(ex ? [ex] : []), ...chars];
+  const all = [guide, ...data.flatMap((p) => [p, ...p.children]), ...pages, ...(ex ? [ex] : []), ...chars];
   return Promise.all(all.map(async (meta) => {
     const id = meta.noteId || meta.id;
     if (meta.locked) return { id, title: meta.title, tags: [], sections: [], locked: true };
     try {
-      const { text } = await sourceOf(meta);
-      const { html } = render(text, { self: id }, view);
+      let html; let tags;
+      if (meta.data) ({ html, tags } = buildData(meta, viewer, chars));
+      else {
+        const { text } = await sourceOf(meta);
+        ({ html } = render(text, { self: id }, view));
+        tags = parseTags(text);
+      }
       const sections = [];
       // Potong di setiap heading: teks sebelum heading pertama = bagian tanpa judul.
       const parts = html.split(/(<h[1-6] id="h-[^"]*">[\s\S]*?<\/h[1-6]>)/);
@@ -531,7 +555,7 @@ async function index(viewer) {
         } else cur.text = `${cur.text} ${plain(part)}`.trim();
       }
       if (cur.heading || cur.text) sections.push(cur);
-      return { id, title: meta.title, tags: parseTags(text), sections };
+      return { id, title: meta.title, tags, sections };
     } catch (err) {
       return { id, title: meta.title, tags: [], sections: [], error: errMsg(err) };
     }
@@ -547,9 +571,18 @@ const stateOf = (states, key) => states.get(key) || { world: false, campaign: fa
  */
 async function page(id, viewer) {
   try {
-    const { pages, ex, chars, guide } = viewOf(viewer);
-    const meta = (id === guide.id ? guide : null) || (id === EXTRA_PAGE.id ? ex : null) || chars.find((p) => p.id === id) || pages.find((p) => p.noteId === id);
+    const { pages, ex, chars, guide, data } = viewOf(viewer);
+    const meta = (id === guide.id ? guide : null) || (id === EXTRA_PAGE.id ? ex : null) || chars.find((p) => p.id === id) || pages.find((p) => p.noteId === id)
+      || dataMeta(data, id);
     if (!meta) return { status: 404, error: 'Catatan ini tidak ada di daftar wiki.' };
+    if (meta.data) {
+      const map = new Map();
+      for (const p of pages) for (const a of p.aliases || []) map.set(a, p.noteId);
+      const b = buildData(meta, viewer, chars, map);
+      // DM: tombol Edit → sumbernya (sementara note Class Lists; nanti editor di tracker, TODO 9 tahap B).
+      const editUrl = viewer.dm && process.env.CLASSLIST_URL ? process.env.CLASSLIST_URL.replace(/\/download$/, '') : null;
+      return { status: 200, id, title: meta.title, html: b.html, unresolved: [], toc: b.toc, tags: b.tags, head: b.head, data: true, editUrl, stale: false };
+    }
     if (meta.locked) {
       return { status: 200, id, title: meta.title, locked: true, html: LOCKED_HTML.replace('Bagian ini', 'Catatan ini'), unresolved: [], toc: [], tags: [], editUrl: null, stale: false };
     }

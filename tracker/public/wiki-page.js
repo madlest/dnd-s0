@@ -209,10 +209,25 @@ function closeSearch() {
   runSearch();
 }
 
+/** Menu "Data game" (Class, Skill, …): satu baris per jenis + jumlah; aktif juga saat membuka entrinya. */
+function renderDataNav(activeId) {
+  const box = $('dataNav');
+  const col = list.tree.find((c) => c.data);
+  box.hidden = !col;
+  if (!col) return;
+  $('dataList').replaceChildren(...col.children.map((t) => {
+    const on = t.id === activeId || (t.children || []).some((c) => c.id === activeId);
+    return el('li', {}, el('a', { href: pageHref(t.id), class: `data-link${on ? ' active' : ''}` },
+      el('span', { class: 'data-ico', 'aria-hidden': 'true' }, t.icon || '•'), el('span', { class: 'data-name' }, t.title),
+      t.count != null ? el('span', { class: 'data-n' }, t.count) : ''));
+  }));
+}
+
 /** Daftar catatan sebagai pohon folder (collection → dokumen → subdokumen). */
 function renderNav(activeId) {
+  renderDataNav(activeId);
   const ul = $('pages');
-  if (!allPages().length) {
+  if (!allPages().some((p) => !p.data)) {
     ul.replaceChildren(el('li', { class: 'muted small' }, list.error || 'Belum ada catatan untuk campaign ini.'));
     return;
   }
@@ -235,7 +250,7 @@ function renderNav(activeId) {
     d.append(el('summary', {}, link), el('ul', {}, ...n.children.map(item).filter(Boolean)));
     return el('li', {}, d);
   };
-  ul.replaceChildren(...list.tree.map((c) => {
+  ul.replaceChildren(...list.tree.filter((c) => !c.data).map((c) => {
     const kids = c.children.map(item).filter(Boolean);
     if (!c.title) return kids;
     const d = el('details', { class: 'nav-folder nav-collection', open: true });
@@ -310,13 +325,23 @@ async function show(id, anchor = '') {
   const meta = allPages().find((p) => p.id === id);
   $('title').textContent = data.title || (meta && meta.title) || 'Wiki';
   document.title = `${$('title').textContent} — Wiki ${campName}`;
+  // Halaman data: jejak (Class › Melee), alias "// Petarung", dan chip grup di samping judul.
+  const head = data.head || {};
+  $('crumb').hidden = !(head.crumb && head.crumb.length);
+  $('crumb').replaceChildren(...(head.crumb || []).flatMap((c, i) => [i ? el('span', { class: 'sep', 'aria-hidden': 'true' }, '›') : '',
+    el('a', { href: `#${c.id.split('/').map(encodeURIComponent).join('/')}` }, c.text)]));
+  if (head.crumb && head.crumb.length) $('crumb').append(el('span', { class: 'sep', 'aria-hidden': 'true' }, '›'), el('span', {}, data.title));
+  if (head.alias) $('title').append(' ', el('span', { class: 'ent-alias' }, `// ${head.alias}`));
+  for (const c of head.chips || []) $('title').append(' ', el('span', { class: `ent-chip ${c.cls || ''}` }, c.text));
+  $('pageView').classList.toggle('is-data', !!data.data);
   if (!r.ok) { $('info').textContent = data.error || 'Gagal memuat catatan.'; $('content').replaceChildren(); return; }
 
   edit.hidden = !data.editUrl; // hanya DM
   if (data.editUrl) edit.href = data.editUrl;
+  edit.textContent = data.data ? '✏️ Edit (Class Lists)' : 'Edit di wiki';
   const box = $('content');
   box.innerHTML = data.html; // HTML sudah dibersihkan di server (markdown-it tanpa HTML mentah)
-  foldHeadings(box);
+  if (!data.data) foldHeadings(box); // halaman data sudah tersusun (kartu), tidak dilipat per judul
   if (list.role === 'DM') addUnlockControls(data);
   // Daftar isi: di menu kiri, dan di tempat [TOC] kalau catatan memakainya.
   const toc = buildToc(data.toc, id);
@@ -351,11 +376,47 @@ async function init() {
   list = await r.json();
   $('back').href = list.role === 'DM' ? '/dm' : '/pemain';
   if (window.matchMedia('(max-width: 720px)').matches) $('tocBox').open = false; // HP: daftar isi terlipat
-  if (!parseHash().id && allPages().length) { location.replace(pageHref(allPages()[0].id)); }
+  const first = allPages().find((p) => !p.data) || allPages()[0];
+  if (!parseHash().id && first) { location.replace(pageHref(first.id)); }
   route(true);
 }
 
-window.addEventListener('hashchange', () => route());
+window.addEventListener('hashchange', () => { closeDrawer(); route(); });
+
+// ===== HP: menu samping sebagai laci (tombol ☰ Menu) =====
+function openDrawer() { document.body.classList.add('nav-open'); $('menuBtn').setAttribute('aria-expanded', 'true'); }
+function closeDrawer() { document.body.classList.remove('nav-open'); $('menuBtn').setAttribute('aria-expanded', 'false'); }
+$('menuBtn').addEventListener('click', () => (document.body.classList.contains('nav-open') ? closeDrawer() : openDrawer()));
+$('navShade').addEventListener('click', closeDrawer);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
+// Link daftar isi di halaman yang sama tidak mengganti alamat kalau sama → tutup laci juga saat diklik.
+document.querySelector('.wiki-nav').addEventListener('click', (e) => { if (e.target.closest('a[href^="#"]')) closeDrawer(); });
+
+// ===== Keterangan status (nama status di halaman data): muncul saat disorot / diketuk / fokus =====
+const tip = el('div', { class: 'stl-tip', role: 'tooltip', hidden: true });
+document.body.append(tip);
+let tipFor = null;
+function showTip(t) {
+  tipFor = t;
+  const [head, ...rest] = t.dataset.tip.split('\n');
+  tip.replaceChildren(el('strong', {}, head), ...(rest.length ? [el('div', {}, rest.join(' '))] : []));
+  tip.hidden = false;
+  const r = t.getBoundingClientRect();
+  const w = tip.offsetWidth;
+  tip.style.left = `${Math.max(8, Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - w - 8))}px`;
+  tip.style.top = `${window.scrollY + r.bottom + 6}px`;
+}
+function hideTip() { tip.hidden = true; tipFor = null; }
+$('content').addEventListener('mouseover', (e) => { const t = e.target.closest('.stl[data-tip]'); if (t) showTip(t); });
+$('content').addEventListener('mouseout', (e) => { if (e.target.closest('.stl[data-tip]')) hideTip(); });
+$('content').addEventListener('focusin', (e) => { const t = e.target.closest('.stl[data-tip]'); if (t) showTip(t); });
+$('content').addEventListener('focusout', hideTip);
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('.stl[data-tip]');
+  if (t) { if (tipFor === t && !tip.hidden) hideTip(); else showTip(t); return; }
+  hideTip();
+});
+window.addEventListener('scroll', () => { if (!tip.hidden && tipFor) showTip(tipFor); }, { passive: true });
 $('reload').addEventListener('click', () => { route(true); loadIndex(); });
 $('q').addEventListener('input', runSearch);
 $('q').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSearch(); });

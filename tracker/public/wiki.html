@@ -13,6 +13,7 @@
 <body>
   <header class="top">
     <div>
+      <button class="ghost menu-btn" type="button" id="menuBtn" aria-controls="wikiNav" aria-expanded="false">☰ Menu</button>
       <h1 id="wikiTitle">Wiki</h1>
     </div>
     <div class="top-actions">
@@ -22,10 +23,15 @@
   </header>
   <main>
     <div class="wiki-layout">
-      <nav class="card wiki-nav" aria-label="Daftar catatan">
+      <div class="nav-shade" id="navShade" aria-hidden="true"></div>
+      <nav class="card wiki-nav" id="wikiNav" aria-label="Daftar catatan">
         <div class="wiki-search">
-          <input type="search" id="q" placeholder="Cari di wiki…" autocomplete="off" aria-label="Cari di wiki">
+          <input type="search" id="q" placeholder="Cari di wiki… (Ctrl+K)" autocomplete="off" aria-label="Cari di wiki">
           <div class="wiki-tags" id="tagBar" aria-label="Filter tag"></div>
+        </div>
+        <div id="dataNav" hidden>
+          <div class="section-title">Data game</div>
+          <ul class="data-list" id="dataList"></ul>
         </div>
         <div class="section-title">Catatan</div>
         <ul id="pages"></ul>
@@ -44,6 +50,7 @@
           <ul class="wiki-results" id="resultsList"></ul>
         </section>
         <div id="pageView">
+        <div class="wiki-crumb" id="crumb" hidden></div>
         <div class="wiki-tools">
           <h2 id="title">Wiki</h2>
           <div class="wiki-tools-buttons">

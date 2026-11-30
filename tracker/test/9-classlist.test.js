@@ -87,4 +87,8 @@ module.exports = async (t) => {
   check('judul skill rusak → peringatan', r.warnings.some((x) => x.includes('Judul Rusak')));
   check('Extra Skill TIDAK PERNAH terbaca', !JSON.stringify(r).includes('Rahasia') && !r.skills.some((s) => s.name.includes('Jurus')));
   check('bagian Item tidak jadi skill', !r.skills.some((s) => /Healing/.test(s.name)));
+
+  const c = parseClassList(NOTE.replace('### Skills', '### Skills\n#### Cantrip 1: Komentar (5 MP)\nTampil. <!-- rahasia penulis -->\n<!--\n#### Spell Tier 9: Tersembunyi (1 MP)\nx\n-->'));
+  check('komentar HTML dibuang (isi & skill di dalamnya)', !JSON.stringify(c).includes('rahasia penulis') && !c.skills.some((s) => s.name === 'Tersembunyi')
+    && c.skills.some((s) => s.name === 'Komentar' && s.desc === 'Tampil.'));
 };

@@ -8,12 +8,14 @@ const NOTE = `# Melee
 | AC | 13 |
 ### Skills
 #### Cantrip 1: Pukul Dari Note (7 MP)
-Pukul.
+Pukul ==keras==.
 :::spoiler Boost (pilih satu)
-* (+3 MP) Lebih keras.
+* (+3 MP) Lebih **keras**.
 :::
 #### Spell Tier 1: Tebas (12 MP)
-Tebas.
+Tebas. <!-- catatan penulis tersembunyi -->
+### Senjata
+* Pedang Note — 1d10.
 ### Extra Skill
 :::spoiler Level 3
 * Jurus Note Rahasia : spoiler
@@ -40,7 +42,7 @@ module.exports = async (t) => {
   // Ekspor Class Lists → markdown (tanpa token API): note asli tanpa Extra Skill + dari database.
   check('pemain tidak bisa ekspor Class Lists', !!(await p1.emit2('classListExport', {})).error);
   const ex = (await dm.emit2('classListExport', {})).data;
-  check('ekspor note asli: format utuh, Extra Skill dibuang', ex.note.includes('## Warrior // Petarung') && ex.note.includes('* (+3 MP) Lebih keras.') &&
+  check('ekspor note asli: format utuh, Extra Skill dibuang', ex.note.includes('## Warrior // Petarung') && ex.note.includes('* (+3 MP) Lebih **keras**.') &&
     !/Extra Skill|Note Rahasia|Level 3/.test(ex.note));
   const { parseClassList } = require('../src/classlist');
   const back = parseClassList(ex.db);
@@ -49,6 +51,12 @@ module.exports = async (t) => {
   check('ekspor dari database terbaca lagi sama persis', !back.warnings.length && JSON.stringify(sameSkills) === JSON.stringify(dbSkills) &&
     back.classes[0].hpMax === 60 && back.classes[0].ac === 13 && back.boosts.length === 1 && back.boosts[0].mp === 3, `${back.skills.length} skill, ${back.warnings.length} peringatan`);
   check('ekspor dari database tanpa Extra Skill', !/Extra Skill|Note Rahasia|Battlecry/.test(ex.db.replace('tanpa Extra Skill', '')));
+  // Wiki dari database (TODO 9): format markdown tetap, alias & Senjata tampil, Extra Skill & komentar tidak.
+  const { cookie } = await t.login(codes.K1);
+  const wk = await (await fetch(`${BASE}/api/wiki/class-warrior`, { headers: { cookie } })).json();
+  check('wiki class dari database: format tetap (sorotan, tebal)', wk.data && wk.html.includes('<mark>keras</mark>') && wk.html.includes('<strong>keras</strong>'));
+  check('wiki class: alias + bagian Senjata', wk.head.alias === 'Petarung' && wk.html.includes('Pedang Note'));
+  check('wiki class: tanpa Extra Skill & komentar penulis', !/Note Rahasia|Jurus|catatan penulis/.test(JSON.stringify(wk)));
   check('pemain dapat skill baru', pr.skills.some((s) => s.name === 'Pukul Dari Note') && !JSON.stringify(p1.states).includes('Note Rahasia'));
 
   const sk = pr.skills.find((s) => s.name === 'Pukul Dari Note');

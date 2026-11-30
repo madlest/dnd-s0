@@ -35,6 +35,19 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
 
   const cached = kvGet.get('classlist');
   let good = cached ? JSON.parse(cached.value) : null;
+  // Teks note terakhir yang benar dibaca ulang dengan pembaca versi sekarang (mis. setelah update yang menambah
+  // kolom markdown), supaya tidak perlu menunggu HackMD. Hasil yang aneh (kosong) diabaikan.
+  const raw = kvGet.get('classlist_raw')?.value;
+  if (good && raw) {
+    try {
+      const p = parseClassList(raw);
+      const again = { classes: p.classes, skills: p.skills, boosts: p.boosts, feats: p.feats };
+      if (again.classes.length && again.skills.length >= good.skills.length * minRatio && JSON.stringify(again) !== JSON.stringify(good)) {
+        good = again;
+        kvSet.run('classlist', JSON.stringify(good));
+      }
+    } catch (err) { console.warn('[classlist] baca ulang gagal:', err.message); }
+  }
   if (good) {
     rules.setClassListOverride(good);
     status.counts = countsOf(good);

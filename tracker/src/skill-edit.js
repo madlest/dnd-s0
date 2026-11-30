@@ -111,7 +111,8 @@ function trackerCols(worldId, v, cur) {
 
 const setTracker = db.prepare(`UPDATE skill_defs SET level_req = @level_req, learnable = @learnable, learn_classes = @learn_classes,
   learn_cost = @learn_cost, tags = @tags, wiki_public = @wiki_public WHERE id = @id`);
-const setManual = db.prepare(`UPDATE skill_defs SET cls = @cls, slot = @slot, name = @name, mp = @mp, hp = @hp, descr = @descr WHERE id = @id`);
+const setManual = db.prepare(`UPDATE skill_defs SET cls = @cls, slot = @slot, name = @name, mp = @mp, hp = @hp, descr = @descr,
+  descr_md = CASE WHEN descr = @descr THEN descr_md ELSE '' END WHERE id = @id`); // deskripsi diubah di form (teks polos) → format lama tidak dipakai lagi
 const manualByKey = db.prepare("SELECT * FROM skill_defs WHERE world_id = ? AND source = 'manual' AND cls = ? COLLATE NOCASE AND name = ? COLLATE NOCASE");
 const maxOrd = db.prepare("SELECT IFNULL(MAX(ord), 0) AS n FROM skill_defs WHERE world_id = ? AND source = 'manual'");
 const delSkill = db.prepare('DELETE FROM skill_defs WHERE id = ?');
@@ -154,10 +155,10 @@ function save(worldId, values, id) {
     const feats = has('feats') ? parseFeats(v.feats) : null;
     let sid = cur?.id;
     if (cur) setManual.run({ ...content, id: cur.id });
-    else sid = q.skillInsert.run({ world_id: own, source: 'manual', ...content, level: null, ord: maxOrd.get(own).n + 1 }).lastInsertRowid;
+    else sid = q.skillInsert.run({ world_id: own, source: 'manual', ...content, level: null, ord: maxOrd.get(own).n + 1, descr_md: '' }).lastInsertRowid;
     setTracker.run({ ...tracker, id: sid });
-    if (boosts) { q.boostClear.run(sid); boosts.forEach((b, i) => q.boostInsert.run(sid, i, b.mp, b.repeatable, b.effect)); }
-    if (feats) { q.featClear.run(sid); feats.forEach((f, i) => q.featInsert.run(sid, i, f.level, f.effect)); }
+    if (boosts) { q.boostClear.run(sid); boosts.forEach((b, i) => q.boostInsert.run(sid, i, b.mp, b.repeatable, b.effect, b.effect_md || '')); }
+    if (feats) { q.featClear.run(sid); feats.forEach((f, i) => q.featInsert.run(sid, i, f.level, f.effect, f.effect_md || '')); }
     skills.clearCache();
     return { id: Number(sid), created: !cur, name: content.name };
   })();
@@ -216,11 +217,11 @@ function copy(worldId, id) {
   return db.transaction(() => {
     const sid = q.skillInsert.run({
       world_id: own, source: 'manual', cls: '', slot: r.source === 'extra' ? 'Lainnya' : r.slot, name, mp: r.mp, hp: r.hp, descr: r.descr,
-      level: null, ord: maxOrd.get(own).n + 1,
+      level: null, ord: maxOrd.get(own).n + 1, descr_md: r.descr_md || '',
     }).lastInsertRowid;
     setTracker.run({ id: sid, level_req: r.level_req ?? r.level, learnable: 0, learn_classes: r.cls || r.learn_classes, learn_cost: r.learn_cost, tags: r.tags, wiki_public: 0 });
-    boosts.forEach((b, i) => q.boostInsert.run(sid, i, b.mp, b.repeatable, b.effect));
-    feats.forEach((f, i) => q.featInsert.run(sid, i, f.level, f.effect));
+    boosts.forEach((b, i) => q.boostInsert.run(sid, i, b.mp, b.repeatable, b.effect, b.effect_md || ''));
+    feats.forEach((f, i) => q.featInsert.run(sid, i, f.level, f.effect, f.effect_md || ''));
     skills.clearCache();
     return { id: Number(sid), name };
   })();
