@@ -8,6 +8,9 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { syntaxHighlighting, HighlightStyle, syntaxTree } from '@codemirror/language';
 import { autocompletion, completionKeymap, startCompletion } from '@codemirror/autocomplete';
 import { tags as t } from '@lezer/highlight';
+import * as Y from 'yjs';
+import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
+import { Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness';
 
 // Warna dari variabel CSS tracker (tema terang & gelap ikut).
 const theme = EditorView.theme({
@@ -162,9 +165,10 @@ function create(parent, opts = {}) {
   const view = new EditorView({
     parent,
     state: EditorState.create({
-      doc: opts.doc || '',
+      doc: opts.collab ? opts.collab.ytext.toString() : opts.doc || '',
       extensions: [
-        history(),
+        // Kolaborasi: undo per orang (Y.UndoManager) menggantikan history CodeMirror.
+        opts.collab ? [yCollab(opts.collab.ytext, opts.collab.awareness, { undoManager: opts.collab.undoManager }), keymap.of(yUndoManagerKeymap)] : history(),
         gutter.of(gutterExt(opts.lineNumbers !== false)),
         live.of(opts.live ? liveExt : []),
         drawSelection(),
@@ -194,7 +198,7 @@ function create(parent, opts = {}) {
           { key: 'Mod-Shift-x', run: () => (wrap('~~', '~~', 'teks dicoret'), true) },
           { key: 'Mod-Shift-s', run: () => { if (opts.onDraft) opts.onDraft(); return true; } },
           { key: 'Mod-s', run: () => { if (opts.onSave) opts.onSave(); return true; } },
-          ...completionKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab,
+          ...completionKeymap, ...(opts.collab ? [] : historyKeymap), ...defaultKeymap, indentWithTab,
         ]),
         EditorView.updateListener.of((u) => {
           if (u.docChanged && opts.onChange) opts.onChange();
@@ -295,4 +299,61 @@ function create(parent, opts = {}) {
   };
 }
 
-window.WikiEditor = { create };
+// ===== Kolaborasi realtime (server: src/collab.js, Socket.IO namespace /collab) =====
+const COLORS = [['#e0ac52', '#e0ac5233'], ['#6aa9ff', '#6aa9ff33'], ['#5cc98a', '#5cc98a33'], ['#e06c75', '#e06c7533'], ['#c678dd', '#c678dd33'], ['#56b6c2', '#56b6c233']];
+/**
+ * Sambung ke dokumen bersama. opts = { id, name, onReady({ytext, awareness, undoManager}), onStatus(s), onSaved(info), onPeers(list) }.
+ * Status: 'connecting' | 'online' | 'offline' | { error }. Perubahan selama terputus dikirim saat tersambung lagi (digabung Yjs).
+ */
+function connectCollab(opts) {
+  const ydoc = new Y.Doc();
+  const ytext = ydoc.getText('md');
+  const awareness = new Awareness(ydoc);
+  const [color, colorLight] = COLORS[ydoc.clientID % COLORS.length];
+  awareness.setLocalStateField('user', { name: opts.name || 'DM', color, colorLight });
+  const undoManager = new Y.UndoManager(ytext);
+  const socket = window.io('/collab', { transports: ['websocket', 'polling'] });
+  let joined = false;
+  let ready = false;
+  const peers = () => {
+    const out = [];
+    awareness.getStates().forEach((st, id) => { if (id !== ydoc.clientID && st.user) out.push({ id, ...st.user }); });
+    if (opts.onPeers) opts.onPeers(out);
+  };
+  socket.on('connect', () => {
+    if (opts.onStatus) opts.onStatus('connecting');
+    socket.emit('collab:join', { id: opts.id }, (res) => {
+      if (!res || res.error) { if (opts.onStatus) opts.onStatus({ error: (res && res.error) || 'Gagal membuka dokumen.' }); return; }
+      Y.applyUpdate(ydoc, new Uint8Array(res.state), 'remote');
+      if (res.awareness) applyAwarenessUpdate(awareness, new Uint8Array(res.awareness), 'remote');
+      joined = true;
+      // Kirim semua yang kita punya (termasuk ketikan selama terputus); server menggabungkan tanpa dobel.
+      socket.emit('collab:update', Y.encodeStateAsUpdate(ydoc));
+      socket.emit('collab:awareness', encodeAwarenessUpdate(awareness, [ydoc.clientID]));
+      if (opts.onStatus) opts.onStatus('online');
+      if (!ready) { ready = true; if (opts.onReady) opts.onReady({ ytext, awareness, undoManager }); }
+      peers();
+    });
+  });
+  socket.on('connect_error', (err) => { if (opts.onStatus) opts.onStatus({ error: err.message }); });
+  socket.on('disconnect', () => {
+    joined = false;
+    const others = [...awareness.getStates().keys()].filter((id) => id !== ydoc.clientID);
+    if (others.length) removeAwarenessStates(awareness, others, 'remote');
+    if (opts.onStatus) opts.onStatus('offline');
+  });
+  ydoc.on('update', (u, origin) => { if (origin !== 'remote' && joined) socket.emit('collab:update', u); });
+  socket.on('collab:update', (u) => Y.applyUpdate(ydoc, new Uint8Array(u), 'remote'));
+  awareness.on('update', ({ added, updated, removed }, origin) => {
+    if (origin !== 'remote' && joined) socket.emit('collab:awareness', encodeAwarenessUpdate(awareness, added.concat(updated, removed)));
+    peers();
+  });
+  socket.on('collab:awareness', (u) => applyAwarenessUpdate(awareness, new Uint8Array(u), 'remote'));
+  socket.on('collab:saved', (info) => { if (opts.onSaved) opts.onSaved(info); });
+  return {
+    ydoc, ytext, awareness, undoManager, socket,
+    destroy() { removeAwarenessStates(awareness, [ydoc.clientID], 'local'); socket.close(); ydoc.destroy(); },
+  };
+}
+
+window.WikiEditor = { create, connectCollab };

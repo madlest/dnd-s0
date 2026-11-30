@@ -71,7 +71,7 @@ app.use((req, res, next) => {
   next();
 });
 // Isi halaman wiki (editor) boleh besar; jalur lain tetap kecil.
-const BIG_BODY = new Set(['/api/wiki-save', '/api/wiki-preview', '/api/wiki-draft']);
+const BIG_BODY = new Set(['/api/wiki-save', '/api/wiki-preview']);
 const smallJson = express.json({ limit: '10kb' });
 app.use((req, res, next) => (BIG_BODY.has(req.path) ? next() : smallJson(req, res, next)));
 
@@ -225,7 +225,7 @@ app.get('/api/wiki-resolve', (req, res) => {
 // ===== Editor wiki (TODO 9 tahap B): isi halaman di tracker + riwayat =====
 /** Nama penulis di riwayat: nama di kode akses, atau peran. */
 const authorOf = (user) => (user.name ? `${user.name}` : user.role);
-require('./wiki-edit-api').mount({
+const wikiEditApi = require('./wiki-edit-api').mount({
   app,
   editorOf(req, res) {
     const user = whoIs(readCookie(req.headers.cookie, COOKIE_NAME));
@@ -506,6 +506,14 @@ async function dropRevokedSockets() {
     if (!whoIs(s.data.token)) s.disconnect(true);
   }
 }
+
+// Kolaborasi realtime editor wiki (collab.js, namespace /collab): hanya DM / Admin; Admin = dunia dari cookie wikiw.
+require('./collab').mount(io, (socket) => {
+  const user = whoIs(readCookie(socket.handshake.headers.cookie, COOKIE_NAME));
+  if (!user || !['DM', 'Admin'].includes(user.role)) return null;
+  const viewer = wikiViewer(user, { headers: socket.handshake.headers });
+  return viewer ? { user, viewer, author: authorOf(user) } : null;
+}, (viewer, id) => wikiEditApi.collabDoc(viewer, id));
 
 io.use((socket, next) => {
   const token = readCookie(socket.handshake.headers.cookie, COOKIE_NAME);

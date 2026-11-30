@@ -2,59 +2,66 @@
 
 Tracker karakter realtime untuk campaign D&D homebrew **DnD S0**, yang memakai sistem **MP** (bukan spell slot).
 
-Produksi: <https://dnd.madlest.my.id>
+Produksi: <https://dnd.madlest.my.id> · Rilis terbaru: lihat tab *Releases* di GitHub.
 
 ## Isi aplikasi
 
 **Untuk pemain** (login dengan kode dari DM):
 
-- HP, MP, status, dan inventori karakter sendiri.
-- Daftar skill ringkas. Tombol **Cast** langsung mengurangi MP (dan HP kalau ada biaya HP), dengan pilihan Boost.
-- Penghitung mekanik class: Tenet (Paladin), Crest (Magician), dan Katalis (Alchemist).
-- Urutan giliran encounter yang sedang berjalan, termasuk tanda **"Giliranmu!"**.
-- Formulir **Lapor aksi** setelah Cast atau Serang (target, kena/meleset, damage/heal, status). Laporan baru berlaku setelah disetujui DM.
-- Menu **Wiki** yang menampilkan note dari HackMD, per dunia. DM mengatur daftar note di tab Data → Wiki, bisa menyembunyikan bagian (`:::dm`), mengunci bagian (`:::terkunci Nama`, pemain melihat "???" sampai dibuka), dan menulis lore rahasia di tracker (`{{lore:Nama}}`, tab Data → Lore).
+- HP, MP, stat, status, inventori (tombol **Pakai** langsung menerapkan efek item), dan **Dompet** (bayar / kirim ke teman, disetujui DM).
+- Skill milik karakter: tombol **Cast** mengurangi MP/HP sesuai biaya (dengan Boost), syarat level, skill point, dan **Pelajari skill**.
+- Penghitung mekanik class: Tenet (Paladin), Crest (Magician), Katalis (Alchemist).
+- Urutan giliran encounter ("Giliranmu!"), tombol **Aksi** (Serang / Bantu / Interaksi + angka dadu) yang dilaporkan ke DM.
+- Tab **Party**, riwayat karakter, tema terang/gelap, dan panduan **Cara pakai tracker** di wiki.
+
+**Wiki** (semua pengguna, per dunia):
+
+- Catatan aturan & lore, plus **Kompendium** (Class, Skill, Item, Status, Bestiary, Karakter) langsung dari data tracker.
+- Tautan antar halaman `[[…]]` ala Obsidian: pratinjau saat disorot dan daftar **Ditautkan dari**.
+- Panel kanan: **Bookmark** (disematkan DM, favorit, terakhir dibaca) dan **Komentar** per bagian (umum / pribadi).
+- Bagian rahasia: `:::dm` (hanya DM), `:::terkunci Nama` (pemain melihat "???" sampai DM membuka), lore rahasia `{{lore:Nama}}`.
 
 **Untuk DM**:
 
-- Semua kartu pemain dalam satu layar: mengubah HP/MP, item, dan status, melihat kode login, dan menambah pemain baru.
-- **Encounter** dengan catatan DM, daftar musuh, inisiatif, dan turn (Mulai / Berikutnya / Sebelumnya / Selesai).
-- **Penjelajahan**: giliran di luar combat yang selalu ada. Giliran ini dijeda saat combat berjalan dan lanjut lagi setelah combat selesai.
-- **Aksi cepat**: memilih pelaku dan target, lalu memasukkan damage/heal dan status opsional.
-- Persetujuan **laporan aksi** dari pemain.
-- Log semua aksi, yang bisa dihapus per entri atau sekaligus.
-- Status sinkron Google Sheets dan Class Lists, dengan tombol "Segarkan sekarang".
+- Semua kartu pemain dalam satu layar: HP/MP, item, status, stat, dompet, skill, kode login, tambah/arsip karakter.
+- **Encounter** dan **Penjelajahan** (giliran di luar combat), musuh dari **Bestiary**, aksi cepat, status massal (AoE).
+- **Efek status per turn** (mis. Regen +5 HP): muncul di panel Giliran untuk **Terapkan / Lewati**.
+- Persetujuan laporan aksi & pengajuan uang/skill, **Batalkan** aksi DM terakhir, **Ringkasan sesi**, log.
+- Tab **Data**: item, status, skill, stat, bestiary, daftar wiki, lore (form + impor/ekspor CSV), milik dunia.
+- **Editor wiki** di tracker (DM & Admin):
+  - **Kolaborasi realtime**: beberapa DM/Admin mengedit halaman yang sama bersamaan (kursor bernama); isi tersimpan & terbit otomatis.
+  - 3 mode: **Mentah** (markdown + pratinjau, gulir bersama), **Live** (tulis langsung di tampilan berformat), **Lihat**.
+  - **Simpan versi**: mencatat seluruh wiki sebagai satu versi bernama; bisa dikembalikan per halaman atau seluruhnya.
+  - **Gaya (CSS)** per halaman dan untuk seluruh wiki dunia (di luar isi markdown).
+  - **Class Lists** (class, skill, Boost, Feat) diedit di sini dan langsung berlaku (format salah / skill turun drastis ditahan).
+- **Multi-campaign & dunia**, halaman **Admin**.
 
-Data rahasia tidak pernah dikirim ke pemain. Pengecekannya dilakukan di server, bukan hanya disembunyikan di tampilan. Data rahasia yang dimaksud:
-
-- Extra Skill
-- data musuh, kecuali nama musuh di urutan giliran
-- catatan DM
-- kode login
+Data rahasia tidak pernah dikirim ke pemain; pengecekannya di server, bukan hanya disembunyikan di tampilan: Extra Skill, data musuh (kecuali nama di urutan giliran dan deskripsi yang dibuka DM), catatan DM, kode login, bagian wiki DM/terkunci.
 
 ## Sumber data
 
 | Data | Tempat | Arah |
-|---|---|---|
-| Class, skill, boost, feat | Note **Class Lists** di HackMD (ditulis biasa, mis. `#### Spell Tier 1: Shield Slam (20 MP)`) | HackMD → tracker, tiap 30 menit |
+| --- | --- | --- |
+| Semua data sesi & master (karakter, musuh, encounter, item, status, bestiary, skill, wiki, lore, gaya, versi wiki) | SQLite di server | sumber kebenaran |
+| Class Lists (class, skill, boost, feat) | Editor wiki tracker (dulu note HackMD; dipindah sekali) | tracker |
+| Note wiki | Editor wiki tracker (note HackMD dipindah sekali dengan tombol *Pindahkan ke tracker*) | tracker |
 | Extra Skill | Google Sheets (privat) | Sheet → tracker |
-| Isi note wiki | HackMD (lewat link download) | HackMD → tracker |
-| Karakter (+ stat, dompet, deskripsi, catatan DM), musuh, akses, inventori, status aktif, item, status, bestiary, daftar wiki, lore wiki | SQLite → Google Sheets | **salinan** satu arah, tiap 10 detik (editan di Sheet ditimpa) |
+| Karakter, musuh, akses, inventori, status aktif, item, status, bestiary, daftar wiki, lore | SQLite → Google Sheets | **salinan** satu arah tiap 10 detik (editan di Sheet ditimpa) |
 | Log | SQLite → tab Log di Sheet | ditambahkan ke bawah |
-| Encounter, giliran, laporan aksi | SQLite | — |
 
-Aturan resmi ada di workspace HackMD tim "Rajelas DnD". Bagian aturan yang belum selesai ("To be cooked") ditandai `TODO(rules)` di kode.
+Aturan resmi dari workspace HackMD tim "Rajelas DnD". Bagian aturan yang belum selesai ("To be cooked") ditandai `TODO(rules)` di kode.
 
 ## Struktur repo
 
 ```text
-tracker/        aplikasi Node.js (server + halaman web + uji)
-  src/          server.js, actions.js (semua aksi & aturan), db.js, sync.js, classlist.js, wiki.js, ...
-  public/       index.html (login), player.html, dm.html, wiki.html, common.js, app.css
-  test/         uji otomatis (npm test)
-deploy/         docker-compose.yml, contoh .env, contoh konfigurasi nginx
-apps-script/    Setup.gs untuk membuat tab-tab Google Sheet
-CLAUDE.md       catatan lengkap keputusan & cara kerja (untuk Claude Code)
+tracker/          aplikasi Node.js (server + halaman web + uji)
+  src/            server.js, actions.js (semua aksi & aturan), db.js, wiki*.js, collab.js (kolaborasi), ...
+  public/         halaman web (login, pemain, DM, admin, wiki, editor wiki), app.css, vendor/ (hasil bundel)
+  editor/         sumber editor CodeMirror 6 + Yjs (editor-src.js) dan pembuat ikon (build-icons.js)
+  test/           uji otomatis (npm test)
+deploy/           docker-compose.yml, contoh .env, contoh konfigurasi nginx
+apps-script/      Setup.gs untuk membuat tab-tab Google Sheet
+CLAUDE.md         catatan lengkap keputusan & cara kerja (untuk Claude Code)
 ```
 
 ## Menjalankan di laptop
@@ -64,22 +71,32 @@ Butuh **Node.js 26** atau lebih baru.
 ```bash
 cd tracker
 npm install
-npm start          # http://127.0.0.1:8792
-npm run codes      # tampilkan kode login
+npm start              # http://127.0.0.1:8792
+npm run codes          # tampilkan kode login
 ```
 
 Tanpa `SHEET_ID` dan `CLASSLIST_URL`, tracker memakai data contoh dengan tiga karakter: Aldric (Warrior), Brakka (Barbarian), dan Cyra (Magician).
 
+Hasil bundel di `public/vendor/` **di-commit** (server & Docker tidak perlu alat build). Setelah mengubah sumbernya:
+
+```bash
+npm run build:editor   # editor/editor-src.js → public/vendor/editor.js (esbuild)
+npm run build:icons    # daftar ikon di editor/build-icons.js → public/vendor/icons.js + src/icons.json
+```
+
 ### Pengaturan (environment)
 
 | Variabel | Isi |
-|---|---|
+| --- | --- |
 | `PORT`, `HOST` | default `8792`, `127.0.0.1` |
 | `DATA_DIR` | folder database SQLite (default `tracker/data`) |
 | `SHEET_ID` | ID Google Sheet; kosong = sinkron mati |
 | `GOOGLE_APPLICATION_CREDENTIALS` | file kunci service account Google |
-| `CLASSLIST_URL` | link note Class Lists di HackMD |
+| `CLASSLIST_URL` | link note Class Lists di HackMD (sumber awal sebelum dipindah ke tracker) |
 | `COOKIE_SECURE=1`, `TRUST_PROXY` | untuk produksi di belakang nginx (HTTPS) |
+| `SESSION_DAYS` | umur sesi login (default 30) |
+| `BACKUP_DIR`, `BACKUP_DAYS`, `BACKUP_KEEP` | cadangan database otomatis (default mingguan, 8 terakhir) |
+| `COLLAB_SAVE_MS` | jeda simpan otomatis editor wiki setelah berhenti mengetik (default 800 ms) |
 
 ## Uji
 
@@ -88,14 +105,19 @@ cd tracker
 npm test
 ```
 
-Uji menyalakan server sendiri dengan database sementara, dan memakai Google Sheets, HackMD, serta wiki **palsu**, jadi data asli tidak tersentuh. Uji akan menolak jalan kalau port 8792 sedang dipakai, misalnya oleh server demo.
+Uji menyalakan server sendiri dengan database sementara, dan memakai Google Sheets serta HackMD **palsu**, jadi data asli tidak tersentuh. Uji menolak jalan kalau port 8792 sedang dipakai (mis. server demo). CI GitHub Actions menjalankannya di setiap push ke `main`.
 
 ## Deploy
 
-Produksi berjalan di VM (ARM64) memakai Docker Compose (project `dnd-s0`), di belakang nginx dan certbot. Rahasia disimpan di `.env` dan kunci Google di VM, **tidak di repo**. Langkah deploy dan detail server ada di `CLAUDE.md`, bagian "Server".
+Produksi berjalan di VM (ARM64) memakai Docker Compose (project `dnd-s0`), di belakang nginx dan certbot. Rahasia disimpan di `.env` dan kunci Google di VM, **tidak di repo**. Cadangkan database sebelum deploy yang membawa perubahan skema. Langkah lengkap ada di `CLAUDE.md`, bagian "Server". Pemantau luar bisa memakai `/health`.
 
 ## Keamanan
 
 - Jangan commit `.env`, kunci service account, database, atau data pemain asli. Semua sudah tercantum di `.gitignore`.
 - Google Sheet hanya dibagikan ke DM dan service account, **tidak pernah** dibuka untuk "Anyone with the link".
-- Extra Skill tidak boleh ditulis di wiki atau HackMD. Kalau tetap ada yang menulisnya, tracker selalu membuang bagian berjudul "Extra Skill" sebelum menampilkannya.
+- Extra Skill tidak boleh ditulis di wiki atau HackMD. Kalau tetap ada, tracker selalu membuang bagian berjudul "Extra Skill" sebelum menampilkannya.
+- CSP ketat (`script-src 'self'`): tanpa skrip inline. Gaya CSS wiki diperiksa dan dibatasi ke isi halaman (tanpa `url()` / `@import`).
+
+## Pustaka pihak ketiga
+
+Express, Socket.IO, better-sqlite3, markdown-it, CodeMirror 6, Yjs + y-codemirror.next, esbuild (build), dan ikon [Tabler Icons](https://tabler.io/icons). Semuanya berlisensi MIT (lisensi Tabler disertakan di `public/vendor/icons.js`).

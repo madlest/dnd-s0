@@ -81,6 +81,9 @@ const q = {
   del: db.prepare('DELETE FROM wiki_pages WHERE id = ?'),
   body: db.prepare(`UPDATE wiki_pages SET title = @title, body_md = @body, version = @version, updated_at = datetime('now'), updated_by = @author
     WHERE id = @id AND version = @base`),
+  // Kolaborasi realtime (collab.js): isi terbit langsung, tanpa versi baru (versi = "Simpan versi" seluruh wiki).
+  live: db.prepare(`UPDATE wiki_pages SET body_md = @body, updated_at = datetime('now'), updated_by = @author WHERE id = @id AND body_md IS NOT NULL`),
+  titleSet: db.prepare('UPDATE wiki_pages SET title = ? WHERE id = ?'),
   revAdd: db.prepare('INSERT INTO wiki_revisions (doc, version, title, body, author, note) VALUES (?, ?, ?, ?, ?, ?)'),
   revList: db.prepare('SELECT id, version, title, author, note, created_at, length(body) AS size FROM wiki_revisions WHERE doc = ? ORDER BY version DESC LIMIT 200'),
   revOne: db.prepare('SELECT * FROM wiki_revisions WHERE doc = ? AND version = ?'),
@@ -357,6 +360,21 @@ function saveBody(worldId, id, { title, body, base, note = '' }, author) {
   return { version, unchanged: false };
 }
 
+/** Terbitkan isi dari editor kolaborasi (tanpa versi baru). Halaman yang masih di HackMD tidak disentuh. */
+function setLive(id, body, author) {
+  const b = String(body ?? '');
+  if (b.length > 500000) throw new DefError('Isi terlalu panjang (maks. 500.000 huruf).');
+  q.live.run({ id: Number(id), body: b, author: String(author || '').slice(0, 60) });
+}
+/** Ganti judul halaman tracker (editor). */
+function setTitle(worldId, id, title) {
+  const r = q.one.get(Number(id));
+  if (!r || r.world_id !== worldId) throw new DefError('Note wiki tidak ditemukan.');
+  const t = txt(title, 80, 'Judul', true);
+  q.titleSet.run(t, r.id);
+  return t;
+}
+
 /** Daftar versi (tanpa isi) satu dokumen. */
 const history = (doc) => q.revList.all(doc).map((x) => ({ version: x.version, title: x.title, author: x.author, note: x.note, at: x.created_at, size: x.size }));
 const revision = (doc, version) => q.revOne.get(doc, Number(version)) || null;
@@ -498,6 +516,7 @@ function importLegacy(worldId, legacy) {
 }
 
 module.exports = {
+  setLive, setTitle,
   q, ConflictError, pageDoc, source, saveBody, history, revision, restore, freeNoteId, noteRef, noteIdFrom, list, loreList, hasPages, pagesFor, openKeys, loreByName, unlockState, setUnlocked, lockKey, noteKey,
   save, remove, importRows, saveLore, removeLore, importLore, HEADERS, LORE_HEADERS, exportRows, exportLore, importLegacy, VIS_OUT,
 };

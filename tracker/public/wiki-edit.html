@@ -25,20 +25,13 @@
       </label>
       <div class="we-actions">
         <span class="muted small" id="saveInfo"></span>
-        <label class="we-force" id="forceBox" hidden><input type="checkbox" id="force"> Saya yakin (skill memang dihapus)</label>
+        <label class="we-force" id="forceBox" hidden><input type="checkbox" id="force"> Saya yakin (skill memang dihapus) — terapkan</label>
         <button type="button" class="ghost" id="historyBtn" aria-expanded="false"><i data-ic="history"></i> Riwayat</button>
-        <button type="button" class="ghost" id="draftBtn" disabled title="Simpan tanpa menerbitkan: pemain tetap melihat versi terakhir (Ctrl+Shift+S)"><i data-ic="file-text"></i> Simpan draf</button>
-        <button type="button" class="primary" id="save" disabled title="Terbitkan (Ctrl+S)">Simpan</button>
+        <span class="we-peers" id="peers" hidden aria-label="Sedang mengedit"></span>
+        <button type="button" class="primary" id="save" title="Catat SEMUA halaman wiki dunia ini sebagai satu versi bernama (bisa dikembalikan)"><i data-ic="history"></i> Simpan versi</button>
       </div>
     </section>
 
-    <section class="card we-move we-draft" id="draftBox" hidden>
-      <p><strong>Ada draf yang belum terbit</strong> <span id="draftWho"></span>. <span id="draftOld" class="bad" hidden>Halaman sudah diubah sejak draf ini dibuat — periksa sebelum menerbitkan.</span></p>
-      <div class="we-move-row">
-        <button type="button" class="primary" id="draftLoad">Lanjutkan draf</button>
-        <button type="button" class="ghost" id="draftDrop">Buang draf</button>
-      </div>
-    </section>
     <section class="card we-move" id="moveBox" hidden>
       <p><strong>Note ini masih dibaca dari HackMD.</strong> <span id="moveText">Pindahkan sekali ke tracker supaya bisa diedit di sini. Isinya diambil versi terbaru, bagian Extra Skill dibuang, dan link HackMD lama tetap mengarah ke halaman ini. Setelah itu, perubahan di HackMD tidak dibaca lagi.</span></p>
       <div class="we-move-row">
@@ -52,17 +45,10 @@
         <h2>Riwayat</h2>
         <button type="button" class="ghost small" id="historyClose">Tutup</button>
       </div>
-      <p class="muted small">Klik versi untuk melihat isinya di pratinjau. "Kembalikan" membuat versi baru dengan isi itu (riwayat tidak dihapus).</p>
+      <p class="muted small">Isi tersimpan &amp; terbit otomatis. <strong>Simpan versi</strong> mencatat seluruh wiki; klik versi untuk melihat isi halaman ini di pratinjau. Mengembalikan tidak menghapus versi mana pun.</p>
       <ul class="we-versions" id="versions"></ul>
     </section>
 
-    <section class="card we-conflict" id="conflictBox" hidden>
-      <p><strong>Halaman ini sudah diubah orang lain</strong> (<span id="conflictWho"></span>) sejak kamu membukanya. Pratinjau sekarang menampilkan versi mereka; tulisanmu masih di editor.</p>
-      <div class="we-move-row">
-        <button type="button" class="ghost" id="conflictTake">Pakai versi mereka (buang tulisanku)</button>
-        <button type="button" class="ghost" id="conflictMine">Simpan tulisanku di atasnya</button>
-      </div>
-    </section>
 
     <div class="we-modebar">
     <div class="we-tabs" role="tablist" aria-label="Mode editor">
@@ -78,7 +64,7 @@
           <section><h3>Teks</h3><table><tbody><tr><td><code>**tebal**</code></td><td><b>tebal</b></td></tr><tr><td><code>*miring*</code></td><td><i>miring</i></td></tr><tr><td><code>++garis bawah++</code></td><td><ins>garis bawah</ins></td></tr><tr><td><code>~~coret~~</code></td><td><s>coret</s></td></tr><tr><td><code>==sorot==</code></td><td><mark>sorot</mark></td></tr><tr><td><code>`kode`</code></td><td><code>kode</code></td></tr></tbody></table></section>
           <section><h3>Struktur</h3><table><tbody><tr><td><code>## Judul bagian</code></td><td>Judul (### = sub-judul)</td></tr><tr><td><code>* butir</code></td><td>Daftar berpoin</td></tr><tr><td><code>1. butir</code></td><td>Daftar bernomor</td></tr><tr><td><code>&gt; kutipan</code></td><td>Kutipan</td></tr><tr><td><code>| A | B |<br>| --- | --- |</code></td><td>Tabel (baris kedua wajib) — atau tombol Tabel</td></tr><tr><td><code>[TOC]</code></td><td>Daftar isi halaman</td></tr></tbody></table></section>
           <section><h3>Khusus tracker</h3><table><tbody><tr><td><code>[[Nama]]</code></td><td>Link ke halaman / status / skill / item / class / bestiary / karakter (ketik <code>[[</code> untuk saran)</td></tr><tr><td><code>[[Nama|teks lain]]</code></td><td>Link dengan teks berbeda</td></tr><tr><td><code>[[halaman:Judul#Bagian]]</code></td><td>Link ke satu bagian</td></tr><tr><td><code>:::spoiler Judul<br>…<br>:::</code></td><td>Bisa dibuka-tutup (mis. Boost)</td></tr><tr><td><code>:::dm<br>…<br>:::</code></td><td>Hanya DM yang melihat</td></tr><tr><td><code>:::terkunci Nama<br>…<br>:::</code></td><td>Pemain melihat "???" sampai DM membuka "Nama"</td></tr><tr><td><code>{{lore:Nama}}</code></td><td>Sisipkan lore (baris sendiri; tab Data → Lore)</td></tr><tr><td><code>:ic-lock:</code></td><td>Ikon (nama ikon Tabler yang dikenal)</td></tr></tbody></table></section>
-          <section><h3>Pintasan</h3><ul class="we-keys"><li><kbd>Ctrl+S</kbd> Simpan (terbit)</li><li><kbd>Ctrl+Shift+S</kbd> Simpan draf</li><li><kbd>Ctrl+B</kbd> Tebal</li><li><kbd>Ctrl+I</kbd> Miring</li><li><kbd>Ctrl+U</kbd> Garis bawah</li><li><kbd>Ctrl+Shift+X</kbd> Coret</li><li><kbd>Ctrl+Z / Ctrl+Y</kbd> Urungkan / ulangi</li><li><kbd>Ctrl+klik link</kbd> Buka halamannya</li><li><kbd>Klik link merah</kbd> Buat halaman itu</li></ul></section>
+          <section><h3>Pintasan</h3><ul class="we-keys"><li><kbd>Ctrl+Z / Ctrl+Y</kbd> hanya mengurungkan ketikanmu sendiri</li><li><kbd>Ctrl+B</kbd> Tebal</li><li><kbd>Ctrl+I</kbd> Miring</li><li><kbd>Ctrl+U</kbd> Garis bawah</li><li><kbd>Ctrl+Shift+X</kbd> Coret</li><li><kbd>Ctrl+Z / Ctrl+Y</kbd> Urungkan / ulangi</li><li><kbd>Ctrl+klik link</kbd> Buka halamannya</li><li><kbd>Klik link merah</kbd> Buat halaman itu</li></ul></section>
         </div>
       </details>
       <label class="check small"><input type="checkbox" id="lineNums"> Nomor baris</label>
@@ -127,6 +113,7 @@
   <div id="toast"></div>
 
   <script src="/common.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
   <script src="/vendor/editor.js"></script>
   <script src="/wiki-edit.js"></script>
 </body>

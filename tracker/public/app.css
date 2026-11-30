@@ -1503,3 +1503,12 @@ body.wp-noanim .wiki-panel, body.wp-noanim main.wiki-main, body.wp-noanim .wp-ch
 #styleMoveBox { margin-top: 12px; }
 .we-draft { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
 .we-draft .bad { color: var(--danger); }
+/* Kolaborasi: status simpan otomatis & orang yang sedang mengedit */
+.we-status { color: var(--muted); display: inline-flex; align-items: center; }
+.we-status.bad { color: var(--danger); }
+.we-peers { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.we-peer { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; color: var(--peer); border: 1px solid var(--peer); background: color-mix(in srgb, var(--peer) 12%, transparent); }
+.we-ver-acts { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.we-ver-sep { padding-top: 8px; border-top: 1px dashed var(--border); }
+/* Kursor & seleksi orang lain (y-codemirror.next) */
+.cm-ySelectionInfo { font-family: Inter, system-ui, sans-serif; font-size: 11px; font-weight: 600; padding: 1px 4px; border-radius: 4px 4px 4px 0; color: #111; opacity: 1 !important; }

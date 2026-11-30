@@ -78,6 +78,7 @@ function startServer(dataDir) {
         HACKMD_ORIGIN: WIKI.url, SHEET_ID: '', HACKMD_CACHE_MS: '0', // isi note selalu diambil ulang (uji mengganti isinya)
         LOGIN_MAX_FAIL: '5', LOGIN_FAIL_WINDOW_MS: '1500', // batas login dikecilkan untuk uji 98
         CLASSLIST_URL: `http://127.0.0.1:${WIKI.fakePort}/@tim/ClassLists`,
+        COLLAB_SAVE_MS: '40', COLLAB_UNLOAD_MS: '200', // kolaborasi: simpan otomatis cepat di uji
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });

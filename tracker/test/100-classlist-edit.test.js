@@ -80,6 +80,19 @@ module.exports = async (t) => {
   const rs = await req('/api/wiki-restore', dmC, { id: 'classlist', version: v + 1, base: v + 2 });
   check('kembalikan versi → skill kembali', rs.ok && await waitState(() => dm.last().rules.skills.some((s) => s.name === 'Sapu Editor')));
 
+  // ===== Kolaborasi realtime (Yjs): ketikan langsung diterapkan; skill turun drastis ditahan; "Saya yakin" =====
+  const { editor, wait } = require('./collab-client');
+  const ce = await editor(BASE, dmC, 'classlist');
+  check('Class Lists dibuka di editor bersama', ce.joined && ce.joined.ok && ce.text.toString().includes('Sapu Editor'), JSON.stringify(ce.joined && ce.joined.error));
+  ce.set(ce.text.toString().replace('#### Cantrip 2: Sapu Editor (4 MP)', '#### Cantrip 2: Sapu Kolab (6 MP)'));
+  check('ketikan diterapkan otomatis ke skill', await wait(() => (p1.last().rules.skills || []).some((s) => s.name === 'Sapu Kolab' && s.mp === 6)));
+  const before = (await req('/api/wiki-history/classlist', dmC)).versions.length;
+  ce.set(ce.text.toString().replace(/#### Cantrip 1[\s\S]*?(?=#### Spell)/, '').replace(/#### Cantrip 2[\s\S]*?(?=#### Spell)/, ''));
+  check('skill turun drastis: ditahan + peringatan', await wait(() => ce.saved.some((x) => x.drastic)) && dm.last().rules.skills.some((s) => s.name === 'Sapu Kolab'));
+  check('"Saya yakin" menerapkan', (await req('/api/collab-apply', dmC, { id: 'classlist' })).ok && await wait(() => !dm.last().rules.skills.some((s) => s.name === 'Sapu Kolab')));
+  check('simpan otomatis tidak menambah riwayat Class Lists', (await req('/api/wiki-history/classlist', dmC)).versions.length === before);
+  ce.close();
+
   // ===== Kembali ke HackMD (darurat) =====
   check('pemain tidak bisa', (await req('/api/classlist-hackmd', k1C, {})).status === 403);
   const back = await req('/api/classlist-hackmd', dmC, {});

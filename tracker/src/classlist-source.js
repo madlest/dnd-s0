@@ -146,6 +146,30 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
     if (changed) onChange();
     return { version: v, unchanged: false, warnings, counts: countsOf(data) };
   }
+  /**
+   * Kolaborasi realtime: terbitkan isi dari editor TANPA versi baru. Format salah / skill turun drastis = DITAHAN
+   * (aturan tetap yang lama) dan dilaporkan ke editor; force = "Saya yakin".
+   */
+  function saveLive(text, { author = '', force = false } = {}) {
+    if (!owned()) return { error: 'Class Lists masih di HackMD.' };
+    const body = String(text ?? '');
+    if (body === kvGet.get('classlist_raw')?.value) return {};
+    let data; let warnings;
+    try { ({ data, warnings } = check(body, { force })); } catch (err) {
+      return { error: err.message, drastic: /turun drastis/.test(err.message) };
+    }
+    db.transaction(() => {
+      kvSet.run('classlist_raw', body);
+      kvSet.run('classlist', JSON.stringify(data));
+      kvSet.run('classlist_live_by', JSON.stringify({ by: String(author).slice(0, 60), at: new Date().toISOString().slice(0, 19).replace('T', ' ') }));
+    })();
+    const changed = JSON.stringify(data) !== JSON.stringify(good);
+    good = data;
+    rules.setClassListOverride(data);
+    Object.assign(status, { owner: 'tracker', warnings: warnings.slice(0, 50), counts: countsOf(data), error: null, lastOk: new Date().toISOString() });
+    if (changed) onChange();
+    return { warnings: warnings.length ? warnings.slice(0, 20) : null };
+  }
   function lastAuthor() {
     const r = require('./wiki-db').q.revLast.get(docKey());
     return r ? { updatedBy: r.author, updatedAt: r.created_at } : {};
@@ -175,7 +199,7 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
   }
 
   return {
-    owned, check, saveText, moveToTracker, backToHackmd, docKey, version, lastAuthor,
+    owned, check, saveText, saveLive, moveToTracker, backToHackmd, docKey, version, lastAuthor,
     doc: () => ({ text: kvGet.get('classlist_raw')?.value ?? '', version: version(), owned: owned(), url, ...lastAuthor() }),
     refresh,
     start(ms = 30 * 60 * 1000) { if (!timer) timer = setInterval(refresh, ms); },
