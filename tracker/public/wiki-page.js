@@ -356,6 +356,12 @@ async function show(id, anchor = '') {
   });
   renderTagBar();
   goToAnchor(anchor);
+  // Panel kanan (B3): judul bagian untuk pilihan komentar, riwayat baca, bookmark & komentar halaman ini.
+  lastToc = (data.toc || []).filter((h) => $('content').querySelector(`[id="h-${CSS.escape(h.id)}"]`));
+  if (!anchor && restoreY != null) { window.scrollTo(0, restoreY); }
+  restoreY = null;
+  rememberPage(id, $('title').firstChild ? $('title').firstChild.textContent : data.title);
+  loadPanel();
   $('info').textContent = [
     data.stale ? '⚠ HackMD sedang tidak bisa dihubungi; ini versi terakhir yang tersimpan.' : '',
     data.unresolved.length && data.editUrl ? `⚠ ${data.unresolved.length} penanda tidak dikenal (ditandai merah).` : '',
@@ -473,3 +479,233 @@ loadIndex();
 $('openAll').addEventListener('click', () => document.querySelectorAll('#content details').forEach((d) => { d.open = true; }));
 $('closeAll').addEventListener('click', () => document.querySelectorAll('#content details').forEach((d) => { d.open = false; }));
 init();
+
+// ===== Panel kanan: bookmark & komentar (TODO 9 tahap B3) =====
+// Disaring di server (wiki-notes.js): hanya bagian yang boleh dibaca penonton ini. "Terakhir dibaca" = browser ini saja.
+let panel = { pins: [], favs: [], comments: [], counts: {}, canPin: false };
+let panelFilter = 'all';
+let replyTo = null;
+let lastToc = [];
+const RECENT_KEY = 'wiki.recent';
+const recentList = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; } };
+const saveRecent = (l) => { try { localStorage.setItem(RECENT_KEY, JSON.stringify(l.slice(0, 10))); } catch { /* penuh / diblokir */ } };
+let restoreY = null;
+
+function rememberPage(id, title) {
+  if (!id) return;
+  const old = recentList().find((r) => r.id === id);
+  saveRecent([{ id, title, y: old ? old.y : 0, at: Date.now() }, ...recentList().filter((r) => r.id !== id)]);
+}
+let scrollTimer = null;
+window.addEventListener('scroll', () => {
+  clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(() => {
+    if (!loadedId) return;
+    saveRecent(recentList().map((r) => (r.id === loadedId ? { ...r, y: Math.round(window.scrollY) } : r)));
+  }, 400);
+}, { passive: true });
+
+const isOpen = () => document.body.classList.contains('panel-on');
+function setPanel(on) {
+  document.body.classList.toggle('panel-on', on);
+  $('panelBtn').setAttribute('aria-expanded', String(on));
+  try { localStorage.setItem('wiki.panel', on ? '1' : '0'); } catch { /* abaikan */ }
+}
+$('panelBtn').addEventListener('click', () => setPanel(!isOpen()));
+$('panelClose').addEventListener('click', () => setPanel(false));
+$('panelShade').addEventListener('click', () => setPanel(false));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen() && window.matchMedia('(max-width: 1100px)').matches) setPanel(false); });
+{
+  const saved = localStorage.getItem('wiki.panel');
+  setPanel(saved ? saved === '1' : window.matchMedia('(min-width: 1280px)').matches);
+}
+
+const jpost = async (url, body) => {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'Gagal.');
+  return data;
+};
+const when = (iso) => {
+  const d = new Date(`${String(iso).replace(' ', 'T')}Z`);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+};
+const isFav = (page, section = '') => panel.favs.some((b) => b.page === page && b.section === section);
+const isPin = (page, section = '') => panel.pins.some((b) => b.page === page && b.section === section);
+
+async function loadPanel() {
+  try {
+    const r = await fetch(`/api/wiki-panel?page=${encodeURIComponent(loadedId || '')}`);
+    if (!r.ok) return;
+    panel = await r.json();
+  } catch { return; }
+  renderPanel();
+  decorateHeadings();
+}
+
+function markItem(b, kind) {
+  const href = pageHref(b.page, b.section);
+  const remove = el('button', { type: 'button', class: 'ghost small wp-x', title: kind === 'pin' ? 'Lepas sematan' : 'Hapus dari favorit', 'aria-label': 'Hapus' }, '✕');
+  remove.addEventListener('click', () => toggleMark(b.page, b.section, kind, false));
+  return el('li', {}, el('a', { href }, el('span', {}, b.title), b.sectionTitle ? el('span', { class: 'muted small' }, ` › ${b.sectionTitle}`) : ''),
+    kind === 'fav' || panel.canPin ? remove : '');
+}
+
+function renderPanel() {
+  // Tombol untuk halaman ini.
+  const page = loadedId;
+  const pageTitle = $('title').firstChild ? $('title').firstChild.textContent : '';
+  const favBtn = el('button', { type: 'button', class: `ghost small${isFav(page) ? ' on' : ''}` }, isFav(page) ? '★ Difavoritkan' : '☆ Favoritkan halaman');
+  favBtn.addEventListener('click', () => toggleMark(page, '', 'fav', !isFav(page)));
+  const pinBtn = panel.canPin ? el('button', { type: 'button', class: `ghost small${isPin(page) ? ' on' : ''}`, title: 'Muncul di panel semua pemain campaign ini' }, isPin(page) ? '📌 Disematkan' : '📌 Sematkan untuk pemain') : '';
+  if (pinBtn) pinBtn.addEventListener('click', () => toggleMark(page, '', 'pin', !isPin(page)));
+  $('wpPage').replaceChildren(...(page ? [favBtn, pinBtn] : []));
+
+  $('wpPinsBox').hidden = !panel.pins.length && !panel.canPin;
+  $('wpPins').replaceChildren(...(panel.pins.length ? panel.pins.map((b) => markItem(b, 'pin'))
+    : [el('li', { class: 'muted small' }, 'Belum ada. Tekan 📌 di halaman atau judul bagian.')]));
+  $('wpFavs').replaceChildren(...(panel.favs.length ? panel.favs.map((b) => markItem(b, 'fav'))
+    : [el('li', { class: 'muted small' }, 'Belum ada. Tekan ☆ di halaman atau judul bagian.')]));
+  const rec = recentList().filter((r) => r.id !== loadedId).slice(0, 6);
+  $('wpRecent').replaceChildren(...(rec.length ? rec.map((r) => {
+    const a = el('a', { href: pageHref(r.id) }, r.title || r.id);
+    a.addEventListener('click', () => { restoreY = r.y || 0; });
+    return el('li', {}, a);
+  }) : [el('li', { class: 'muted small' }, 'Belum ada.')]));
+
+  // Komentar per bagian (urut seperti daftar isi; komentar halaman dulu).
+  const total = panel.comments.length;
+  $('panelBadge').hidden = !total;
+  $('panelBadge').textContent = total;
+  const list = panel.comments.filter((c) => panelFilter === 'all' || c.kind === panelFilter);
+  const order = ['', ...lastToc.map((h) => h.id)];
+  const secs = [...new Set(list.filter((c) => !c.parent).map((c) => c.section))].sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999));
+  $('wpThreads').replaceChildren(...(secs.length ? secs.map((sec) => {
+    const roots = list.filter((c) => !c.parent && c.section === sec);
+    const title = sec ? (roots[0].sectionTitle || sec) : 'Halaman ini';
+    return el('div', { class: 'wp-thread', 'data-sec': sec },
+      el('div', { class: 'wp-thread-h' }, sec ? el('a', { href: pageHref(loadedId, sec) }, `§ ${title}`) : el('span', {}, title)),
+      ...roots.map((c) => commentNode(c, list.filter((r) => r.parent === c.id))));
+  }) : [el('p', { class: 'muted small' }, total ? 'Tidak ada komentar dengan saringan ini.' : 'Belum ada komentar di halaman ini.')]));
+
+  // Pilihan "Untuk": halaman atau satu bagian.
+  const sel = $('wpTarget');
+  const cur = sel.value;
+  sel.replaceChildren(el('option', { value: '' }, 'Halaman ini'), ...lastToc.map((h) => el('option', { value: h.id }, `${'· '.repeat(Math.max(0, h.level - 1))}${h.text}`)));
+  if ([...sel.options].some((o) => o.value === cur)) sel.value = cur;
+  $('wpForm').hidden = !loadedId;
+}
+
+function commentNode(c, replies) {
+  const body = el('div', { class: 'wp-body' }, c.body);
+  const acts = el('div', { class: 'wp-acts' });
+  if (c.kind === 'umum') {
+    const rb = el('button', { type: 'button', class: 'ghost small' }, 'Balas');
+    rb.addEventListener('click', () => startReply(c));
+    acts.append(rb);
+  }
+  if (c.canEdit) {
+    const eb = el('button', { type: 'button', class: 'ghost small' }, 'Ubah');
+    eb.addEventListener('click', () => editInline(c, body));
+    acts.append(eb);
+  }
+  if (c.canDelete) {
+    const db = el('button', { type: 'button', class: 'ghost small' }, 'Hapus');
+    let armed = null;
+    db.addEventListener('click', async () => {
+      if (!armed) { db.textContent = 'Yakin?'; armed = setTimeout(() => { armed = null; db.textContent = 'Hapus'; }, 3000); return; }
+      clearTimeout(armed);
+      try { await jpost('/api/wiki-comment-delete', { id: c.id }); loadPanel(); } catch (err) { toast(err.message, 'error'); }
+    });
+    acts.append(db);
+  }
+  return el('div', { class: `wp-c${c.kind === 'pribadi' ? ' pribadi' : ''}${c.parent ? ' reply' : ''}` },
+    el('div', { class: 'wp-meta' }, el('strong', {}, c.author), c.kind === 'pribadi' ? el('span', { class: 'chip' }, '🔒 Pribadi') : '',
+      el('span', { class: 'muted small' }, `${when(c.created)}${c.edited ? ' · diubah' : ''}`)),
+    c.orphan && c.sectionTitle ? el('div', { class: 'muted small' }, `(bagian lama: ${c.sectionTitle})`) : '',
+    body, acts, ...(replies || []).map((r) => commentNode(r, [])));
+}
+
+function editInline(c, body) {
+  const ta = el('textarea', { rows: 3, maxlength: 2000 }, c.body);
+  const save = el('button', { type: 'button', class: 'primary small' }, 'Simpan');
+  const cancel = el('button', { type: 'button', class: 'ghost small' }, 'Batal');
+  const box = el('div', { class: 'wp-edit' }, ta, el('div', { class: 'wp-acts' }, save, cancel));
+  body.replaceWith(box);
+  ta.focus();
+  cancel.addEventListener('click', () => box.replaceWith(body));
+  save.addEventListener('click', async () => {
+    try { await jpost('/api/wiki-comment-edit', { id: c.id, body: ta.value }); loadPanel(); } catch (err) { toast(err.message, 'error'); }
+  });
+}
+
+function startReply(c) {
+  replyTo = c;
+  const x = el('button', { type: 'button', class: 'ghost small', 'aria-label': 'Batal membalas' }, '✕');
+  x.addEventListener('click', stopReply);
+  $('wpReply').replaceChildren(el('span', {}, `Membalas ${c.author}`), x);
+  $('wpReply').hidden = false;
+  $('wpTarget').closest('label').hidden = true;
+  document.querySelector('.wp-kind').hidden = true;
+  $('wpBody').focus();
+}
+function stopReply() {
+  replyTo = null;
+  $('wpReply').hidden = true;
+  $('wpTarget').closest('label').hidden = false;
+  document.querySelector('.wp-kind').hidden = false;
+}
+
+$('wpForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = $('wpBody').value.trim();
+  if (!body) return;
+  const kind = document.querySelector('input[name="wpKind"]:checked').value;
+  try {
+    await jpost('/api/wiki-comment', { page: loadedId, section: $('wpTarget').value, kind, body, parent: replyTo ? replyTo.id : null });
+    $('wpBody').value = '';
+    stopReply();
+    await loadPanel();
+    toast(kind === 'pribadi' && !replyTo ? 'Catatan pribadi disimpan (hanya kamu yang melihat).' : 'Komentar terkirim.');
+  } catch (err) { toast(err.message, 'error'); }
+});
+$('wpFilter').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-f]');
+  if (!b) return;
+  panelFilter = b.dataset.f;
+  $('wpFilter').querySelectorAll('[data-f]').forEach((x) => x.classList.toggle('on', x === b));
+  renderPanel();
+});
+
+async function toggleMark(page, section, kind, on) {
+  try {
+    await jpost('/api/wiki-bookmark', { page, section, kind, on });
+    await loadPanel();
+    toast(on ? (kind === 'pin' ? 'Disematkan untuk pemain campaign ini.' : 'Ditambahkan ke favorit.') : 'Dihapus.');
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+/** Tombol kecil di setiap judul bagian: 💬 jumlah komentar (buka panel ke bagian itu) dan ☆ favorit. */
+function decorateHeadings() {
+  for (const h of $('content').querySelectorAll('h1[id^="h-"], h2[id^="h-"], h3[id^="h-"]')) {
+    h.querySelector(':scope > .h-acts')?.remove();
+    const sec = h.id.slice(2);
+    const n = panel.counts[sec] || 0;
+    const talk = el('button', { type: 'button', class: `h-act${n ? ' has' : ''}`, title: n ? `${n} komentar` : 'Komentari bagian ini', 'aria-label': n ? `${n} komentar` : 'Komentari bagian ini' }, n ? `💬 ${n}` : '💬');
+    const fav = el('button', { type: 'button', class: `h-act${isFav(loadedId, sec) ? ' on' : ''}`, title: isFav(loadedId, sec) ? 'Hapus dari favorit' : 'Favoritkan bagian ini' }, isFav(loadedId, sec) ? '★' : '☆');
+    const pin = panel.canPin ? el('button', { type: 'button', class: `h-act${isPin(loadedId, sec) ? ' on' : ''}`, title: isPin(loadedId, sec) ? 'Lepas sematan' : 'Sematkan untuk pemain' }, '📌') : '';
+    // Di dalam <summary>: preventDefault saja (JANGAN stopPropagation fase capture — lihat CLAUDE.md "Pelajaran bug").
+    talk.addEventListener('click', (e) => {
+      e.preventDefault();
+      setPanel(true);
+      stopReply();
+      $('wpTarget').value = sec;
+      const th = $('wpThreads').querySelector(`[data-sec="${CSS.escape(sec)}"]`);
+      (th || $('wpForm')).scrollIntoView({ block: 'nearest' });
+      $('wpBody').focus({ preventScroll: !!th });
+    });
+    fav.addEventListener('click', (e) => { e.preventDefault(); toggleMark(loadedId, sec, 'fav', !isFav(loadedId, sec)); });
+    if (pin) pin.addEventListener('click', (e) => { e.preventDefault(); toggleMark(loadedId, sec, 'pin', !isPin(loadedId, sec)); });
+    h.append(el('span', { class: 'h-acts' }, talk, fav, pin));
+  }
+}

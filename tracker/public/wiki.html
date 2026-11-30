@@ -21,7 +21,7 @@
       <button class="ghost" type="button" data-logout>Keluar</button>
     </div>
   </header>
-  <main>
+  <main class="wiki-main">
     <div class="wiki-layout">
       <div class="nav-shade" id="navShade" aria-hidden="true"></div>
       <nav class="card wiki-nav" id="wikiNav" aria-label="Daftar catatan">
@@ -61,6 +61,7 @@
             <button type="button" class="ghost small" id="openAll">Buka semua</button>
             <button type="button" class="ghost small" id="closeAll">Tutup semua</button>
             <button type="button" class="ghost small" id="reload">Muat ulang</button>
+            <button type="button" class="ghost small" id="panelBtn" aria-controls="wikiPanel" aria-expanded="false" title="Bookmark & komentar">🔖 Panel <span class="wp-badge" id="panelBadge" hidden></span></button>
             <a class="button ghost small" id="edit" target="_blank" rel="noopener" hidden>Edit di wiki</a>
             <button type="button" class="ghost small" id="move" hidden title="Ambil isi note dari HackMD sekali, lalu edit di tracker">Pindahkan ke tracker</button>
           </div>
@@ -70,6 +71,47 @@
         <div class="wiki-content" id="content"></div>
         </div>
       </article>
+      <aside class="card wiki-panel" id="wikiPanel" aria-label="Bookmark & komentar">
+        <div class="wp-head">
+          <strong>Bookmark & komentar</strong>
+          <button type="button" class="ghost small" id="panelClose" aria-label="Tutup panel">✕</button>
+        </div>
+        <div class="wp-page" id="wpPage"></div>
+        <details class="wp-box" id="wpPinsBox" open>
+          <summary class="section-title">📌 Disematkan DM</summary>
+          <ul class="wp-list" id="wpPins"></ul>
+        </details>
+        <details class="wp-box" open>
+          <summary class="section-title">⭐ Favoritku</summary>
+          <ul class="wp-list" id="wpFavs"></ul>
+        </details>
+        <details class="wp-box" open>
+          <summary class="section-title">🕘 Terakhir dibaca</summary>
+          <ul class="wp-list" id="wpRecent"></ul>
+        </details>
+        <section class="wp-comments">
+          <div class="section-title">💬 Komentar halaman ini</div>
+          <div class="wp-filter" id="wpFilter" role="group" aria-label="Saring komentar">
+            <button type="button" class="ghost small on" data-f="all">Semua</button>
+            <button type="button" class="ghost small" data-f="umum">Umum</button>
+            <button type="button" class="ghost small" data-f="pribadi">Pribadi</button>
+          </div>
+          <div id="wpThreads"></div>
+          <form class="wp-form" id="wpForm">
+            <div class="wp-reply" id="wpReply" hidden></div>
+            <label class="wp-field">Untuk
+              <select id="wpTarget"></select>
+            </label>
+            <div class="wp-kind" role="radiogroup" aria-label="Siapa yang melihat">
+              <label><input type="radio" name="wpKind" value="umum" checked> Umum <span class="muted small">(semua yang bisa membaca bagian ini)</span></label>
+              <label><input type="radio" name="wpKind" value="pribadi"> Pribadi <span class="muted small">(hanya kamu)</span></label>
+            </div>
+            <textarea id="wpBody" rows="3" maxlength="2000" placeholder="Tulis komentar…" aria-label="Komentar"></textarea>
+            <button type="submit" class="primary small">Kirim</button>
+          </form>
+        </section>
+      </aside>
+      <div class="panel-shade" id="panelShade" aria-hidden="true"></div>
     </div>
   </main>
   <div id="toast"></div>

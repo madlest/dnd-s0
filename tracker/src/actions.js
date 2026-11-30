@@ -675,6 +675,8 @@ function charDelete(user, p) {
     db.prepare('DELETE FROM inventory WHERE char_id = ?').run(ch.id);
     db.prepare('DELETE FROM action_reports WHERE char_id = ?').run(ch.id);
     wikiDb.q.unlockDelChar.run(ch.id);
+    // Wiki: catatan pribadi & favoritnya ikut terhapus; komentar umum tetap (nama penulis tersimpan).
+    require('./wiki-notes').forgetChar(ch.id);
     stmt.statusDeleteTarget.run('char', ch.id);
     db.prepare('DELETE FROM characters WHERE id = ?').run(ch.id);
     stmt.insertLog.run(cid(user), null, 'DM', 'Karakter dihapus permanen', `${charLabel(ch)} (${ch.class})`);

@@ -206,6 +206,14 @@ require('./wiki-edit-api').mount({
   changed: (worldId) => broadcastWorld(worldId),
   classList: () => classList,
 });
+// Panel kanan wiki: komentar & bookmark (TODO 9 tahap B3). Pemain & DM (penyaringan di wiki-notes.js).
+require('./wiki-notes').mount(app, (req, res) => {
+  const user = trackerUser(req, res);
+  if (!user) return null;
+  const viewer = wikiViewer(user);
+  if (!viewer) { res.status(404).json({ error: 'Campaign ini belum punya wiki.' }); return null; }
+  return { user, viewer };
+});
 app.get('/wiki-edit', (req, res) => res.sendFile(path.join(PUBLIC, 'wiki-edit.html')));
 
 // DM membuka / mengunci lagi bagian wiki dari halaman wiki (sama dengan aksi socket "wikiUnlock").
