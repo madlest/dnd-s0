@@ -147,7 +147,7 @@ input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
   padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer;
 }
 .boost:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.boost input[type=radio] { accent-color: var(--accent); margin: 0; }
+.boost input[type=radio] { margin: 0; }
 .boost .bcost { color: var(--mp); font-weight: 600; white-space: nowrap; }
 .boost input[type=number] { width: 56px; min-height: 30px; padding: 2px 6px; text-align: center; margin-left: auto; }
 
@@ -698,7 +698,19 @@ button:disabled:not(.primary) { opacity: .45; }
 
 /* Radio & checkbox tidak ikut gaya kotak isian (bingkai oval) */
 input[type=radio], input[type=checkbox] { min-height: 0; padding: 0; border: 0; background: none; border-radius: 50%; width: 16px; height: 16px; flex: none; }
-input[type=checkbox] { border-radius: 3px; }
+input[type=checkbox] { border-radius: 3px; accent-color: var(--accent); }
+/* Radio ikut tema: lingkaran garis abu-abu, terpilih = cincin & titik warna aksen (kedua tema). */
+input[type=radio] {
+  appearance: none; -webkit-appearance: none; display: inline-grid; place-content: center; margin: 0; cursor: pointer;
+  width: 18px; height: 18px; border: 2px solid var(--faint); border-radius: 50%; background: var(--panel-2);
+  vertical-align: -0.2em; transition: border-color .15s, background .15s;
+}
+input[type=radio]::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); transform: scale(0); transition: transform .12s ease-in-out; }
+input[type=radio]:checked { border-color: var(--accent); }
+input[type=radio]:checked::before { transform: scale(1); }
+input[type=radio]:hover:not(:disabled) { border-color: var(--accent); }
+input[type=radio]:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 2px; }
+input[type=radio]:disabled { opacity: .5; cursor: not-allowed; }
 
 /* Panel giliran di kolom kanan (DM) */
 .turn-card { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
@@ -1334,7 +1346,7 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 .wp-form { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
 .wp-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 .wp-kind { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
-.wp-kind label { display: flex; gap: 6px; align-items: baseline; }
+.wp-kind label { display: flex; gap: 8px; align-items: center; }
 .wp-form textarea { width: 100%; resize: vertical; }
 .wp-form button[type=submit] { align-self: flex-end; }
 .wp-reply { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--accent); }
