@@ -380,6 +380,7 @@ async function show(id, anchor = '') {
   $('move').hidden = !data.canMove; // DM: note HackMD → pindahkan sekali ke tracker
   const box = $('content');
   box.innerHTML = data.html; // HTML sudah dibersihkan di server (markdown-it tanpa HTML mentah)
+  applyUserCss(data.css);
   if (!data.data) foldHeadings(box); // halaman data sudah tersusun (kartu), tidak dilipat per judul
   if (list.role === 'DM') addUnlockControls(data);
   // Daftar isi: di menu kiri, dan di tempat [TOC] kalau catatan memakainya.

@@ -37,11 +37,13 @@ let previewTimer = null;
 let previewSeq = 0;
 async function preview(body = ed ? ed.getText() : '', label = 'Pratinjau') {
   const seq = ++previewSeq;
-  const { ok, data } = await api('/api/wiki-preview', { id: pageId, body });
+  const { ok, data } = await api('/api/wiki-preview', { id: pageId, body, ...(styleState.open ? { style: { page: $('stylePage').value, world: $('styleWorld').value } } : {}) });
   if (seq !== previewSeq) return; // sudah ada pratinjau yang lebih baru
   $('previewLabel').textContent = label;
   if (!ok) { $('previewInfo').textContent = data.error || 'Pratinjau gagal.'; return; }
   $('preview').innerHTML = data.html; // HTML sudah dibersihkan server (markdown-it tanpa HTML mentah)
+  applyUserCss(data.css, 'previewCss');
+  if (styleState.open) setStyleInfo(data.cssError);
   // [TOC] → daftar judul (di halaman wiki diisi wiki-page.js).
   $('preview').querySelectorAll('.wiki-toc-inline').forEach((slot) => slot.replaceChildren(el('div', { class: 'section-title' }, 'Daftar isi'),
     el('ul', { class: 'wiki-toc' }, ...data.toc.map((h) => el('li', { class: `toc-l${h.level}` }, h.text)))));
@@ -455,6 +457,74 @@ document.addEventListener('click', (e) => { if ($('helpBox').open && !$('helpBox
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('helpBox').open) { $('helpBox').open = false; if (ed) ed.focus(); } });
 
 // ===== Muat =====
+// ===== Gaya (CSS) di luar markdown: halaman ini + semua halaman dunia (wiki-style.js di server) =====
+const styleState = { open: false, saved: { page: '', world: '' }, loaded: false };
+const styleDirty = () => $('stylePage').value !== styleState.saved.page || $('styleWorld').value !== styleState.saved.world;
+function setStyleInfo(err) {
+  $('styleSave').disabled = !styleDirty() || !!err;
+  const info = $('styleInfo');
+  info.className = `small${err ? ' bad' : ''}`;
+  setLabel(info, err ? ic('alert-triangle', err) : styleDirty() ? '● Gaya belum disimpan (pratinjau sudah memakai gaya ini)' : 'Tersimpan.');
+}
+async function loadStyle() {
+  const { ok, data } = await api(`/api/wiki-style/${encodeURIComponent(pageId)}`);
+  if (!ok) { toast(data.error || 'Gaya tidak terbaca.', 'error'); return false; }
+  styleState.saved = { page: data.page || '', world: data.world || '' };
+  $('stylePage').value = styleState.saved.page;
+  $('styleWorld').value = styleState.saved.world;
+  styleState.loaded = true;
+  return true;
+}
+async function openStyle(on) {
+  if (on && !styleState.loaded && !(await loadStyle())) return;
+  styleState.open = on;
+  $('styleBox').hidden = !on;
+  $('styleBtn').setAttribute('aria-expanded', String(on));
+  $('styleBtn').classList.toggle('on', on);
+  if (on) setStyleInfo();
+  if (!on && styleDirty()) { $('stylePage').value = styleState.saved.page; $('styleWorld').value = styleState.saved.world; }
+  preview();
+}
+$('styleBtn').addEventListener('click', () => openStyle(!styleState.open));
+$('styleClose').addEventListener('click', () => openStyle(false));
+let styleTimer = null;
+for (const id of ['stylePage', 'styleWorld']) {
+  $(id).addEventListener('input', () => { setStyleInfo(); clearTimeout(styleTimer); styleTimer = setTimeout(() => preview(), 400); });
+  // Tab = 2 spasi (bukan pindah fokus) supaya nyaman menulis CSS.
+  $(id).addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || e.shiftKey) return;
+    e.preventDefault();
+    const t = e.target; const a = t.selectionStart;
+    t.setRangeText('  ', a, t.selectionEnd, 'end');
+    t.dispatchEvent(new Event('input'));
+  });
+}
+$('styleSave').addEventListener('click', async () => {
+  $('styleSave').disabled = true;
+  const { ok, data } = await api('/api/wiki-style', { id: pageId, page: $('stylePage').value, world: $('styleWorld').value });
+  if (!ok) { setStyleInfo(data.error || 'Gagal menyimpan.'); return; }
+  styleState.saved = { page: $('stylePage').value.trim(), world: $('styleWorld').value.trim() };
+  $('stylePage').value = styleState.saved.page; $('styleWorld').value = styleState.saved.world;
+  setStyleInfo();
+  toast('Gaya disimpan.');
+});
+// Blok <style> yang masih ada di isi markdown → pindahkan ke kolom Gaya halaman.
+const STYLE_BLOCK = /^[ \t]*<style[^>]*>([\s\S]*?)<\/style>[ \t]*\n?/gim;
+function checkStyleBlocks() { $('styleMoveBox').hidden = !(doc && doc.stored && ed && /^[ \t]*<style[\s>]/im.test(ed.getText())); }
+$('styleMoveBtn').addEventListener('click', async () => {
+  if (!styleState.loaded && !(await loadStyle())) return;
+  const css = [];
+  const text = ed.getText().replace(STYLE_BLOCK, (all, inner) => { css.push(inner.replace(/^\n+|\s+$/g, '')); return ''; });
+  const lines = css.join('\n\n').split('\n');
+  const ind = Math.min(...lines.filter((l) => l.trim()).map((l) => /^\s*/.exec(l)[0].length));
+  const cssText = lines.map((l) => l.slice(Number.isFinite(ind) ? ind : 0)).join('\n');
+  ed.setText(text.replace(/^\s*\n/, ''));
+  $('stylePage').value = [$('stylePage').value.trim(), cssText].filter(Boolean).join('\n\n');
+  await openStyle(true);
+  checkStyleBlocks();
+  toast('Gaya dipindah. Tekan "Simpan gaya" dan "Simpan" (isi).');
+});
+
 async function load() {
   const { status, ok, data } = await api(`/api/wiki-src/${encodeURIComponent(pageId)}`);
   if (!ok) {
@@ -478,12 +548,15 @@ async function load() {
   $('moveBox').hidden = data.stored;
   if (data.hackmd) $('hackmdLink').href = data.hackmd; else $('hackmdLink').hidden = true;
   $('historyBtn').hidden = !data.stored;
+  $('styleBtn').hidden = !data.stored;
+  styleState.loaded = false;
+  checkStyleBlocks();
   if (!ed) {
     ed = window.WikiEditor.create($('editor'), {
       doc: data.stored ? data.body : '',
       placeholder: 'Tulis isi halaman di sini… (ketik [[ untuk link)',
       links,
-      onChange: () => { setInfo(); schedulePreview(); },
+      onChange: () => { setInfo(); schedulePreview(); checkStyleBlocks(); },
       onSave: () => save(),
       onLinkOpen: (ref) => openLink(ref),
       onCursor: () => showCursor(),
@@ -494,6 +567,7 @@ async function load() {
     initScrollSync();
     initLineNumbers();
   } else ed.setText(data.stored ? data.body : '');
+  checkStyleBlocks(); // setelah isi editor terpasang
   $('split').classList.toggle('not-stored', !data.stored); // belum dipindah: hanya pratinjau
   document.querySelector('.we-modebar').hidden = !data.stored;
   $('toolbar').hidden = !data.stored || mode === 'view';

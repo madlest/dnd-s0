@@ -23,6 +23,13 @@ const ic = (name, text) => (text == null || text === '' ? [icon(name)] : [icon(n
 /** Ganti isi node dengan label (teks, node, atau array dari ic()). */
 const setLabel = (node, label) => node.replaceChildren(...[label].flat());
 
+/** Gaya wiki dari server (sudah diperiksa & dibatasi ke .wiki-user-css): satu <style> per id. */
+function applyUserCss(css, id = 'wikiUserCss') {
+  let node = document.getElementById(id);
+  if (!node) { node = document.createElement('style'); node.id = id; document.head.append(node); }
+  node.textContent = css || '';
+}
+
 let toastTimer;
 function toast(msg, kind = 'ok') {
   const t = document.getElementById('toast');

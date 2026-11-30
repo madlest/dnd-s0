@@ -1477,3 +1477,17 @@ body.wp-noanim .wiki-panel, body.wp-noanim main.wiki-main, body.wp-noanim .wp-ch
 .cm-editor.cm-live .cm-line .cm-live-bullet { color: var(--accent); }
 .cm-editor.cm-live .cm-line .cm-live-qmark, .cm-editor.cm-live .cm-line.cm-live-fence, .cm-editor.cm-live .cm-line.cm-live-fence span { color: var(--muted); }
 .cm-editor.cm-live .cm-line.cm-live-h span { color: var(--text); }
+/* ===== Panel Gaya (CSS) di editor wiki ===== */
+.we-style { margin-top: 12px; display: grid; gap: 10px; }
+.we-style-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.we-style-head h2 { margin: 0; font-size: 16px; }
+.we-style-head code, .we-move code { background: var(--panel-2); border-radius: 4px; padding: 0 4px; font-size: 12px; }
+.we-style-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.we-style-grid label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.we-style-grid textarea { width: 100%; min-height: 180px; resize: vertical; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 2; background: var(--panel); }
+.we-style-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.we-style-foot #styleInfo { margin-right: auto; color: var(--muted); display: inline-flex; align-items: center; }
+.we-style-foot #styleInfo.bad { color: var(--danger); }
+#styleBtn.on { border-color: var(--accent); color: var(--accent); }
+@media (max-width: 900px) { .we-style-grid { grid-template-columns: 1fr; } }
+#styleMoveBox { margin-top: 12px; }

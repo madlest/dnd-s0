@@ -22,6 +22,7 @@
 const crypto = require('crypto');
 const MarkdownIt = require('markdown-it');
 const { icon, has: hasIcon } = require('./icons');
+const wikiStyle = require('./wiki-style');
 const rules = require('./rules');
 const wikiDb = require('./wiki-db');
 const wikiData = require('./wiki-data');
@@ -681,16 +682,18 @@ async function page(id, viewer) {
         else if (meta.data === 'char' && meta.char) { editUrl = `/dm#karakter/${encodeURIComponent(meta.char.id || meta.char)}`; editLabel = 'Edit di dashboard'; }
         else { editUrl = '/dm'; editLabel = /^char/.test(meta.data) ? 'Edit di dashboard' : 'Edit di tab Data'; }
       }
-      return { status: 200, id, title: meta.title, html: b.html, unresolved: [], toc: b.toc, tags: b.tags, head: b.head, data: true, editUrl, editLabel, stale: false };
+      return { status: 200, id, title: meta.title, html: b.html, unresolved: [], toc: b.toc, tags: b.tags, head: b.head, data: true, editUrl, editLabel, stale: false, css: wikiStyle.cssFor(viewer.worldId) };
     }
     if (meta.locked) {
-      return { status: 200, id, title: meta.title, locked: true, html: LOCKED_HTML.replace('Bagian ini', 'Catatan ini'), unresolved: [], toc: [], tags: [], editUrl: null, stale: false };
+      return { status: 200, id, title: meta.title, locked: true, html: LOCKED_HTML.replace('Bagian ini', 'Catatan ini'), unresolved: [], toc: [], tags: [], editUrl: null, stale: false, css: wikiStyle.cssFor(viewer.worldId) };
     }
     const { text, stale } = await sourceOf(meta);
     const map = new Map();
     for (const p of pages) for (const a of p.aliases || []) map.set(a, p.noteId);
     const { html, unresolved, toc, locks } = render(text, { map, self: id }, renderView(viewer));
-    const out = { status: 200, id, title: meta.title, html, unresolved, toc, tags: parseTags(text), editUrl: null, stale };
+    // Gaya: dunia + halaman (Class Lists di tracker: kv; halaman tracker: kolom style_css). Note HackMD: gaya dunia saja.
+    const pageCss = isClassListNote(meta) && classList.owned() ? wikiStyle.getClassList() : meta.noteId && meta.stored ? wikiStyle.getPage(viewer.worldId, meta.noteId) : '';
+    const out = { status: 200, id, title: meta.title, html, unresolved, toc, tags: parseTags(text), editUrl: null, stale, css: wikiStyle.cssFor(viewer.worldId, pageCss) };
     if (viewer.dm && meta.noteId) {
       // Halaman tracker → editor tracker; note HackMD → HackMD + tombol "Pindahkan ke tracker" (sekali).
       if (isClassListNote(meta)) {

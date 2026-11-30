@@ -8,6 +8,7 @@
 //   POST /api/wiki-move               { id } | { all: true }       → pindahkan isi note HackMD ke tracker (sekali)
 //   POST /api/wiki-new                { title, folder }            → halaman tracker baru (kosong)
 //   GET  /api/wiki-links              tujuan link [[…]] untuk saran di editor
+//   GET  /api/wiki-style/:id          gaya (CSS) halaman + gaya dunia;  POST /api/wiki-style { id, page, world } = simpan
 //
 // Hanya penyunting (DM; Admin di tahap B4) — dicek di setiap request lewat editorOf().
 // id = id alamat halaman (/wiki#<id>), sama seperti /api/wiki/:id.
@@ -18,6 +19,7 @@ const { DefError } = require('./defs');
 const { noteWithoutExtra } = require('./classlist-export');
 const { ClassListError } = require('./classlist-source');
 const skills = require('./skills');
+const wikiStyle = require('./wiki-style');
 
 /**
  * @param {object} deps
@@ -99,11 +101,47 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     const out = wiki.render(body, { map, self: b.id ? String(b.id) : null }, wiki.renderView(viewer));
     const result = { html: out.html, toc: out.toc, unresolved: out.unresolved, tags: wiki.parseTags(body) };
     const cl = b.id ? clOf(viewer, String(b.id)) : null;
+    // Gaya: yang sedang diketik di panel Gaya (b.style = { page, world }, diperiksa, tidak disimpan) atau yang tersimpan.
+    if (b.style && typeof b.style === 'object') {
+      try { result.css = [wikiStyle.clean(b.style.world, 'Gaya dunia'), wikiStyle.clean(b.style.page, 'Gaya halaman')].filter(Boolean).map((c) => wikiStyle.scope(c)).join('\n'); } catch (err) { result.cssError = err.message; result.css = ''; }
+    } else if (b.id) result.css = wikiStyle.cssFor(viewer.worldId, styleOf(viewer, String(b.id)));
     if (cl) { // hasil baca class/skill (tanpa menyimpan) supaya salah format terlihat sebelum Simpan
       try { const { data, warnings } = cl.check(body, { force: true }); result.parse = { counts: { classes: data.classes.length, skills: data.skills.length, boosts: data.boosts.length, feats: data.feats.length }, warnings: warnings.slice(0, 50) }; } catch (err) { result.parse = { error: err.message }; }
     }
     res.json(result);
   }));
+
+  /** Gaya halaman tersimpan (Class Lists: kv; halaman tracker: kolom style_css). */
+  function styleOf(viewer, id) {
+    if (clOf(viewer, id)) return wikiStyle.getClassList();
+    const p = wikiDb.list(viewer.worldId).find((x) => x.noteId === id);
+    return p ? wikiStyle.getPage(viewer.worldId, p.noteId) : '';
+  }
+  app.get('/api/wiki-style/:id', route((req, res, { viewer }) => {
+    const id = String(req.params.id);
+    if (!clOf(viewer, id)) pageOf(viewer, id);
+    res.json({ page: styleOf(viewer, id), world: wikiStyle.getWorld(viewer.worldId) });
+  }));
+  app.post('/api/wiki-style', route((req, res, { viewer }) => {
+    const b = req.body || {};
+    const id = String(b.id || '');
+    const cl = clOf(viewer, id);
+    // Periksa keduanya dulu (galat = tidak ada yang tersimpan).
+    const page = wikiStyle.clean(b.page, 'Gaya halaman');
+    const world = b.world === undefined ? null : wikiStyle.clean(b.world, 'Gaya dunia');
+    if (cl) wikiStyle.setClassList(page);
+    else wikiStyle.setPage(viewer.worldId, pageOf(viewer, id).noteId, page);
+    if (world !== null) wikiStyle.setWorld(viewer.worldId, world);
+    res.json({ ok: true, css: wikiStyle.cssFor(viewer.worldId, page) });
+    changed(viewer.worldId);
+  }));
+  /** Class Lists baru dipindah: blok <style> di dalamnya → kolom Gaya (versi baru tanpa <style>). */
+  function moveClassListStyle(cl, author) {
+    const { body, css } = wikiStyle.splitStyle(cl.doc().text);
+    if (!css) return;
+    try { wikiStyle.setClassList(css); } catch { return; } // CSS tidak lolos pemeriksaan → biarkan di isi (tetap tidak tampil)
+    cl.saveText(body, { base: cl.version(), author, note: 'Gaya <style> dipindah ke kolom Gaya', force: true });
+  }
 
   const docOf = (viewer, id) => { const cl = clOf(viewer, id); return cl ? cl.docKey() : wikiDb.pageDoc(pageOf(viewer, id).id); };
   app.get('/api/wiki-history/:id', route((req, res, { viewer }) => {
@@ -138,7 +176,7 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     const b = req.body || {};
     const cl = !b.all && clOf(viewer, String(b.id));
     if (cl) {
-      try { await cl.moveToTracker(author); } catch (err) { throw clFail(err); }
+      try { await cl.moveToTracker(author); moveClassListStyle(cl, author); } catch (err) { throw clFail(err); }
       changed(viewer.worldId);
       return res.json({ ok: true, moved: ['Class Lists'], errors: [], message: 'Class Lists dipindah ke tracker.' });
     }
@@ -150,12 +188,15 @@ function mount({ app, editorOf, changed, classList = () => null }) {
       if (wiki.isClassListNote(p)) { // note Class Lists → pindahkan Class Lists (aturan), bukan sebagai halaman biasa
         const src = classList();
         if (src.owned()) continue;
-        try { clOf(viewer, p.noteId); await src.moveToTracker(author); done.push(p.title); } catch (err) { errors.push(`${p.title}: ${err.message}`); }
+        try { clOf(viewer, p.noteId); await src.moveToTracker(author); moveClassListStyle(src, author); done.push(p.title); } catch (err) { errors.push(`${p.title}: ${err.message}`); }
         continue;
       }
       try {
-        const text = noteWithoutExtra(await wiki.fetchFresh(p));
+        // Blok <style> di note → kolom Gaya halaman (kalau lolos pemeriksaan), isi markdown tanpa <style>.
+        let { body: text, css } = wikiStyle.splitStyle(noteWithoutExtra(await wiki.fetchFresh(p)));
+        if (css) { try { wikiStyle.clean(css); } catch { text = noteWithoutExtra(await wiki.fetchFresh(p)); css = ''; } }
         wikiDb.saveBody(viewer.worldId, p.id, { title: p.title, body: text, base: p.version, note: 'Dipindah dari HackMD' }, author);
+        if (css) wikiStyle.setPage(viewer.worldId, p.noteId, css);
         done.push(p.title);
       } catch (err) {
         if (err instanceof wikiDb.ConflictError) errors.push(`${p.title}: sedang diubah, coba lagi.`);

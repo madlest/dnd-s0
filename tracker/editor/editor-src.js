@@ -152,6 +152,8 @@ const livePlugin = ViewPlugin.fromClass(class {
   update(u) { if (u.docChanged || u.viewportChanged || u.selectionSet) this.decorations = buildLive(u.view); }
 }, { decorations: (v) => v.decorations });
 
+const liveExt = [livePlugin, EditorView.editorAttributes.of({ class: 'cm-live' })];
+
 function create(parent, opts = {}) {
   // Nomor baris (gutter) bisa dinyalakan/dimatikan tanpa membuat ulang editor.
   const gutter = new Compartment();
@@ -164,7 +166,7 @@ function create(parent, opts = {}) {
       extensions: [
         history(),
         gutter.of(gutterExt(opts.lineNumbers !== false)),
-        live.of(opts.live ? livePlugin : []),
+        live.of(opts.live ? liveExt : []),
         drawSelection(),
         highlightActiveLine(),
         EditorView.lineWrapping,
@@ -284,7 +286,8 @@ function create(parent, opts = {}) {
     setText: (s) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: s } }),
     wrap, prefixLines, block, insertLink, goToLine,
     setLineNumbers: (on) => view.dispatch({ effects: gutter.reconfigure(gutterExt(on)) }),
-    setLive: (on) => { view.dispatch({ effects: live.reconfigure(on ? livePlugin : []) }); view.dom.classList.toggle('cm-live', !!on); },
+    // Kelas cm-live lewat editorAttributes (CodeMirror menulis ulang class elemennya saat fokus berubah — kelas manual hilang).
+    setLive: (on) => view.dispatch({ effects: live.reconfigure(on ? liveExt : []) }),
     /** Posisi kursor: { line, col } (mulai 1). */
     cursor: () => { const pos = view.state.selection.main.head; const l = view.state.doc.lineAt(pos); return { line: l.number, col: pos - l.from + 1, lines: view.state.doc.lines }; },
     focus: () => view.focus(),

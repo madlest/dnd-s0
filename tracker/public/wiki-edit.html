@@ -64,6 +64,7 @@
       <button type="button" role="tab" class="ghost" data-mode="view" aria-selected="false" title="Lihat hasilnya saja"><i data-ic="eye"></i> Lihat</button>
     </div>
     <span class="we-modebar-tools">
+      <button type="button" class="ghost small" id="styleBtn" aria-expanded="false" title="Gaya (CSS) halaman ini & semua halaman dunia — di luar markdown"><i data-ic="brush"></i> Gaya</button>
       <details class="we-help" id="helpBox">
         <summary><i data-ic="help-circle"></i> Cara menulis</summary>
         <div class="we-help-panel">
@@ -76,6 +77,25 @@
       <label class="check small"><input type="checkbox" id="lineNums"> Nomor baris</label>
     </span>
     </div>
+    <section class="card we-style" id="styleBox" hidden>
+      <div class="we-style-head">
+        <h2>Gaya (CSS)</h2>
+        <span class="muted small">Disimpan di luar isi markdown. <code>.markdown-body</code> = isi halaman. Gaya hanya berlaku di isi wiki; <code>url()</code> dan <code>@import</code> tidak diizinkan.</span>
+      </div>
+      <div class="we-style-grid">
+        <label>Halaman ini<textarea id="stylePage" rows="10" spellcheck="false" placeholder=".markdown-body h2 { border-left: 6px solid #c9a227; }"></textarea></label>
+        <label>Semua halaman wiki dunia ini<textarea id="styleWorld" rows="10" spellcheck="false" placeholder="(kosong = gaya bawaan tracker)"></textarea></label>
+      </div>
+      <div class="we-style-foot">
+        <span class="small" id="styleInfo"></span>
+        <button type="button" class="ghost" id="styleClose">Tutup</button>
+        <button type="button" class="primary" id="styleSave" disabled>Simpan gaya</button>
+      </div>
+    </section>
+    <section class="card we-move" id="styleMoveBox" hidden>
+      <p><strong>Isi halaman ini masih berisi blok <code>&lt;style&gt;</code>.</strong> Di tracker blok itu tidak tampil; pindahkan ke kolom Gaya supaya berlaku dan isi markdown lebih rapi.</p>
+      <div class="we-move-row"><button type="button" class="primary" id="styleMoveBtn">Pindahkan ke Gaya</button></div>
+    </section>
     <div class="we-toolbar" id="toolbar" role="toolbar" aria-label="Format teks"></div>
     <div class="we-split" id="split">
       <section class="we-pane we-write" id="writePane">
@@ -93,7 +113,7 @@
           </span>
         </div>
         <p class="muted small" id="previewInfo"></p>
-        <div class="wiki-content" id="preview"></div>
+        <div class="wiki-content wiki-user-css" id="preview"></div>
       </section>
     </div>
   </main>
