@@ -9,6 +9,7 @@ const charSkills = require('./char-skills');
 const sheet = require('./char-sheet');
 const bestiary = require('./bestiary');
 const wikiDb = require('./wiki-db');
+const turnFx = require('./turn-effects');
 
 class ActionError extends Error {}
 
@@ -865,6 +866,7 @@ function encStart(user, p) {
       stmt.encSetTurn.run({ id: enc.id, state: 'berjalan', round: enc.round, current: enc.current_participant });
     } else {
       stmt.encSetTurn.run({ id: enc.id, state: 'berjalan', round: 1, current: order[0].id });
+      turnFx.queue(enc, order[0], 'awal', 1); // efek status "awal giliran" peserta pertama
     }
   })();
   return ALL;
@@ -899,10 +901,14 @@ function encNext(user, p) {
     const order = orderOf(enc.id);
     if (!order.length) throw new ActionError('Belum ada peserta.');
     const i = order.findIndex((x) => x.id === enc.current_participant);
-    if (i >= 0) endOfTurnStatuses(user, order[i]);
+    // Efek status "akhir giliran" dicatat SEBELUM sisa turn berkurang (status yang habis di giliran ini tetap memberi efeknya).
+    if (i >= 0) { turnFx.queue(enc, order[i], 'akhir', enc.round); endOfTurnStatuses(user, order[i]); }
     const nextIndex = i + 1;
     const wrap = nextIndex >= order.length;
-    stmt.encSetTurn.run({ id: enc.id, state: 'berjalan', round: wrap ? enc.round + 1 : enc.round, current: order[wrap ? 0 : nextIndex].id });
+    const round = wrap ? enc.round + 1 : enc.round;
+    const next = order[wrap ? 0 : nextIndex];
+    stmt.encSetTurn.run({ id: enc.id, state: 'berjalan', round, current: next.id });
+    turnFx.queue(enc, next, 'awal', round);
   })();
   return ALL;
 }
@@ -918,6 +924,65 @@ function encPrev(user, p) {
   const back = i <= 0;
   stmt.encSetTurn.run({ id: enc.id, state: 'berjalan', round: back ? enc.round - 1 : enc.round, current: order[back ? order.length - 1 : i - 1].id });
   return ALL;
+}
+
+/**
+ * DM: terapkan / lewati efek status per turn yang menunggu (turn-effects.js).
+ * p = { id, apply: bool, rolls: [hasil dadu per bagian berdadu, urut] } atau { all: true, apply: false } = lewati semua.
+ * HP/MP dibatasi 0..maks (TODO(rules): overheal). Log: karakter = log pemain, musuh = log DM.
+ */
+function turnEffectResolve(user, p) {
+  requireDM(user);
+  const camp = cid(user);
+  if (p.all) {
+    if (p.apply) throw new ActionError('Terapkan satu per satu.');
+    const n = turnFx.q.list.all(camp).length;
+    turnFx.q.delAll.run(camp);
+    return { broadcast: DM_ONLY, message: `${n} efek dilewati.` };
+  }
+  const row = turnFx.q.one.get(Number(p.id), camp);
+  if (!row) throw new ActionError('Efek ini sudah diterapkan / dilewati.');
+  if (!p.apply) { turnFx.q.del.run(row.id); return DM_ONLY; }
+  const t = turnFx.targetOf(row);
+  if (!t) { turnFx.q.del.run(row.id); throw new ActionError('Target efek ini sudah tidak ada.'); }
+  const parts = defs.parseTurnEffect(row.effect).filter((x) => !x.bad);
+  const rolls = Array.isArray(p.rolls) ? p.rolls : [];
+  let ri = 0;
+  const delta = { hp: 0, mp: 0 };
+  for (const part of parts) {
+    let n = part.amount;
+    if (part.dice) {
+      const { n: count, d, mod } = part.dice;
+      const v = Number.parseInt(rolls[ri++], 10);
+      const lo = count + mod;
+      const hi = count * d + mod;
+      if (!Number.isInteger(v) || v < Math.min(0, lo) || v > hi) throw new ActionError(`Isi hasil dadu ${count}d${d}${mod ? (mod > 0 ? `+${mod}` : mod) : ''} (${Math.max(0, lo)}–${hi}).`);
+      n = v;
+    }
+    delta[part.stat] += part.sign * n;
+  }
+  const what = `${row.status} (${row.timing} giliran)`;
+  db.transaction(() => {
+    const changes = [];
+    if (t.char) {
+      const c = stmt.getChar.get(t.char.id);
+      const next = { hp: c.hp, mp: c.mp };
+      for (const s of ['hp', 'mp']) {
+        if (!delta[s]) continue;
+        next[s] = Math.max(0, Math.min(c[`${s}_max`], c[s] + delta[s]));
+        changes.push(`${next[s] - c[s] >= 0 ? '+' : ''}${next[s] - c[s]} ${s.toUpperCase()} (${c[s]} → ${next[s]})`);
+      }
+      stmt.setHpMp.run({ id: c.id, hp: next.hp, mp: next.mp });
+      stmt.insertLog.run(camp, c.id, actorName(user), `Efek ${row.status}`, changes.join(', ') || 'tidak ada perubahan');
+    } else {
+      const e = turnFx.q.enemy.get(t.enemy.id);
+      if (delta.hp) { const v = Math.max(0, Math.min(e.hp_max, e.hp + delta.hp)); stmt.enemySetHp.run(v, e.id); changes.push(`${v - e.hp >= 0 ? '+' : ''}${v - e.hp} HP (${e.hp} → ${v})`); }
+      if (delta.mp && e.mp_max != null) { const v = Math.max(0, Math.min(e.mp_max, (e.mp ?? 0) + delta.mp)); stmt.enemySetMp.run(v, e.id); changes.push(`${v - (e.mp ?? 0) >= 0 ? '+' : ''}${v - (e.mp ?? 0)} MP (${e.mp ?? 0} → ${v})`); }
+      stmt.insertLog.run(camp, null, actorName(user), `Efek ${row.status} → ${e.name}`, changes.join(', ') || 'tidak ada perubahan');
+    }
+    turnFx.q.del.run(row.id);
+  })();
+  return { broadcast: t.char ? ALL : DM_ONLY, message: `${t.name}: ${what} diterapkan.` };
 }
 
 /** Nama peserta untuk log ("Goblin 1", "Aldric"). */
@@ -1629,6 +1694,7 @@ module.exports = {
   charAdd, charArchive, charDelete, charSetDmPlayed, charCodeRenew, applyArchive,
   logRemove,
   encCreate, encEdit, encDelete, encAddChar, encAddEnemy, enemyMove, encRemovePart, encSetInitiative, encStart, encNext, encPrev, encEnd, encAction,
+  turnEffectResolve,
   actionReport, reportResolve,
   cast, adjust, useItem, setItemQty,
   enemyAdd, enemyAdjust, enemyEdit, enemyRemove, enemyStatSet, enemySkillUse, enemyDescUnlock, wikiUnlock,

@@ -429,6 +429,7 @@ function dmState(cid) {
     unlocks: defs.unlocksOf(cid), // DM-ONLY: lore yang sudah dibuka (per karakter / seluruh campaign)
     log: stmt.recentLog.all(cid, 50),
     undo: undo.info(cid), // DM-ONLY: aksi DM terakhir yang bisa dibatalkan
+    turnEffects: require('./turn-effects').pending(cid), // DM-ONLY: efek status per turn yang menunggu Terapkan/Lewati
     encounters: stmt.encAll.all(cid).map((enc) => ({ // DM-ONLY: termasuk catatan DM
       ...enc,
       participants: stmt.partOf.all(enc.id).map((pt) => ({ ...pt, name: participantName(pt) })).filter((x) => x.name),
@@ -591,7 +592,7 @@ io.on('connection', (socket) => {
     'campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillOrder', 'skillPoints', 'skillRequest', 'skillRequestCancel', 'skillRequestResolve', 'skillRespec', 'loreUnlock', 'itemEvolve',
     'statCopyWorld', 'statSet', 'charText', 'charWikiHidden', 'walletAdjust', 'walletRequest', 'walletRequestCancel', 'walletRequestResolve',
     'enemyStatSet', 'enemySkillUse', 'enemyDescUnlock', 'wikiUnlock',
-    'encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encAddEnemy', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction']) {
+    'encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encAddEnemy', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction', 'turnEffectResolve']) {
     socket.on(ev, handle(actions[ev], ev));
   }
 

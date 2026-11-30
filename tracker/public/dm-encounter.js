@@ -163,6 +163,44 @@ function renderTurnCard(state) {
       pt.initiative != null ? el('span', { class: 'tc-ini muted small' }, String(pt.initiative)) : '');
   }));
 }
+// Efek status per turn yang menunggu (semi-otomatis): Terapkan (dadu: isi hasil lemparan) / Lewati.
+// Digambar ulang hanya kalau daftarnya berubah (angka dadu yang sedang diketik tidak hilang).
+let fxSig = '';
+function renderTurnEffects(state) {
+  const list = state.turnEffects || [];
+  const sig = JSON.stringify(list);
+  if (sig === fxSig) return;
+  fxSig = sig;
+  const box = $('tcFx');
+  box.hidden = !list.length;
+  if (!list.length) { box.replaceChildren(); return; }
+  const signed = (p) => `${p.sign < 0 ? '−' : '+'}${p.dice ? `${p.dice.n}d${p.dice.d}${p.dice.mod ? (p.dice.mod > 0 ? `+${p.dice.mod}` : `−${-p.dice.mod}`) : ''}` : p.amount} ${p.stat.toUpperCase()}`;
+  box.replaceChildren(
+    el('div', { class: 'tc-fx-head' }, el('span', { class: 'small-title' }, ...ic('sparkles', `Efek status (${list.length})`)),
+      list.length > 1 ? el('button', { type: 'button', class: 'ghost small', onclick: () => send('turnEffectResolve', { all: true, apply: false }) }, 'Lewati semua') : ''),
+    ...list.map((fx) => {
+      const rolls = [];
+      const parts = fx.parts.map((p) => {
+        if (!p.dice) return el('span', { class: `tc-fx-amt ${p.sign < 0 ? 'neg' : 'pos'}` }, signed(p));
+        const max = p.dice.n * p.dice.d + p.dice.mod;
+        const input = el('input', { type: 'number', class: 'qty tc-fx-roll', min: String(Math.max(0, p.dice.n + p.dice.mod)), max: String(max), inputmode: 'numeric',
+          placeholder: `${p.dice.n}d${p.dice.d}`, title: `Hasil dadu ${signed(p)}`, 'aria-label': `Hasil dadu ${signed(p)} untuk ${fx.targetName}` });
+        rolls.push(input);
+        return el('span', { class: `tc-fx-amt ${p.sign < 0 ? 'neg' : 'pos'}` }, p.sign < 0 ? '−' : '+', input, ` ${p.stat.toUpperCase()}`);
+      });
+      const apply = el('button', { type: 'button', class: 'primary small', onclick: async () => {
+        if (rolls.some((r) => r.value === '')) { toast('Isi hasil dadunya dulu.', 'error'); rolls.find((r) => r.value === '').focus(); return; }
+        apply.disabled = true;
+        await send('turnEffectResolve', { id: fx.id, apply: true, rolls: rolls.map((r) => r.value) });
+        apply.disabled = false;
+      } }, 'Terapkan');
+      return el('div', { class: `tc-fx-row${fx.targetType === 'enemy' ? ' enemy' : ''}` },
+        el('div', { class: 'tc-fx-who' }, el('strong', {}, fx.targetName), el('span', { class: 'muted small' }, ` · ${fx.status} · ${fx.timing} giliran${fx.active ? '' : ' (status sudah lepas)'}`)),
+        el('div', { class: 'tc-fx-do' }, el('span', { class: 'tc-fx-parts' }, ...parts), apply,
+          el('button', { type: 'button', class: 'ghost small', title: 'Lewati efek ini', onclick: () => send('turnEffectResolve', { id: fx.id, apply: false }) }, 'Lewati')));
+    }));
+}
+
 $('tcNext').addEventListener('click', () => runningId && send('encNext', { id: runningId }));
 $('tcPrev').addEventListener('click', () => runningId && send('encPrev', { id: runningId }));
 $('tcPause').addEventListener('click', () => runningId && send('encEnd', { id: runningId }));

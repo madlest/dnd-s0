@@ -74,6 +74,12 @@ if (!db.prepare('PRAGMA table_info(item_defs)').all().some((c) => c.name === 'us
   db.exec("UPDATE item_defs SET use_effect = '+' || heal_hp || ' HP' WHERE heal_hp > 0");
 }
 
+// Efek status per turn (2026-11-30, keputusan pemilik repo: semi-otomatis — tracker mengusulkan, DM menekan Terapkan):
+// turn_effect = "+5 HP; -2 MP; +1d4 HP" (kosong = tidak ada), turn_timing = 'awal' / 'akhir' giliran pemilik status.
+for (const [col, def] of [['turn_effect', "TEXT NOT NULL DEFAULT ''"], ['turn_timing', "TEXT NOT NULL DEFAULT 'awal'"]]) {
+  if (!db.prepare('PRAGMA table_info(status_defs)').all().some((c) => c.name === col)) db.exec(`ALTER TABLE status_defs ADD COLUMN ${col} ${def}`);
+}
+
 const q = {
   items: db.prepare('SELECT * FROM item_defs WHERE world_id = ? ORDER BY name COLLATE NOCASE'),
   item: db.prepare('SELECT * FROM item_defs WHERE id = ?'),
@@ -87,10 +93,10 @@ const q = {
   statuses: db.prepare('SELECT * FROM status_defs WHERE world_id = ? ORDER BY name COLLATE NOCASE'),
   status: db.prepare('SELECT * FROM status_defs WHERE id = ?'),
   statusByName: db.prepare('SELECT * FROM status_defs WHERE world_id = ? AND name = ? COLLATE NOCASE'),
-  statusInsert: db.prepare(`INSERT INTO status_defs (world_id, name, category, descr, max_stack, classes)
-    VALUES (@world_id, @name, @category, @descr, @max_stack, @classes)`),
+  statusInsert: db.prepare(`INSERT INTO status_defs (world_id, name, category, descr, max_stack, classes, turn_effect, turn_timing)
+    VALUES (@world_id, @name, @category, @descr, @max_stack, @classes, @turn_effect, @turn_timing)`),
   statusUpdate: db.prepare(`UPDATE status_defs SET name = @name, category = @category, descr = @descr, max_stack = @max_stack,
-    classes = @classes WHERE id = @id`),
+    classes = @classes, turn_effect = @turn_effect, turn_timing = @turn_timing WHERE id = @id`),
   statusDelete: db.prepare('DELETE FROM status_defs WHERE id = ?'),
   unlockAdd: db.prepare('INSERT OR IGNORE INTO unlocks (campaign_id, char_id, kind, ref_id) VALUES (?, ?, ?, ?)'),
   unlockDel: db.prepare("DELETE FROM unlocks WHERE campaign_id = ? AND IFNULL(char_id, '') = IFNULL(?, '') AND kind = ? AND ref_id = ?"),
@@ -144,6 +150,41 @@ function parseEffects(text) {
   return out;
 }
 
+// ===== Efek status per turn =====
+// Bagian dipisah ";": "+5 HP", "-3 HP", "+2 MP", "+1d4 HP", "-2d6+1 HP" (dadu = DM mengisi hasil lemparan saat Terapkan).
+// TODO(rules): stack belum dihitung (Regen ×2 tetap satu kali efek) — keputusan pemilik repo 2026-11-30: "nanti".
+const TURN_RE = /^([+-])\s*(?:(\d{1,2})\s*d\s*(\d{1,3})(?:\s*([+-])\s*(\d{1,3}))?|(\d{1,4}))\s*(HP|MP)$/i;
+function parseTurnEffect(text) {
+  const out = [];
+  for (const raw of String(text || '').split(/[;\n]+/)) {
+    const part = raw.trim();
+    if (!part) continue;
+    const m = TURN_RE.exec(part.replace(/\s+/g, ' '));
+    if (!m) { out.push({ bad: part }); continue; }
+    const sign = m[1] === '-' ? -1 : 1;
+    const stat = m[7].toLowerCase();
+    if (m[6]) out.push({ stat, sign, amount: Number(m[6]) });
+    else out.push({ stat, sign, dice: { n: Number(m[2]), d: Number(m[3]), mod: m[5] ? Number(m[5]) * (m[4] === '-' ? -1 : 1) : 0 } });
+  }
+  return out;
+}
+const diceText = (x) => `${x.n}d${x.d}${x.mod ? `${x.mod > 0 ? '+' : ''}${x.mod}` : ''}`;
+function turnEffectText(list) {
+  return list.map((e) => `${e.sign < 0 ? '-' : '+'}${e.dice ? diceText(e.dice) : e.amount} ${e.stat.toUpperCase()}`).join('; ');
+}
+function cleanTurnEffect(text) {
+  const list = parseTurnEffect(txt(text, 120, 'Efek per turn'));
+  const bad = list.find((e) => e.bad);
+  if (bad) throw new DefError(`Efek per turn "${bad.bad}" tidak dikenal. Contoh: +5 HP; -3 HP; +2 MP; +1d4 HP`);
+  return turnEffectText(list);
+}
+function cleanTiming(v) {
+  const s = String(v ?? '').trim().toLowerCase();
+  if (!s || s.startsWith('awal')) return 'awal';
+  if (s.startsWith('akhir')) return 'akhir';
+  throw new DefError('Waktu efek harus "awal" atau "akhir" giliran.');
+}
+
 /** Teks rapi dari efek: "+15 HP; +Regen 2t". */
 function effectsText(list) {
   return list.map((e) => (e.type === 'hp' || e.type === 'mp' ? `${e.amount > 0 ? '+' : ''}${e.amount} ${e.type.toUpperCase()}`
@@ -195,7 +236,8 @@ function itemOut(r) {
 }
 
 function statusOut(r) {
-  return { id: r.id, name: r.name, category: r.category, desc: r.descr, maxStack: r.max_stack, classes: splitList(r.classes) };
+  return { id: r.id, name: r.name, category: r.category, desc: r.descr, maxStack: r.max_stack, classes: splitList(r.classes),
+    turnEffect: r.turn_effect || '', turnTiming: r.turn_timing === 'akhir' ? 'akhir' : 'awal' };
 }
 
 /** Semua item dunia (untuk DM: lengkap, termasuk lore DM-only & syarat evolusi). */
@@ -290,6 +332,7 @@ function importLegacy(worldId) {
       q.statusInsert.run({
         world_id: worldId, name: st.name, category: st.category || '', descr: st.desc || '',
         max_stack: st.maxStack && st.maxStack > 1 ? st.maxStack : null, classes: (st.classes || []).join(', '),
+        turn_effect: '', turn_timing: 'awal',
       });
     }
   })();
@@ -345,6 +388,7 @@ const ITEM_COLS = {
 };
 const STATUS_COLS = {
   name: ['name', 'Nama'], category: ['category', 'Kategori'], desc: ['desc', 'Deskripsi'], maxStack: ['maxStack', 'Maks Stack'], classes: ['classes', 'Class'],
+  turnEffect: ['turnEffect', 'Efek per Turn'], turnTiming: ['turnTiming', 'Waktu Efek'],
 };
 function pickCols(values, cols) {
   const out = {};
@@ -403,6 +447,8 @@ function statusRow(worldId, values, cur) {
     descr: has('desc') ? txt(v.desc, 500, 'Deskripsi') : cur?.descr ?? '',
     max_stack: max && max > 1 ? max : null,
     classes,
+    turn_effect: has('turnEffect') ? cleanTurnEffect(v.turnEffect) : cur?.turn_effect ?? '',
+    turn_timing: has('turnTiming') ? cleanTiming(v.turnTiming) : cur?.turn_timing ?? 'awal',
   };
 }
 
@@ -492,7 +538,7 @@ function importRows(kind, worldId, rows) {
 // ===== Salinan ke Google Sheet / CSV: judul kolom & baris =====
 
 const ITEM_HEADERS = ['Nama', 'Kategori', 'Deskripsi', 'Efek Pakai', 'Bisa Dipakai', 'Habis Dipakai', 'Harga', 'Lore', 'Visibilitas Lore', 'Kontributor', 'Berevolusi Jadi', 'Syarat Evolusi', 'Tag'];
-const STATUS_HEADERS = ['Nama', 'Kategori', 'Deskripsi', 'Maks Stack', 'Class'];
+const STATUS_HEADERS = ['Nama', 'Kategori', 'Deskripsi', 'Maks Stack', 'Class', 'Efek per Turn', 'Waktu Efek'];
 const yaTidak = (b) => (b ? 'Ya' : 'Tidak');
 const VIS_OUT = { semua: 'Semua', dm: 'DM', terkunci: 'Terkunci' };
 
@@ -501,12 +547,12 @@ function exportRows(kind, worldId) {
     return items(worldId).map((i) => [i.name, i.category, i.effect, i.useEffect, yaTidak(i.usable), yaTidak(i.consumable),
       i.price ?? '', i.lore, VIS_OUT[i.loreVisibility], i.contributor, i.evolvesTo, i.evolveNote, i.tags.join(', ')]);
   }
-  return statuses(worldId).map((s) => [s.name, s.category, s.desc, s.maxStack ?? '', s.classes.join(', ')]);
+  return statuses(worldId).map((s) => [s.name, s.category, s.desc, s.maxStack ?? '', s.classes.join(', '), s.turnEffect, s.turnEffect ? (s.turnTiming === 'akhir' ? 'Akhir' : 'Awal') : '']);
 }
 
 module.exports = {
   items, playerItems, setLoreUnlocked, unlocksOf, statuses, getItem, getStatus, worldOfCampaign, importLegacy,
-  save, remove, importRows, exportRows, parseEffects, ITEM_HEADERS, STATUS_HEADERS, DefError,
+  save, remove, importRows, exportRows, parseEffects, parseTurnEffect, ITEM_HEADERS, STATUS_HEADERS, DefError,
   // Pemeriksa isian, dipakai juga oleh skill-edit.js
   check: { txt, int, bool, cleanTags, pickCols, splitList, visibility },
 };

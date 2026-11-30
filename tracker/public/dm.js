@@ -26,6 +26,7 @@ function render(state) {
 
   renderTurnBar(state);
   renderTurnCard(state);
+  renderTurnEffects(state);
   renderReports(state.reports || []);
   renderSkillRequests(state.skillRequests || []);
   renderWalletRequests(state.walletRequests || [], money);

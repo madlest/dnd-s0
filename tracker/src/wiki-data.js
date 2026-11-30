@@ -315,7 +315,8 @@ function statusIndex(statuses, md, viewer = {}) {
       toc.push({ level: 3, text: s.name, id: hid(s.name) });
       const full = s.full || {};
       const chips = [s.category ? chip(s.category, s.groupCls) : '', full.maxStack > 1 ? chip(`Maks. ${full.maxStack} stack`) : '',
-        full.classes && full.classes.length ? chip(`Hanya ${full.classes.join(', ')}`) : ''].join('');
+        full.classes && full.classes.length ? chip(`Hanya ${full.classes.join(', ')}`) : '',
+        full.turnEffect ? `<span class="cost" title="Efek tiap giliran pemilik status (${full.turnTiming === 'akhir' ? 'akhir' : 'awal'} giliran)">${esc(full.turnEffect)} / turn</span>` : ''].join('');
       out.push(card(`ent-status ${s.groupCls}`, s.name, chips, s.desc ? `<p>${esc(s.desc)}</p>` : '<p class="muted">Belum ada keterangan.</p>', viewer.dm && 'status'));
     }
   }

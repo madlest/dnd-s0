@@ -713,6 +713,20 @@ input[type=checkbox] { border-radius: 3px; }
 .tc-order li.current { border-color: var(--accent); background: var(--panel-2); font-weight: 700; }
 .tc-order li.current::before { content: ''; width: .62em; height: .72em; margin: 0 .39em 0 .39em; background: var(--accent); clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .tc-btns { display: flex; gap: 6px; }
+/* Efek status per turn yang menunggu (panel Giliran DM) */
+.tc-fx { margin: 0 0 10px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border)); border-radius: 8px; background: color-mix(in srgb, var(--accent) 7%, var(--panel-2)); display: grid; gap: 8px; }
+.tc-fx-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.tc-fx-head .small-title { margin: 0; display: inline-flex; align-items: center; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
+.tc-fx-row { display: grid; gap: 4px; padding-top: 6px; border-top: 1px dashed var(--border); }
+.tc-fx-head + .tc-fx-row { border-top: 0; padding-top: 0; }
+.tc-fx-row.enemy .tc-fx-who strong { color: var(--hp); }
+.tc-fx-who { font-size: 14px; overflow-wrap: anywhere; }
+.tc-fx-do { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tc-fx-parts { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-right: auto; }
+.tc-fx-amt { display: inline-flex; align-items: center; gap: 2px; font-weight: 700; font-size: 14px; }
+.tc-fx-amt.pos { color: var(--ok); }
+.tc-fx-amt.neg { color: var(--danger); }
+.tc-fx-roll { width: 64px; min-height: 30px; padding: 2px 6px; }
 .tc-btns #tcNext { flex: 1; }
 #tcStartDefault { width: 100%; }
 

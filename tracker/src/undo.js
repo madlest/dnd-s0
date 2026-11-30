@@ -8,6 +8,7 @@
 // Data master dunia (item, status, skill, bestiary, wiki), kode login, dan tambah/hapus karakter TIDAK termasuk.
 const crypto = require('crypto');
 const { db, stmt } = require('./db');
+require('./turn-effects'); // tabel turn_effects ikut difoto (harus ada sebelum PARTS disiapkan)
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS undo_stack (
@@ -27,7 +28,7 @@ const UNDOABLE = new Set([
   'enemyAdd', 'enemyAdjust', 'enemyEdit', 'enemyRemove', 'enemyStatSet', 'enemySkillUse', 'enemyDescUnlock', 'enemyMove',
   'statusAdd', 'statusUpdate', 'statusRemove', 'statusBulk',
   'charArchive', 'reportResolve',
-  'encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encAddEnemy', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction',
+  'encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encAddEnemy', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction', 'turnEffectResolve',
   'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillPoints', 'skillRequestResolve', 'skillRespec',
   'loreUnlock', 'itemEvolve', 'statSet', 'walletAdjust', 'walletRequestResolve',
 ]);
@@ -38,7 +39,7 @@ const LABEL = {
   enemyMove: 'Pindahkan musuh', statusAdd: 'Pasang status', statusUpdate: 'Ubah status', statusRemove: 'Lepas status', statusBulk: 'Status massal',
   encCreate: 'Buat encounter', encEdit: 'Ubah encounter', encDelete: 'Hapus encounter', encAddChar: 'Tambah ke giliran', encAddEnemy: 'Tambah ke giliran',
   encRemovePart: 'Keluarkan dari giliran', encSetInitiative: 'Ubah inisiatif', encStart: 'Mulai giliran', encNext: 'Giliran berikutnya',
-  encPrev: 'Giliran sebelumnya', encEnd: 'Selesai / jeda giliran', encAction: 'Aksi cepat', reportResolve: 'Laporan pemain',
+  encPrev: 'Giliran sebelumnya', encEnd: 'Selesai / jeda giliran', encAction: 'Aksi cepat', turnEffectResolve: 'Efek status', reportResolve: 'Laporan pemain',
   skillLock: 'Kunci/buka skill', skillGrant: 'Beri skill', skillRevoke: 'Cabut skill', charLevel: 'Ubah level', skillPoints: 'Ubah skill point',
   skillRequestResolve: 'Permintaan skill', skillRespec: 'Respec skill', statSet: 'Ubah stat', walletAdjust: 'Ubah dompet',
   walletRequestResolve: 'Pengajuan uang', setItemQty: 'Ubah inventori', loreUnlock: 'Buka/kunci lore', itemEvolve: 'Evolusi item',
@@ -56,6 +57,7 @@ const PARTS = [
   ['skill_requests', 'SELECT * FROM skill_requests WHERE campaign_id = ? ORDER BY id', 'campaign_id', '#'],
   ['wallet_requests', 'SELECT * FROM wallet_requests WHERE campaign_id = ? ORDER BY id', 'campaign_id', '#'],
   ['unlocks', 'SELECT * FROM unlocks WHERE campaign_id = ? ORDER BY id', 'campaign_id', '#'],
+  ['turn_effects', 'SELECT * FROM turn_effects WHERE campaign_id = ? ORDER BY id', 'campaign_id', '#'],
   ['enemies', 'SELECT * FROM enemies WHERE campaign_id = ? ORDER BY id', 'id', 'e'],
   ['enemy_stats', 'SELECT * FROM enemy_stats WHERE enemy_id IN (SELECT id FROM enemies WHERE campaign_id = ?) ORDER BY enemy_id, stat_id', 'enemy_id', 'e'],
   ['encounters', 'SELECT * FROM encounters WHERE campaign_id = ? ORDER BY id', 'id', 'n'],
