@@ -71,8 +71,10 @@ const SAMPLE = {
   statuses: [
     ...['Stun ⚠', 'Silenced ⚠', 'Weakened', 'Vulnerable', 'Slowed', 'Dazed', 'Shaken', 'Frightened ⚠', 'Charmed ⚠', 'Knockback', 'Mark']
       .map((n) => ({ name: n.replace(' ⚠', ''), category: 'Debuff', desc: n.includes('⚠') ? 'Perlu dikonfirmasi.' : '', maxStack: null })),
-    ...['Stealth', 'Temporary HP ⚠', 'Lifesteal', 'Guaranteed Hit', 'Advantage', 'Disadvantage', 'Critical ⚠']
-      .map((n) => ({ name: n.replace(' ⚠', ''), category: 'Buff & Kondisi', desc: n.includes('⚠') ? 'Perlu dikonfirmasi.' : '', maxStack: null })),
+    ...['Stealth', 'Temporary HP ⚠', 'Lifesteal', 'Guaranteed Hit']
+      .map((n) => ({ name: n.replace(' ⚠', ''), category: 'Buff', desc: n.includes('⚠') ? 'Perlu dikonfirmasi.' : '', maxStack: null })),
+    ...['Advantage', 'Disadvantage', 'Critical ⚠']
+      .map((n) => ({ name: n.replace(' ⚠', ''), category: 'Kondisi', desc: n.includes('⚠') ? 'Perlu dikonfirmasi.' : '', maxStack: null })),
     // TODO(rules): Crest & Katalis belum punya batas stack di catatan; sementara bebas (999).
     // classes: status hanya boleh dipasang ke karakter class ini (dicek di server).
     { name: 'Tenet', category: 'Mekanik Class', desc: 'Stack Paladin, maks. 3.', maxStack: 3, classes: ['Paladin'] },

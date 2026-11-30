@@ -51,7 +51,7 @@ const DATA_KINDS = {
     },
     fields: [
       ['name', 'Nama', 'text', { required: true, maxlength: 40 }],
-      ['category', 'Kategori', 'text', { maxlength: 40, placeholder: 'Buff / Debuff / DoT / Mekanik Class', list: ['Buff', 'Debuff', 'DoT', 'Mekanik Class'] }],
+      ['category', 'Kategori', 'text', { maxlength: 40, placeholder: 'Buff / Kondisi / Debuff / DoT / Mekanik Class', list: ['Buff', 'Kondisi', 'Debuff', 'DoT', 'Mekanik Class'] }],
       ['desc', 'Deskripsi', 'textarea', { maxlength: 500, rows: 2 }],
       ['maxStack', 'Maks stack', 'number', { min: 1, max: 999, placeholder: 'tidak bertumpuk' }],
       ['classes', 'Khusus class (pisah koma)', 'text', { maxlength: 200, placeholder: 'kosong = semua; mis. Paladin' }],

@@ -16,6 +16,43 @@
   --radius: 12px;
   color-scheme: dark;
 }
+/* Tema terang (tombol ☀️/🌙, theme.js). Warna lain di file ini sebagian besar memakai variabel di atas. */
+:root[data-theme="light"] {
+  --bg: #f3f1ec;
+  --panel: #ffffff;
+  --panel-2: #f7f5f0;
+  --panel-3: #ebe8e1;
+  --border: #d9d4ca;
+  --text: #1f1d1a;
+  --muted: #625e57;
+  --faint: #8f8a80;
+  --accent: #9a6410;
+  --accent-ink: #ffffff;
+  --hp: #c23b30;
+  --mp: #2a68b8;
+  --ok: #2b8550;
+  --danger: #c4312b;
+  color-scheme: light;
+}
+:root[data-theme="light"] .skill p { color: var(--text); }
+:root[data-theme="light"] .tag { background: #8a4fa0; }
+:root[data-theme="light"] .origin.extra, :root[data-theme="light"] .st-pick-head.st-kondisi { color: #7552c4; }
+:root[data-theme="light"] .st-pick-head.st-dot { color: #c25a1c; }
+:root[data-theme="light"] .turn-join .turn-out { color: var(--accent); }
+/* cadangan untuk browser tanpa color-mix() */
+:root[data-theme="light"] .st-debuff { background: #fbe9e7; border-color: #e2a29c; }
+:root[data-theme="light"] .st-buff { background: #e7f4ec; border-color: #94c9a8; }
+:root[data-theme="light"] .st-dot { background: #fbeee4; border-color: #e2b08f; }
+:root[data-theme="light"] .st-class { background: #f8f0e0; border-color: #d6b77f; }
+:root[data-theme="light"] .st-kondisi { background: #efeafb; border-color: #b9a6e6; }
+:root[data-theme="light"] .st-debuff { background: color-mix(in srgb, var(--hp) 10%, var(--panel)); border-color: color-mix(in srgb, var(--hp) 45%, var(--border)); }
+:root[data-theme="light"] .st-buff { background: color-mix(in srgb, var(--ok) 10%, var(--panel)); border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); }
+:root[data-theme="light"] .st-dot { background: color-mix(in srgb, #e07a3a 10%, var(--panel)); border-color: color-mix(in srgb, #e07a3a 45%, var(--border)); }
+:root[data-theme="light"] .st-class { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+:root[data-theme="light"] .st-kondisi { background: color-mix(in srgb, #7552c4 10%, var(--panel)); border-color: color-mix(in srgb, #7552c4 45%, var(--border)); }
+:root[data-theme="light"] .wiki-content mark { background: rgba(240, 190, 60, .35); }
+.theme-toggle { min-width: 40px; padding-left: 8px; padding-right: 8px; font-size: 16px; line-height: 1; }
+.theme-float { position: fixed; top: 12px; right: 12px; z-index: 50; }
 
 * { box-sizing: border-box; }
 
@@ -262,6 +299,7 @@ textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transp
 /* Warna per kelompok. Baris pertama = cadangan untuk browser lama tanpa color-mix() (mis. Edge < 111). */
 .st-debuff { border-color: #7a3a37; background: #3a2629; border-color: color-mix(in srgb, var(--hp) 55%, var(--border)); background: color-mix(in srgb, var(--hp) 12%, var(--panel-2)); }
 .st-buff { border-color: #3c6b50; background: #24312c; border-color: color-mix(in srgb, var(--ok) 55%, var(--border)); background: color-mix(in srgb, var(--ok) 12%, var(--panel-2)); }
+.st-kondisi { border-color: #5d4f86; background: #2b2738; border-color: color-mix(in srgb, #9b7be0 55%, var(--border)); background: color-mix(in srgb, #9b7be0 12%, var(--panel-2)); }
 .st-dot { border-color: #8a4f2c; background: #3a2a22; border-color: color-mix(in srgb, #e07a3a 55%, var(--border)); background: color-mix(in srgb, #e07a3a 12%, var(--panel-2)); }
 .st-class { border-color: #8f7140; background: #3a3326; border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); background: color-mix(in srgb, var(--accent) 12%, var(--panel-2)); }
 .st-t { color: var(--accent); font-weight: 600; }
@@ -275,6 +313,7 @@ textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transp
 }
 .st-pick-head { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 6px 8px 2px; background: transparent !important; border: 0 !important; color: var(--muted); }
 .st-pick-head.st-buff { color: var(--ok); }
+.st-pick-head.st-kondisi { color: #9b7be0; }
 .st-pick-head.st-debuff { color: var(--hp); }
 .st-pick-head.st-dot { color: #e07a3a; }
 .st-pick-head.st-class { color: var(--accent); }

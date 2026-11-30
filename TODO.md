@@ -66,6 +66,18 @@ Ingat: fitur yang butuh library/skema database baru → tanya dulu (2–3 opsi).
 
 Saran lain (belum dipilih): arsip log lama, uji pemulihan cadangan, skrip deploy satu perintah, pecah `actions.js`/`common.js`, antre aksi saat offline, notifikasi "Giliranmu!", PWA, pintasan keyboard DM.
 
+### 9. Wiki bergaya Kanka, sumber SQLite (keputusan 2026-11-30: opsi bertahap)
+
+Keputusan: tidak memakai Kanka/Quartz/alat baru; wiki tracker diperbaiki, data dari SQLite. Kontributor = **Admin + DM** (tanpa peran baru). **Akhirnya semua isi wiki di database, HackMD tidak dipakai lagi** (2026-11-30). Desain halaman class (kotak Stats, skill sebagai kartu, status jadi link + keterangan saat disorot) disetujui.
+
+- [ ] **Tahap A — halaman otomatis** (tanpa tabel baru): menu kiri per jenis (Class, Skill, Item, Status, Bestiary, Karakter + note HackMD), halaman per entri dengan kotak info + deskripsi, link otomatis antar-entri. **Di HP juga ada menu samping** (laci yang bisa dibuka/tutup). Extra Skill & skill buatan DM tidak ikut; lore/deskripsi terkunci = "???".
+- [ ] Admin ikut mengedit: sekarang Admin hanya punya `/admin` (tanpa tab Data/wiki) → perlu akses data master per dunia untuk Admin.
+- [ ] Kemudahan kontributor: tombol ✏️ Edit dari halaman wiki ke form tab Data, pratinjau.
+- [ ] **Tahap B — tulis di tracker** (tabel baru, tanya skema & library editor dulu): editor dengan toolbar (Tebal, Highlight, kotak Boost, Rahasia DM, Terkunci) + pratinjau + `[[` untuk link ke status/skill/item, supaya yang belum biasa markdown nyaman. Pindahkan note HackMD sekali (termasuk Class Lists → class/skill di database), HackMD tidak dipakai lagi.
+- [x] **Tema terang / gelap** (tombol ☀️/🌙 di header semua halaman, `theme.js`, localStorage `theme`).
+- [x] Status: kelompok **Kondisi** terpisah dari Buff (Advantage, Disadvantage, Critical → Kondisi; Stealth, Temporary HP, Lifesteal, Guaranteed Hit → Buff; migrasi otomatis dari "Buff & Kondisi").
+- [ ] Nama campaign pertama → **Project:S0** (data produksi, saat deploy berikutnya).
+
 ### Nanti (setelah playtest / aturannya ada)
 
 - [ ] **Dice roll** di tracker (Efek Pakai `+1d6 HP`, angka dadu di laporan).

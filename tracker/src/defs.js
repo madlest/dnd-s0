@@ -27,7 +27,7 @@ db.exec(`
     id        INTEGER PRIMARY KEY AUTOINCREMENT,
     world_id  INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
     name      TEXT NOT NULL,
-    category  TEXT NOT NULL DEFAULT '',   -- Buff / Debuff / DoT / Mekanik Class / lainnya
+    category  TEXT NOT NULL DEFAULT '',   -- Buff / Kondisi / Debuff / DoT / Mekanik Class / lainnya
     descr     TEXT NOT NULL DEFAULT '',
     max_stack INTEGER,                    -- kosong = tidak bertumpuk
     classes   TEXT NOT NULL DEFAULT '',   -- status khusus class (pisah koma); kosong = semua
@@ -252,6 +252,19 @@ function getStatus(worldId, name) {
 /** Dunia dari campaign. */
 const worldOfCampaign = (campaignId) => worldOf(campaignId);
 
+// Buff & Kondisi dipisah (keputusan pemilik repo 2026-11-30). Hanya status dengan kategori gabungan lama yang diubah;
+// status lain yang masih "Buff & Kondisi" tetap (DM ganti sendiri di tab Data). Aman dijalankan berkali-kali.
+const SPLIT_BUFF = ['Stealth', 'Temporary HP', 'Lifesteal', 'Guaranteed Hit'];
+const SPLIT_KONDISI = ['Advantage', 'Disadvantage', 'Critical'];
+function splitBuffKondisi() {
+  const up = db.prepare("UPDATE status_defs SET category = ? WHERE category = 'Buff & Kondisi' AND name = ? COLLATE NOCASE");
+  db.transaction(() => {
+    for (const n of SPLIT_BUFF) up.run('Buff', n);
+    for (const n of SPLIT_KONDISI) up.run('Kondisi', n);
+  })();
+}
+splitBuffKondisi();
+
 // ===== Isi awal: daftar lama (Sheet tab Item/Status atau data contoh) → dunia, SEKALI per dunia =====
 
 function importLegacy(worldId) {
@@ -280,6 +293,7 @@ function importLegacy(worldId) {
       });
     }
   })();
+  splitBuffKondisi(); // daftar lama dari Sheet bisa masih memakai kategori gabungan
 }
 
 // ===== Pemeriksaan isian (dipakai form Data, impor CSV) =====

@@ -1113,6 +1113,7 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
  */
 const STATUS_GROUPS = [
   { key: 'buff', label: 'Buff', cls: 'st-buff' },
+  { key: 'kondisi', label: 'Kondisi', cls: 'st-kondisi' },
   { key: 'debuff', label: 'Debuff', cls: 'st-debuff' },
   { key: 'dot', label: 'DoT', cls: 'st-dot' },
   { key: 'class', label: 'Mekanik Class', cls: 'st-class' },
@@ -1120,12 +1121,15 @@ const STATUS_GROUPS = [
 ];
 function statusGroupOf(def) {
   const c = String((def && def.category) || '').toLowerCase();
-  if (!def) return STATUS_GROUPS[4];
-  if (/\bdot\b|damage over time/.test(c)) return STATUS_GROUPS[2];
-  if (/debuff/.test(c)) return STATUS_GROUPS[1];
-  if (/mekanik/.test(c)) return STATUS_GROUPS[3];
-  if (/buff|kondisi/.test(c) || !c) return STATUS_GROUPS[0];
-  return STATUS_GROUPS[4];
+  const g = (key) => STATUS_GROUPS.find((x) => x.key === key);
+  if (!def) return g('other');
+  if (/\bdot\b|damage over time/.test(c)) return g('dot');
+  if (/debuff/.test(c)) return g('debuff');
+  if (/mekanik/.test(c)) return g('class');
+  // "Buff & Kondisi" (kategori gabungan lama) tetap Buff sampai DM mengganti kategorinya di tab Data.
+  if (/buff/.test(c) || !c) return g('buff');
+  if (/kondisi/.test(c)) return g('kondisi');
+  return g('other');
 }
 
 /**
@@ -1200,7 +1204,7 @@ function attachPicker(input, getItems, opts = {}) {
   return { close, open };
 }
 
-/** Pilihan status (dikelompokkan Buff/Debuff/DoT/…) untuk kotak isian nama status. */
+/** Pilihan status (dikelompokkan Buff/Kondisi/Debuff/DoT/…) untuk kotak isian nama status. */
 function attachStatusPicker(input, getDefs, opts = {}) {
   return attachPicker(input, () => (getDefs() || []).map((d) => ({ name: d.name, desc: d.desc, group: statusGroupOf(d) })),
     { emptyText: 'Tidak ada yang cocok — status khusus tetap bisa dipasang.', ...opts });

@@ -9,6 +9,11 @@ module.exports = async (t) => {
   const pItem = (name) => p1.last().rules.items.find((i) => i.name === name);
   const wait = () => new Promise((r) => setTimeout(r, 120));
 
+  // ===== Buff & Kondisi terpisah (2026-11-30) =====
+  const cat = (n) => D().rules.statuses.find((s) => s.name === n)?.category;
+  check('Buff dan Kondisi terpisah', cat('Stealth') === 'Buff' && cat('Disadvantage') === 'Kondisi' && cat('Critical') === 'Kondisi'
+    && !D().rules.statuses.some((s) => s.category === 'Buff & Kondisi'));
+
   // ===== Simpan & periksa isian =====
   check('pemain tidak bisa mengubah data', !!(await p1.emit2('defSave', { kind: 'item', values: { name: 'Curang' } })).error);
   const r = await dm.emit2('defSave', { kind: 'item', values: {
