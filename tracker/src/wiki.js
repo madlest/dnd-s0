@@ -394,23 +394,6 @@ function charPages(worldId, pages) {
   }
 }
 
-/** Teks bebas dari pemain → markdown biasa (tanda baca di-escape: tidak bisa membuat judul, link, atau penanda {{…}}). */
-const mdText = (t) => String(t || '').replace(/([\\`*_{}[\]()#+\-.!<>|:~=])/g, '\\$1');
-
-function charMarkdown(c) {
-  const slug = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  const out = ['---', `tags: karakter, ${slug(c.class)}`, '---',
-    `**${mdText(c.class)}** · Level ${c.level} · ${c.dmPlayed ? 'Dimainkan DM' : c.player ? `Pemain: ${mdText(c.player)}` : 'Pemain'} · Campaign: ${mdText(c.campaign)}`, '',
-    '## Deskripsi', '', c.descr ? mdText(c.descr) : '_Belum ada deskripsi._', '', '## Skill', ''];
-  if (!c.skills.length) out.push('_Belum ada skill._');
-  for (const s of c.skills) {
-    const cost = [s.mp && `${s.mp} MP`, s.hp && `${s.hp} HP`].filter(Boolean).join(' + ');
-    out.push(`**${mdText(s.name)}** — ${mdText(s.slot)}${cost ? ` · ${cost}` : ''}`, '', s.desc ? mdText(s.desc) : '', '');
-  }
-  out.push('', '_Halaman ini dibuat otomatis oleh tracker dari data karakter._');
-  return out.join('\n');
-}
-
 /** Tambah halaman ke pohon di folder "A/B/C" (folder dibuat kalau belum ada). */
 function addToTree(root, folder, leaf) {
   let node = root;
@@ -430,12 +413,12 @@ const errMsg = (err) => (err.name === 'TimeoutError' ? 'Wiki tidak menjawab.' : 
 /** Semua halaman yang boleh dilihat penonton: note dunia (+ campaign-nya) + halaman buatan tracker. */
 function viewOf(viewer) {
   const pages = wikiDb.pagesFor(viewer);
-  // Halaman dari database (Class, Skill): ada di setiap dunia yang punya data class (TODO 9).
-  let data = [];
-  try { data = wikiData.pages(viewer.worldId); } catch (err) { console.warn('[wiki] halaman data tidak terbaca:', err.message); }
   // Dunia tanpa wiki: panduan + halaman data (tanpa halaman karakter / Extra Skill).
-  if (!pages.length) return { pages, ex: null, chars: [], guide: GUIDE_PAGE, data };
-  return { pages, ex: extraPage(viewer.worldId, pages), chars: charPages(viewer.worldId, pages), guide: GUIDE_PAGE, data };
+  const chars = pages.length ? charPages(viewer.worldId, pages) : [];
+  // Halaman dari database (menu "Data game": Class, Skill, Item, Status, Bestiary, Karakter) — TODO 9.
+  let data = [];
+  try { data = wikiData.pages(viewer, chars); } catch (err) { console.warn('[wiki] halaman data tidak terbaca:', err.message); }
+  return { pages, ex: pages.length ? extraPage(viewer.worldId, pages) : null, chars, guide: GUIDE_PAGE, data };
 }
 
 /** Halaman data (daftar + anaknya) menurut id. */
@@ -444,7 +427,7 @@ const dataMeta = (data, id) => data.flatMap((p) => [p, ...p.children]).find((p) 
 /** HTML halaman data untuk penonton ini (teks berformat lewat render biasa: :::dm, lore, link note tetap berlaku). */
 function buildData(meta, viewer, chars, map) {
   const view = renderView(viewer);
-  return wikiData.build(meta, { worldId: viewer.worldId, chars, md: (text) => render(text, { map, self: meta.id }, view).html });
+  return wikiData.build(meta, { worldId: viewer.worldId, viewer, chars, md: (text) => render(text, { map, self: meta.id }, view).html });
 }
 
 /** Pilihan render untuk penonton ini. */
@@ -460,7 +443,6 @@ function renderView(viewer) {
 /** Isi markdown satu halaman (note HackMD / buatan tracker). Note terkunci (pemain) tidak pernah diambil. */
 async function sourceOf(meta) {
   if (meta.data) throw new Error('Halaman data tidak punya teks sumber.'); // dibuat oleh buildData
-  if (meta.char) return { text: charMarkdown(meta.char), stale: false };
   if (meta.id === EXTRA_PAGE.id) return { text: extraMarkdown(meta.list), stale: false };
   if (meta.id === GUIDE_PAGE.id) return { text: guideText(), stale: false };
   return fetchPage(meta);
@@ -468,7 +450,7 @@ async function sourceOf(meta) {
 
 /** Daftar catatan sebagai pohon folder. Note terkunci diberi locked: true (judul terlihat, isi belum). */
 async function tree(viewer) {
-  const { pages, ex, chars, guide, data } = viewOf(viewer);
+  const { pages, ex, guide, data } = viewOf(viewer);
   const root = { children: [{ id: guide.id, title: guide.title, children: [] }] };
   // Menu "Data game" (jenis data + jumlah; halaman per entri ikut sebagai anak, tidak ditampilkan di menu).
   const dataTree = data.length ? [{ title: 'Data game', data: true, children: data.map((p) => ({
@@ -488,7 +470,7 @@ async function tree(viewer) {
     for (const name of ex.folder.split('/').filter(Boolean)) node = node.children.find((c) => !c.id && c.title === name) || node;
     node.children.push({ id: ex.id, title: ex.title, children: [] });
   }
-  for (const cp of chars) addToTree(root, cp.folder, { id: cp.id, title: cp.title, children: [] });
+  // Halaman karakter ada di menu "Data game" → Karakter (bukan di pohon catatan lagi).
   return [{ title: null, children: root.children }, ...dataTree]; // catatan dulu (bentuk lama), menu data sesudahnya
 }
 
@@ -531,7 +513,7 @@ const plain = (html) => decode(html
 async function index(viewer) {
   const { pages, ex, chars, guide, data } = viewOf(viewer);
   const view = renderView(viewer);
-  const all = [guide, ...data.flatMap((p) => [p, ...p.children]), ...pages, ...(ex ? [ex] : []), ...chars];
+  const all = [guide, ...data.flatMap((p) => [p, ...p.children]), ...pages, ...(ex ? [ex] : [])];
   return Promise.all(all.map(async (meta) => {
     const id = meta.noteId || meta.id;
     if (meta.locked) return { id, title: meta.title, tags: [], sections: [], locked: true };
@@ -572,16 +554,21 @@ const stateOf = (states, key) => states.get(key) || { world: false, campaign: fa
 async function page(id, viewer) {
   try {
     const { pages, ex, chars, guide, data } = viewOf(viewer);
-    const meta = (id === guide.id ? guide : null) || (id === EXTRA_PAGE.id ? ex : null) || chars.find((p) => p.id === id) || pages.find((p) => p.noteId === id)
+    const meta = (id === guide.id ? guide : null) || (id === EXTRA_PAGE.id ? ex : null) || pages.find((p) => p.noteId === id)
       || dataMeta(data, id);
     if (!meta) return { status: 404, error: 'Catatan ini tidak ada di daftar wiki.' };
     if (meta.data) {
       const map = new Map();
       for (const p of pages) for (const a of p.aliases || []) map.set(a, p.noteId);
       const b = buildData(meta, viewer, chars, map);
-      // DM: tombol Edit → sumbernya (sementara note Class Lists; nanti editor di tracker, TODO 9 tahap B).
-      const editUrl = viewer.dm && process.env.CLASSLIST_URL ? process.env.CLASSLIST_URL.replace(/\/download$/, '') : null;
-      return { status: 200, id, title: meta.title, html: b.html, unresolved: [], toc: b.toc, tags: b.tags, head: b.head, data: true, editUrl, stale: false };
+      // DM: tombol Edit → sumbernya. Class/Skill: note Class Lists (sementara, sampai editor di tracker — TODO 9 tahap B);
+      // Item/Status/Bestiary: tab Data dashboard DM; karakter: kartu di dashboard DM.
+      let editUrl = null; let editLabel = '';
+      if (viewer.dm && /^class|^skill/.test(meta.data)) {
+        editUrl = process.env.CLASSLIST_URL ? process.env.CLASSLIST_URL.replace(/\/download$/, '') : null;
+        editLabel = '✏️ Edit (Class Lists)';
+      } else if (viewer.dm) { editUrl = '/dm'; editLabel = /^char/.test(meta.data) ? '✏️ Edit di dashboard' : '✏️ Edit di tab Data'; }
+      return { status: 200, id, title: meta.title, html: b.html, unresolved: [], toc: b.toc, tags: b.tags, head: b.head, data: true, editUrl, editLabel, stale: false };
     }
     if (meta.locked) {
       return { status: 200, id, title: meta.title, locked: true, html: LOCKED_HTML.replace('Bagian ini', 'Catatan ini'), unresolved: [], toc: [], tags: [], editUrl: null, stale: false };

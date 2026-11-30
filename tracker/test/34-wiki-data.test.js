@@ -29,7 +29,7 @@ module.exports = async (t) => {
   check('Extra Skill TIDAK di halaman class', !w.html.includes(extra.name) && !w.html.includes('Extra Skill'));
   check('skill buatan DM TIDAK di wiki', !w.html.includes('Jurus Buatan DM') && !(await get('/api/wiki/skill')).html.includes('Jurus Buatan DM'));
   check('karakter class ini tertaut (Aldric)', w.html.includes('href="#karakter-K1"'));
-  check('nama status → keterangan (Stun · Debuff)', /<span class="stl st-debuff" tabindex="0" data-tip="Stun · Debuff[^"]*">Stun<\/span>/.test(w.html));
+  check('nama status → link ke halaman Status + keterangan', /<a class="stl st-debuff" href="#status\/Stun" data-tip="Stun · Debuff[^"]*">Stun<\/a>/.test(w.html));
   check('pemain tidak mendapat tombol Edit', !w.editUrl);
 
   const sk = await get('/api/wiki/skill');
@@ -41,6 +41,49 @@ module.exports = async (t) => {
   const dataIdx = JSON.stringify(ix.pages.filter((p) => p.id === 'class' || p.id === 'skill' || p.id.startsWith('class-')));
   check('pencarian halaman data tanpa Extra Skill & skill DM', !dataIdx.includes(extra.name) && !dataIdx.includes('Jurus Buatan DM'));
   check('halaman data yang tidak ada → 404', (await get('/api/wiki/class-tidakada')).status === 404);
+
+  // ===== Status, Item, Bestiary =====
+  const st = await get('/api/wiki/status');
+  check('halaman Status: per kelompok, Kondisi terpisah', st.data && st.toc.some((h) => h.text === 'Kondisi') && st.toc.some((h) => h.text === 'Buff')
+    && st.html.includes('id="h-Stun"') && st.html.includes('Maks. 3 stack'));
+
+  await dm.emit2('defSave', { kind: 'item', values: { name: 'Jimat Wiki', category: 'Jimat', effect: 'Kebal Stun sekali.', lore: 'LORE-TERKUNCI-WIKI', loreVisibility: 'terkunci',
+    contributor: 'KONTRIB-WIKI', evolvesTo: 'EVO-WIKI', evolveNote: 'SYARAT-WIKI' } });
+  await dm.emit2('defSave', { kind: 'item', values: { name: 'Batu Wiki DM', lore: 'LORE-DM-WIKI', loreVisibility: 'dm' } });
+  let it = await get('/api/wiki/item');
+  check('halaman Item: kartu per kategori + status tertaut', it.html.includes('id="h-Jimat-Wiki"') && it.toc.some((h) => h.text === 'Jimat') && it.html.includes('href="#status/Stun"'));
+  check('Item pemain: lore terkunci = ???, lore DM/evolusi/kontributor tidak ada', it.html.includes('Lore item ini belum terbuka')
+    && !/LORE-TERKUNCI-WIKI|LORE-DM-WIKI|KONTRIB-WIKI|EVO-WIKI|SYARAT-WIKI/.test(JSON.stringify(it)));
+  const jimat = dm.last().rules.items.find((x) => x.name === 'Jimat Wiki');
+  await dm.emit2('loreUnlock', { charId: 'K2', itemId: jimat.id, unlock: true });
+  it = await get('/api/wiki/item');
+  check('lore yang dibuka untuk karakter ini tampil', it.html.includes('LORE-TERKUNCI-WIKI'));
+  const { cookie: dmC } = await t.login(codes.DM);
+  const itDm = await get('/api/wiki/item', dmC);
+  check('DM melihat lore DM + evolusi, tanpa kontributor', itDm.html.includes('LORE-DM-WIKI') && itDm.html.includes('EVO-WIKI') && !itDm.html.includes('KONTRIB-WIKI'));
+  check('DM: tombol edit ke tab Data', itDm.editUrl === '/dm');
+  const idxP = JSON.stringify(await get('/api/wiki-index'));
+  check('pencarian pemain tanpa lore DM', !idxP.includes('LORE-DM-WIKI') && !idxP.includes('EVO-WIKI'));
+
+  await dm.emit2('defSave', { kind: 'bestiary', values: { name: 'Goblin Wiki', category: 'Humanoid', hpMax: 20, desc: 'Goblin terlihat.', descVisibility: 'semua', dmNotes: 'CATATAN-DM-GOB', skillsText: 'Gigit Rahasia (2 MP): x' } });
+  await dm.emit2('defSave', { kind: 'bestiary', values: { name: 'Naga Spoiler', hpMax: 300, desc: 'Naga tersembunyi.', descVisibility: 'terkunci' } });
+  await dm.emit2('defSave', { kind: 'bestiary', values: { name: 'Lich DM', hpMax: 99, desc: 'Hanya DM.', descVisibility: 'dm' } });
+  let be = await get('/api/wiki/bestiary');
+  check('Bestiary pemain: hanya entri "semua", hanya nama/kategori/deskripsi', be.html.includes('Goblin Wiki') && be.html.includes('Goblin terlihat')
+    && !/Naga Spoiler|Lich DM|CATATAN-DM-GOB|Gigit Rahasia|HP 20/.test(JSON.stringify(be)));
+  const tP = (await get('/api/wiki')).tree.find((c) => c.data).children.find((c) => c.id === 'bestiary');
+  check('jumlah Bestiary di menu = yang terlihat pemain', tP && tP.count === 1);
+  const naga = dm.last().bestiary.find((b) => b.name === 'Naga Spoiler');
+  await dm.emit2('enemyDescUnlock', { defId: naga.id, charId: 'K2', unlock: true });
+  be = await get('/api/wiki/bestiary');
+  check('entri terkunci yang dibuka untuk karakter ini tampil', be.html.includes('Naga tersembunyi') && !be.html.includes('Lich DM'));
+  const beDm = await get('/api/wiki/bestiary', dmC);
+  check('DM melihat semua entri + stat & skill', beDm.html.includes('Lich DM') && beDm.html.includes('Gigit Rahasia') && beDm.html.includes('HP 20'));
+  const idxB = JSON.stringify(await get('/api/wiki-index'));
+  check('pencarian pemain tanpa entri bestiary tersembunyi', !idxB.includes('Lich DM') && !idxB.includes('Gigit Rahasia'));
+
+  for (const b of dm.last().bestiary.filter((x) => /Wiki|Spoiler|Lich DM/.test(x.name))) await dm.emit2('defDelete', { kind: 'bestiary', id: b.id });
+  for (const x of dm.last().rules.items.filter((i) => /Wiki/.test(i.name))) await dm.emit2('defDelete', { kind: 'item', id: x.id });
 
   const s = dm.last().skillDefs.find((x) => x.name === 'Jurus Buatan DM');
   await dm.emit2('defDelete', { kind: 'skill', id: s.id });

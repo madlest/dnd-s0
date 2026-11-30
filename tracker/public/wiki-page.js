@@ -338,7 +338,8 @@ async function show(id, anchor = '') {
 
   edit.hidden = !data.editUrl; // hanya DM
   if (data.editUrl) edit.href = data.editUrl;
-  edit.textContent = data.data ? '✏️ Edit (Class Lists)' : 'Edit di wiki';
+  edit.textContent = data.editLabel || 'Edit di wiki';
+  edit.target = edit.href.startsWith(location.origin) ? '' : '_blank';
   const box = $('content');
   box.innerHTML = data.html; // HTML sudah dibersihkan di server (markdown-it tanpa HTML mentah)
   if (!data.data) foldHeadings(box); // halaman data sudah tersusun (kartu), tidak dilipat per judul
@@ -392,7 +393,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawe
 // Link daftar isi di halaman yang sama tidak mengganti alamat kalau sama → tutup laci juga saat diklik.
 document.querySelector('.wiki-nav').addEventListener('click', (e) => { if (e.target.closest('a[href^="#"]')) closeDrawer(); });
 
-// ===== Keterangan status (nama status di halaman data): muncul saat disorot / diketuk / fokus =====
+// ===== Keterangan status (nama status di halaman data): muncul saat disorot / fokus; diklik = ke halaman Status =====
 const tip = el('div', { class: 'stl-tip', role: 'tooltip', hidden: true });
 document.body.append(tip);
 let tipFor = null;
@@ -411,11 +412,7 @@ $('content').addEventListener('mouseover', (e) => { const t = e.target.closest('
 $('content').addEventListener('mouseout', (e) => { if (e.target.closest('.stl[data-tip]')) hideTip(); });
 $('content').addEventListener('focusin', (e) => { const t = e.target.closest('.stl[data-tip]'); if (t) showTip(t); });
 $('content').addEventListener('focusout', hideTip);
-document.addEventListener('click', (e) => {
-  const t = e.target.closest('.stl[data-tip]');
-  if (t) { if (tipFor === t && !tip.hidden) hideTip(); else showTip(t); return; }
-  hideTip();
-});
+document.addEventListener('click', hideTip); // nama status = link ke halaman Status (diketuk di HP → pindah ke sana)
 window.addEventListener('scroll', () => { if (!tip.hidden && tipFor) showTip(tipFor); }, { passive: true });
 $('reload').addEventListener('click', () => { route(true); loadIndex(); });
 $('q').addEventListener('input', runSearch);

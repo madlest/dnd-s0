@@ -6,7 +6,7 @@ module.exports = async (t) => {
   const D = () => dm.last();
   const { cookie } = await t.login(codes.K2);
   const get = async (path) => (await fetch(BASE + path, { headers: { cookie } })).json();
-  const flat = (nodes, path = []) => nodes.flatMap((n) => (n.id ? [{ ...n, path }] : flat(n.children || [], n.title ? [...path, n.title] : path)));
+  const flat = (nodes, path = []) => nodes.flatMap((n) => [...(n.id ? [{ ...n, path }] : []), ...flat(n.children || [], n.title ? [...path, n.title] : path)]);
 
   await dm.emit2('charText', { charId: 'K1', field: 'descr', text: '# Bukan judul {{Warrior.HPMax}} [link](javascript:alert(1))' });
   await dm.emit2('charText', { charId: 'K1', field: 'dmNotes', text: 'RAHASIA-DM-K1' });
@@ -14,9 +14,12 @@ module.exports = async (t) => {
 
   const leaves = flat((await get('/api/wiki')).tree);
   const k1 = leaves.find((l) => l.id === 'karakter-K1');
-  check('karakter tampil di menu wiki, folder Karakter/<campaign>', k1 && k1.title === 'Aldric' && k1.path.slice(-2).join('/') === `Karakter/${D().campaign.name}`);
+  check('karakter tampil di menu wiki: Data game → Karakter', k1 && k1.title === 'Aldric' && k1.path.join('/') === 'Data game/Karakter');
+  const ci = await get('/api/wiki/karakter');
+  check('daftar karakter per campaign', ci.html.includes('href="#karakter-K1"') && ci.toc.some((h) => h.text === D().campaign.name));
   const pg = await get('/api/wiki/karakter-K1');
-  check('halaman karakter: profil + skill', pg.html.includes('Warrior') && pg.html.includes('Level') && /Skill/.test(pg.html) && pg.html.includes('Shield Slam'));
+  check('halaman karakter: profil + skill', pg.html.includes('Warrior') && pg.html.includes('Level') && /Skill/.test(pg.html) && pg.html.includes('Shield Slam')
+    && pg.html.includes('href="#class-warrior"'));
   check('deskripsi di-escape (bukan judul, bukan penanda, bukan link)', pg.html.includes('# Bukan judul') && pg.html.includes('{{Warrior.HPMax}}') && !pg.html.includes('href="javascript'));
   check('tanpa catatan DM, dompet, stat', !pg.html.includes('RAHASIA-DM-K1') && !pg.html.includes('4321') && !pg.html.includes('STR'));
   check('tag karakter untuk pencarian', pg.tags.includes('karakter') && pg.tags.includes('warrior'));

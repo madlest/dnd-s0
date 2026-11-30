@@ -266,7 +266,7 @@ function wikiCharacters(worldId) {
     id: c.id, name: c.char_name || c.id, class: c.class, level: c.level, campaign: c.campaign_name,
     player: c.dm_played ? '' : c.player_name, dmPlayed: !!c.dm_played, descr: c.descr,
     skills: charSkills.viewFor(c).skills.filter((s) => !s.locked && (s.source !== 'extra' || publicExtra.has(s.id)))
-      .map((s) => ({ name: s.name, slot: s.source === 'extra' ? 'Extra Skill' : s.slot, mp: s.mp, hp: s.hp, desc: s.desc })),
+      .map((s) => ({ id: s.id, source: s.source, name: s.name, slot: s.source === 'extra' ? 'Extra Skill' : s.slot, mp: s.mp, hp: s.hp, desc: s.desc })),
   }));
 }
 

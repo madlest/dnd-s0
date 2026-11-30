@@ -2,6 +2,13 @@
 //   class            daftar class per grup (Melee / Ranged / Extra)
 //   class-<nama>     satu class: kotak Stats + bagian lain (Senjata, Item awal) di samping, skill sebagai kartu
 //   skill            semua skill per class (tabel ringkas)
+//   item / status / bestiary   satu halaman per jenis, tiap entri = kartu dengan judul sendiri (#item/Nama)
+//   karakter         daftar karakter per campaign; karakter-K1 = profil + skill (dari char-sheet.wikiCharacters)
+//
+// Visibilitas (dicek DI SINI untuk setiap penonton, viewer = { worldId, campaignId, charId, dm }):
+//   item     lore "dm" dibuang, lore "terkunci" = ??? sampai dibuka (defs.playerItems); evolusi & kontributor tidak pernah ke pemain
+//   bestiary pemain hanya melihat entri yang deskripsinya "semua" atau sudah dibuka untuknya, dan HANYA nama, kategori,
+//            deskripsi (HP/stat/skill/catatan DM tetap DM-ONLY). Entri lain tidak terlihat sama sekali (nama musuh = spoiler).
 //
 // Isi dari skills.js (class_defs/skill_defs/boost_defs/feat_defs, kolom *_md = markdown asli).
 // HANYA skill dari Class Lists (source 'classlist'): Extra Skill (spoiler) dan skill buatan DM TIDAK PERNAH masuk.
@@ -9,6 +16,7 @@
 // Semua teks lain di-escape di sini.
 const skills = require('./skills');
 const defs = require('./defs');
+const bestiary = require('./bestiary');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const slugOf = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -20,6 +28,8 @@ const GROUPS = ['Melee', 'Ranged', 'Extra'];
 const CLASS_INDEX = 'class';
 const SKILL_INDEX = 'skill';
 const CLASS_PREFIX = 'class-';
+const CHAR_PREFIX = 'karakter-';
+const STATUS_GROUPS = [['buff', 'Buff'], ['kondisi', 'Kondisi'], ['debuff', 'Debuff'], ['dot', 'DoT'], ['class', 'Mekanik Class'], ['other', 'Lainnya']];
 
 /** Label slot singkat: Passive → PASIF, Cantrip 1 → C1, Spell Tier 2 → T2. */
 function slotShort(slot) {
@@ -48,15 +58,47 @@ function load(worldId) {
   return { classes, skills: list, boosts: by(skills.q.boosts.all(w)), feats: by(skills.q.feats.all(w)) };
 }
 
-/** Halaman data yang ada untuk dunia ini (untuk daftar menu & pencarian). */
-function pages(worldId) {
-  const d = load(worldId);
-  if (!d.classes.length) return [];
-  const cls = d.classes.map((c) => ({ id: `${CLASS_PREFIX}${slugOf(c.name)}`, title: c.name, data: 'class', name: c.name }));
-  return [
-    { id: CLASS_INDEX, title: 'Class', data: 'class-index', icon: '⚔', count: d.classes.length, children: cls },
-    { id: SKILL_INDEX, title: 'Skill', data: 'skill-index', icon: '✨', count: d.skills.length, children: [] },
-  ];
+/** Item dunia untuk penonton ini (pemain: lore disaring seperti di inventori). */
+function itemsFor(viewer) {
+  if (viewer.worldId == null) return [];
+  if (viewer.dm) return defs.items(viewer.worldId);
+  return defs.playerItems(viewer.worldId, viewer.campaignId, viewer.charId ?? null);
+}
+
+/** Entri bestiary yang boleh dilihat penonton ini (pemain: hanya nama, kategori, deskripsi yang terbuka). */
+function bestiaryFor(viewer) {
+  if (viewer.worldId == null) return [];
+  const all = bestiary.list(viewer.worldId);
+  if (viewer.dm) return all;
+  return all.filter((b) => b.desc && (b.descVisibility === 'semua'
+    || (b.descVisibility === 'terkunci' && bestiary.q.openFor.get(viewer.campaignId, b.id, viewer.charId ?? null))))
+    .map((b) => ({ id: b.id, name: b.name, category: b.category, desc: b.desc, tags: b.tags }));
+}
+
+/**
+ * Halaman data untuk penonton ini (menu "Data game" & pencarian).
+ * @param {object} viewer { worldId, campaignId, charId, dm }
+ * @param {Array} chars halaman karakter yang boleh dilihat (wiki.js charPages)
+ */
+function pages(viewer, chars = []) {
+  const out = [];
+  const d = load(viewer.worldId);
+  if (d.classes.length) {
+    const cls = d.classes.map((c) => ({ id: `${CLASS_PREFIX}${slugOf(c.name)}`, title: c.name, data: 'class', name: c.name }));
+    out.push({ id: CLASS_INDEX, title: 'Class', data: 'class-index', icon: '⚔', count: d.classes.length, children: cls });
+    out.push({ id: SKILL_INDEX, title: 'Skill', data: 'skill-index', icon: '✨', count: d.skills.length, children: [] });
+  }
+  const items = itemsFor(viewer);
+  if (items.length) out.push({ id: 'item', title: 'Item', data: 'item-index', icon: '🎒', count: items.length, children: [] });
+  const sts = viewer.worldId == null ? [] : defs.statuses(viewer.worldId);
+  if (sts.length) out.push({ id: 'status', title: 'Status', data: 'status-index', icon: '🌀', count: sts.length, children: [] });
+  const foes = bestiaryFor(viewer);
+  if (foes.length) out.push({ id: 'bestiary', title: 'Bestiary', data: 'bestiary-index', icon: '👹', count: foes.length, children: [] });
+  if (chars.length) {
+    out.push({ id: 'karakter', title: 'Karakter', data: 'char-index', icon: '🧝', count: chars.length,
+      children: chars.map((c) => ({ id: c.id, title: c.title, data: 'char', char: c.char })) });
+  }
+  return out;
 }
 
 /**
@@ -78,22 +120,23 @@ function linkStatuses(html, statuses) {
     if (inA) return part;
     return part.replace(re, (all, pre, name) => {
       const s = byName.get(name);
-      const tip = [s.category && `${s.name} · ${s.category}`, s.desc].filter(Boolean).join('\n') || s.name;
-      return `${pre}<span class="stl ${s.groupCls}" tabindex="0" data-tip="${esc(tip)}">${name}</span>`;
+      const tip = [s.category ? `${s.name} · ${s.category}` : s.name, s.desc].filter(Boolean).join('\n');
+      return `${pre}<a class="stl ${s.groupCls}" href="#status/${encodeURIComponent(hid(s.name))}" data-tip="${esc(tip)}">${name}</a>`;
     });
   }).join('');
 }
 
-/** Kelas warna status (sama dengan statusGroupOf di common.js). */
-function groupCls(category) {
+/** Kelompok status (sama dengan statusGroupOf di common.js). */
+function groupKey(category) {
   const c = String(category || '').toLowerCase();
-  if (/\bdot\b|damage over time/.test(c)) return 'st-dot';
-  if (/debuff/.test(c)) return 'st-debuff';
-  if (/mekanik/.test(c)) return 'st-class';
-  if (/buff/.test(c) || !c) return 'st-buff';
-  if (/kondisi/.test(c)) return 'st-kondisi';
-  return 'st-other';
+  if (/\bdot\b|damage over time/.test(c)) return 'dot';
+  if (/debuff/.test(c)) return 'debuff';
+  if (/mekanik/.test(c)) return 'class';
+  if (/buff/.test(c) || !c) return 'buff';
+  if (/kondisi/.test(c)) return 'kondisi';
+  return 'other';
 }
+const groupCls = (category) => `st-${groupKey(category)}`;
 
 /**
  * Buat satu halaman data.
@@ -103,11 +146,18 @@ function groupCls(category) {
  */
 function build(meta, ctx) {
   const d = load(ctx.worldId);
-  const statuses = defs.statuses(ctx.worldId).map((s) => ({ name: s.name, category: s.category, desc: s.desc, groupCls: groupCls(s.category) }));
+  const statuses = (ctx.worldId == null ? [] : defs.statuses(ctx.worldId))
+    .map((s) => ({ name: s.name, category: s.category, desc: s.desc, groupCls: groupCls(s.category), full: s }));
   const md = (text) => linkStatuses(ctx.md(text || ''), statuses);
-  md.plain = (text) => linkStatuses(esc(text), statuses); // teks polos (data lama tanpa markdown)
+  md.plain = (text) => linkStatuses(esc(text), statuses).replace(/\r?\n/g, '<br>'); // teks polos (data lama tanpa markdown)
   if (meta.data === 'class-index') return classIndex(d);
   if (meta.data === 'skill-index') return skillIndex(d);
+  const viewer = ctx.viewer || { worldId: ctx.worldId, dm: false };
+  if (meta.data === 'item-index') return itemIndex(itemsFor(viewer), md, viewer);
+  if (meta.data === 'status-index') return statusIndex(statuses, md);
+  if (meta.data === 'bestiary-index') return bestiaryIndex(bestiaryFor(viewer), md, viewer);
+  if (meta.data === 'char-index') return charIndex(ctx.chars || []);
+  if (meta.data === 'char') return charPage(meta.char, d, md);
   const c = d.classes.find((x) => x.name === meta.name);
   if (!c) return { html: '<p class="muted">Class ini tidak ada lagi.</p>', toc: [], tags: [], head: {} };
   return classPage(c, d, md, ctx);
@@ -212,4 +262,139 @@ function classPage(c, d, md, ctx) {
   };
 }
 
-module.exports = { pages, build, linkStatuses, slotShort, CLASS_INDEX, SKILL_INDEX };
+// ===== Item, Status, Bestiary: satu halaman per jenis, tiap entri kartu dengan judul sendiri =====
+
+/** Kelompokkan menurut kategori (urut nama kategori; kosong = "Lainnya" paling akhir). */
+function byCategory(list) {
+  const m = new Map();
+  for (const x of list) { const k = String(x.category || '').trim() || 'Lainnya'; if (!m.has(k)) m.set(k, []); m.get(k).push(x); }
+  return [...m.entries()].sort((a, b) => (a[0] === 'Lainnya') - (b[0] === 'Lainnya') || a[0].localeCompare(b[0], 'id'));
+}
+const chip = (text, cls = '') => `<span class="ent-chip ${cls}">${esc(text)}</span>`;
+const tagsHtml = (tags) => (tags && tags.length ? `<div class="ent-tags">${tags.map((t) => `<span class="ent-tag">#${esc(t)}</span>`).join('')}</div>` : '');
+const card = (cls, name, chips, body) => `<section class="ent-skill ent-entry ${cls}"><div class="ent-skill-h"><h3 id="h-${esc(hid(name))}">${esc(name)}</h3>${chips}</div><div class="ent-skill-body">${body}</div></section>`;
+const visBadge = (vis) => (vis === 'dm' ? chip('DM saja', 'dm') : vis === 'terkunci' ? chip('🔒 terkunci', 'lock') : '');
+
+function itemIndex(items, md, viewer) {
+  const toc = [];
+  const out = ['<div class="ent-index">'];
+  if (!items.length) out.push('<p class="muted">Belum ada item.</p>');
+  for (const [cat, list] of byCategory(items)) {
+    toc.push({ level: 2, text: cat, id: hid(cat) });
+    out.push(`<h2 id="h-${esc(hid(cat))}">${esc(cat)}</h2>`);
+    for (const it of list) {
+      toc.push({ level: 3, text: it.name, id: hid(it.name) });
+      const chips = [it.price != null ? chip(`Harga ${it.price}`) : '', it.usable && it.useEffect ? `<span class="cost">${esc(it.useEffect)}</span>` : ''].join('');
+      const body = [it.effect ? `<p>${md.plain(it.effect)}</p>` : '<p class="muted">Belum ada deskripsi.</p>'];
+      if (it.loreLocked) body.push('<div class="wiki-locked">??? <span>Lore item ini belum terbuka.</span></div>');
+      else if (it.lore) body.push(`<blockquote class="ent-lore">${viewer.dm ? visBadge(it.loreVisibility) : ''}“${esc(it.lore)}”</blockquote>`);
+      if (viewer.dm && it.evolvesTo) body.push(`<p class="muted small">✨ Berevolusi jadi <b>${esc(it.evolvesTo)}</b>${it.evolveNote ? ` — ${esc(it.evolveNote)}` : ''} <span class="ent-chip dm">DM saja</span></p>`);
+      body.push(tagsHtml(it.tags));
+      out.push(card('ent-item', it.name, chips, body.join('')));
+    }
+  }
+  out.push('</div>');
+  return { html: out.join(''), toc, tags: ['item'], head: { chips: [{ text: `${items.length} item` }] } };
+}
+
+function statusIndex(statuses, md) {
+  const all = statuses;
+  const toc = [];
+  const out = ['<div class="ent-index">'];
+  for (const [key, label] of STATUS_GROUPS) {
+    const list = all.filter((s) => groupKey(s.category) === key);
+    if (!list.length) continue;
+    toc.push({ level: 2, text: label, id: hid(label) });
+    out.push(`<h2 id="h-${esc(hid(label))}">${esc(label)}</h2>`);
+    for (const s of list) {
+      toc.push({ level: 3, text: s.name, id: hid(s.name) });
+      const full = s.full || {};
+      const chips = [s.category ? chip(s.category, s.groupCls) : '', full.maxStack > 1 ? chip(`Maks. ${full.maxStack} stack`) : '',
+        full.classes && full.classes.length ? chip(`Hanya ${full.classes.join(', ')}`) : ''].join('');
+      out.push(card(`ent-status ${s.groupCls}`, s.name, chips, s.desc ? `<p>${esc(s.desc)}</p>` : '<p class="muted">Belum ada keterangan.</p>'));
+    }
+  }
+  out.push('</div>');
+  return { html: out.join(''), toc, tags: ['status'], head: { chips: [{ text: `${all.length} status` }] } };
+}
+
+function bestiaryIndex(foes, md, viewer) {
+  const toc = [];
+  const out = ['<div class="ent-index">'];
+  if (viewer.dm) out.push('<div class="wiki-note-lock dm-only"><strong>👁 Pemain hanya melihat entri dengan deskripsi "semua" atau yang sudah dibuka, dan hanya nama, kategori, deskripsi.</strong></div>');
+  if (!foes.length) out.push('<p class="muted">Belum ada entri.</p>');
+  for (const [cat, list] of byCategory(foes)) {
+    toc.push({ level: 2, text: cat, id: hid(cat) });
+    out.push(`<h2 id="h-${esc(hid(cat))}">${esc(cat)}</h2>`);
+    for (const b of list) {
+      toc.push({ level: 3, text: b.name, id: hid(b.name) });
+      const body = [b.desc ? `<p>${md.plain(b.desc)}</p>` : '<p class="muted">Belum ada deskripsi.</p>'];
+      let chips = '';
+      if (viewer.dm) {
+        chips = visBadge(b.descVisibility);
+        const st = [`HP ${b.hpMax}`, b.mpMax != null ? `MP ${b.mpMax}` : '', b.ac != null ? `AC ${b.ac}` : '', ...(b.stats || []).map((x) => `${x.short || x.name} ${x.value}`)].filter(Boolean);
+        body.push(`<p class="ent-dm-stats"><span class="ent-chip dm">DM saja</span> ${esc(st.join(' · '))}</p>`);
+        if (b.skills && b.skills.length) body.push(`<ul class="ent-dm-skills">${b.skills.map((k) => `<li><b>${esc(k.name)}</b>${k.passive ? ' (Pasif)' : costOf(k) ? ` (${esc(costOf(k))})` : ''}${k.desc ? `: ${esc(k.desc)}` : ''}</li>`).join('')}</ul>`);
+      }
+      body.push(tagsHtml(b.tags));
+      out.push(card('ent-foe', b.name, chips, body.join('')));
+    }
+  }
+  out.push('</div>');
+  return { html: out.join(''), toc, tags: ['bestiary'], head: { chips: [{ text: `${foes.length} entri` }] } };
+}
+
+// ===== Karakter =====
+
+function charIndex(chars) {
+  const toc = [];
+  const out = ['<div class="ent-index">'];
+  const byCamp = new Map();
+  for (const p of chars) { const k = p.char.campaign; if (!byCamp.has(k)) byCamp.set(k, []); byCamp.get(k).push(p); }
+  for (const [camp, list] of byCamp) {
+    toc.push({ level: 2, text: camp, id: hid(camp) });
+    out.push(`<h2 id="h-${esc(hid(camp))}">${esc(camp)}</h2>`, '<div class="ent-cards">');
+    for (const p of list) {
+      const c = p.char;
+      out.push(`<a class="ent-card" href="#${encodeURIComponent(p.id)}"><strong>${esc(c.name)}</strong>`
+        + `<span class="ent-card-stats"><span>${esc(c.class)}</span><span>Level <b>${c.level}</b></span></span>`
+        + `<span class="ent-card-n">${c.dmPlayed ? 'Dimainkan DM' : c.player ? `Pemain: ${esc(c.player)}` : 'Pemain'}</span></a>`);
+    }
+    out.push('</div>');
+  }
+  out.push('</div>');
+  return { html: out.join(''), toc, tags: ['karakter'], head: { chips: [{ text: `${chars.length} karakter` }] } };
+}
+
+function charPage(c, d, md) {
+  const toc = [{ level: 2, text: 'Deskripsi', id: 'Deskripsi' }, { level: 2, text: 'Skill', id: 'Skill' }];
+  const hasClass = d.classes.some((x) => x.name === c.class);
+  // Deskripsi = teks bebas pemain: di-escape (bukan markdown), baris baru tetap.
+  const main = ['<h2 id="h-Deskripsi">Deskripsi</h2>',
+    c.descr ? `<div class="ent-lead ent-free">${md.plain(c.descr)}</div>` : '<p class="muted"><i>Belum ada deskripsi.</i></p>',
+    '<h2 id="h-Skill">Skill</h2>'];
+  if (!c.skills.length) main.push('<p class="muted"><i>Belum ada skill.</i></p>');
+  // Skill dari Class Lists: pakai teks berformat (markdown) kalau ada; lainnya teks polos.
+  const mdOf = new Map(d.skills.map((x) => [x.id, x.descr_md]));
+  const skillBody = (s) => (s.source === 'classlist' && mdOf.get(s.id) ? md(mdOf.get(s.id)) : s.desc ? `<p>${md.plain(s.desc)}</p>` : '');
+  for (const s of c.skills) {
+    toc.push({ level: 3, text: s.name, id: hid(s.name) });
+    const cost = costOf(s);
+    main.push(`<section class="ent-skill${/^passive$/i.test(s.slot) ? ' pasif' : ''}"><div class="ent-skill-h"><span class="slot">${esc(slotShort(s.slot))}</span>`
+      + `<h3 id="h-${esc(hid(s.name))}">${esc(s.name)}</h3>${cost ? `<span class="cost">${esc(cost)}</span>` : ''}</div>`
+      + `<div class="ent-skill-body">${skillBody(s)}</div></section>`);
+  }
+  const clsLink = hasClass ? `<a href="#${CLASS_PREFIX}${slugOf(c.class)}">${esc(c.class)}</a>` : esc(c.class);
+  const info = ['<aside class="ent-info"><h3 class="ent-info-h">Profil</h3><div class="ent-stats">',
+    `<div><small>Class</small><b>${clsLink}</b></div><div><small>Level</small><b>${c.level}</b></div>`,
+    `<div class="wide"><small>${c.dmPlayed ? 'Dimainkan' : 'Pemain'}</small><b>${c.dmPlayed ? 'DM' : esc(c.player || '—')}</b></div>`,
+    `<div class="wide"><small>Campaign</small><b>${esc(c.campaign)}</b></div>`, '</div></aside>'];
+  return {
+    html: `<div class="ent"><div class="ent-main">${main.join('')}</div>${info.join('')}</div>`,
+    toc,
+    tags: ['karakter', slugOf(c.class)].filter(Boolean),
+    head: { chips: [{ text: c.class, cls: 'grp' }], crumb: [{ text: 'Karakter', id: 'karakter' }, { text: c.campaign, id: `karakter/${hid(c.campaign)}` }] },
+  };
+}
+
+module.exports = { pages, build, linkStatuses, slotShort, CLASS_INDEX, SKILL_INDEX, CHAR_PREFIX };

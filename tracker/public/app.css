@@ -1105,8 +1105,31 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 .ent-table .ent-slot { width: 64px; }
 .ent-table .ent-cost { text-align: right; width: 120px; }
 
+/* Item / Status / Bestiary: kartu entri */
+.ent-entry .ent-skill-h h3 { margin-right: auto; }
+.ent-entry .ent-skill-h .cost { margin-left: 0; }
+.ent-item { border-left-color: var(--accent); }
+.ent-foe { border-left-color: var(--hp); }
+.ent-status.st-buff { border-left-color: var(--ok); }
+.ent-status.st-kondisi { border-left-color: #9b7be0; }
+.ent-status.st-debuff { border-left-color: var(--hp); }
+.ent-status.st-dot { border-left-color: #e07a3a; }
+.ent-status.st-class { border-left-color: var(--accent); }
+.ent-status.st-other { border-left-color: var(--faint); }
+.ent-status, .ent-status.st-buff, .ent-status.st-kondisi, .ent-status.st-debuff, .ent-status.st-dot, .ent-status.st-class { background: var(--panel-2); border-top-color: var(--border); border-right-color: var(--border); border-bottom-color: var(--border); }
+.ent-chip.dm { border-color: var(--hp); color: var(--hp); }
+.ent-chip.lock { border-color: var(--accent); color: var(--accent); }
+.ent-chip.st-buff, .ent-chip.st-kondisi, .ent-chip.st-debuff, .ent-chip.st-dot, .ent-chip.st-class { color: var(--text); }
+.ent-lore { margin: 8px 0 4px; padding: 2px 0 2px 12px; border-left: 2px solid var(--border); color: var(--muted); font-style: italic; font-size: 14px; }
+.ent-lore .ent-chip { font-style: normal; margin-right: 6px; }
+.ent-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.ent-tag { font-size: 12px; color: var(--faint); }
+.ent-dm-stats { font-size: 13px; color: var(--muted); }
+.ent-dm-skills { font-size: 13px; margin: 4px 0; padding-left: 18px; color: var(--muted); }
+.ent-free { color: var(--text); }
+
 /* Nama status: garis titik-titik, keterangan muncul saat disorot / diketuk */
-.stl { font-weight: 600; text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; border-radius: 3px; }
+.wiki-content a.stl, .stl { font-weight: 600; text-decoration: underline dotted; text-underline-offset: 3px; border-radius: 3px; }
 .stl.st-debuff { color: var(--hp); }
 .stl.st-buff { color: var(--ok); }
 .stl.st-kondisi { color: #9b7be0; }
