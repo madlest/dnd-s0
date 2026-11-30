@@ -57,9 +57,10 @@
       </div>
     </section>
 
-    <div class="we-tabs" role="tablist">
-      <button type="button" role="tab" class="ghost on" id="tabWrite" aria-selected="true">Tulis</button>
-      <button type="button" role="tab" class="ghost" id="tabPreview" aria-selected="false">Pratinjau</button>
+    <div class="we-tabs" role="tablist" aria-label="Mode editor">
+      <button type="button" role="tab" class="ghost on" data-mode="raw" aria-selected="true" title="Markdown mentah + pratinjau di samping (di HP: markdown saja)"><i data-ic="code"></i> Mentah</button>
+      <button type="button" role="tab" class="ghost" data-mode="live" aria-selected="false" title="Tulis langsung di tampilan berformat (tanda markdown muncul di bagian yang sedang diketik)"><i data-ic="pencil"></i> Live</button>
+      <button type="button" role="tab" class="ghost" data-mode="view" aria-selected="false" title="Lihat hasilnya saja"><i data-ic="eye"></i> Lihat</button>
     </div>
     <div class="we-split" id="split">
       <section class="we-pane we-write" id="writePane">

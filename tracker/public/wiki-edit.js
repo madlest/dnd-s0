@@ -396,18 +396,28 @@ $('moveBtn').addEventListener('click', async () => {
   await load();
 });
 
-// ===== HP: tab Tulis / Pratinjau =====
-function setTab(which) {
-  const pre = which === 'preview';
-  $('split').classList.toggle('show-preview', pre);
-  $('tabWrite').classList.toggle('on', !pre);
-  $('tabPreview').classList.toggle('on', pre);
-  $('tabWrite').setAttribute('aria-selected', String(!pre));
-  $('tabPreview').setAttribute('aria-selected', String(pre));
-  if (pre && !viewing) preview();
+// ===== Mode editor (seperti HackMD): Mentah (markdown + pratinjau di samping) · Live (berformat, bisa diedit) · Lihat (pratinjau saja)
+// Pilihan terakhir di localStorage 'wikiEdit.mode'. Di HP "Mentah" = markdown saja.
+let mode = ['raw', 'live', 'view'].includes(localStorage.getItem('wikiEdit.mode')) ? localStorage.getItem('wikiEdit.mode') : 'raw';
+function setMode(next, remember = true) {
+  mode = next;
+  const split = $('split');
+  for (const m of ['raw', 'live', 'view']) split.classList.toggle(`mode-${m}`, m === mode);
+  for (const b of document.querySelectorAll('.we-tabs [data-mode]')) {
+    b.classList.toggle('on', b.dataset.mode === mode);
+    b.setAttribute('aria-selected', String(b.dataset.mode === mode));
+  }
+  if (ed) {
+    ed.setLive(mode === 'live');
+    $('toolbar').hidden = mode === 'view';
+    if (mode !== 'view') requestAnimationFrame(() => ed.view.requestMeasure());
+  }
+  if (remember) { try { localStorage.setItem('wikiEdit.mode', mode); } catch { /* abaikan */ } }
+  if (mode !== 'live' && !viewing) preview();
 }
-$('tabWrite').addEventListener('click', () => setTab('write'));
-$('tabPreview').addEventListener('click', () => setTab('preview'));
+/** Dipakai riwayat (HP): tampilkan pratinjau tanpa mengubah pilihan mode yang diingat. */
+function setTab(which) { setMode(which === 'preview' ? 'view' : (localStorage.getItem('wikiEdit.mode') || 'raw'), false); }
+for (const b of document.querySelectorAll('.we-tabs [data-mode]')) b.addEventListener('click', () => setMode(b.dataset.mode));
 
 // ===== Muat =====
 async function load() {
@@ -443,11 +453,14 @@ async function load() {
       onLinkOpen: (ref) => openLink(ref),
       onCursor: () => showCursor(),
       lineNumbers: localStorage.getItem('wikiEdit.lines') !== '0',
+      live: mode === 'live',
     });
+    setMode(mode, false);
     initScrollSync();
     initLineNumbers();
   } else ed.setText(data.stored ? data.body : '');
   $('split').classList.toggle('not-stored', !data.stored); // belum dipindah: hanya pratinjau
+  document.querySelector('.we-tabs').hidden = !data.stored;
   viewing = null;
   $('previewBack').hidden = true;
   if (data.stored) preview().then(() => { // pratinjau ikut ke bagian yang sama

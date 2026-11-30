@@ -1257,8 +1257,17 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 .we-versions { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
 .we-versions li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); }
 .we-ver-view { flex: 1; min-width: 0; text-align: left; border: 0; background: none; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.we-tabs { display: none; gap: 6px; margin: 12px 0 8px; }
-.we-tabs button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.we-tabs { display: inline-flex; gap: 0; margin: 14px 0 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.we-tabs button { border: 0; border-radius: 0; min-height: 32px; padding: 4px 14px; font-size: 13px; }
+.we-tabs button + button { border-left: 1px solid var(--border); }
+.we-tabs button.on { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 600; }
+/* Mode Live / Lihat: satu kolom selebar penuh */
+.we-split.mode-live, .we-split.mode-view { grid-template-columns: minmax(0, 1fr); }
+.we-split.mode-live .we-preview { display: none; }
+.we-split.mode-view .we-write { display: none; }
+.we-split.mode-live .we-write { max-width: 980px; width: 100%; justify-self: center; }
+.we-split.not-stored .we-preview { display: block !important; }
+.we-tabs[hidden] { display: none !important; }
 .we-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; align-items: start; }
 .we-split.not-stored { grid-template-columns: minmax(0, 1fr); }
 .we-split.not-stored .we-write { display: none; }
@@ -1297,7 +1306,8 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 .we-preview-head .section-title { margin: 4px 0; }
 .wiki-content a.wl { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 900px) {
-  .we-tabs { display: flex; }
+  .we-tabs { display: flex; margin-bottom: 8px; }
+  .we-tabs button { flex: 1; }
   .we-split { grid-template-columns: minmax(0, 1fr); margin-top: 0; }
   .we-write, .we-preview { height: auto; }
   .we-split .we-preview { display: none; min-height: 50vh; }
@@ -1306,8 +1316,7 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
   .we-actions { width: 100%; }
   .we-actions #saveInfo { flex: 1 1 100%; }
   .we-actions button { flex: 1; }
-  .we-split.show-preview .we-preview { display: block; }
-  .we-split.show-preview .we-write { display: none; }
+  .we-split.mode-view .we-preview { display: block; }
   .we-split.not-stored .we-preview { display: block; }
   .we-editor { flex: none; }
   .we-editor .cm-editor { height: 62vh; }
@@ -1412,3 +1421,30 @@ body.wp-noanim .wiki-panel, body.wp-noanim main.wiki-main, body.wp-noanim .wp-ch
 /* Sorotan sebentar saat dibuka dari wiki (form tab Data / kartu karakter) */
 .flash-form { animation: flash-form 1.6s ease-out; }
 @keyframes flash-form { from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 70%, transparent); } to { box-shadow: 0 0 0 3px transparent; } }
+/* ===== Editor mode Live (live preview ala Obsidian, editor-src.js buildLive) ===== */
+.cm-editor.cm-live .cm-content { font-family: Inter, system-ui, sans-serif; font-size: 16px; line-height: 1.65; padding: 14px 6px; }
+.cm-editor.cm-live .cm-line { padding: 0 18px; }
+.cm-live-h { font-weight: 700; color: var(--text); }
+.cm-live-h1 { font-size: 1.75em; line-height: 1.35; padding-top: .35em !important; }
+.cm-live-h2 { font-size: 1.4em; line-height: 1.4; padding-top: .3em !important; }
+.cm-live-h3 { font-size: 1.2em; }
+.cm-live-h4, .cm-live-h5, .cm-live-h6 { font-size: 1.05em; }
+.cm-live-h * { color: inherit !important; }
+.cm-live-b { font-weight: 700; }
+.cm-live-i { font-style: italic; }
+.cm-live-s { text-decoration: line-through; color: var(--muted); }
+.cm-live-u { text-decoration: underline; text-underline-offset: 3px; }
+.cm-live-mark { background: rgba(224, 172, 82, .25); border-radius: 3px; }
+.cm-live-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; background: var(--panel-3); border-radius: 4px; padding: 0 3px; }
+.cm-live-link { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.cm-live-bullet { color: var(--accent); font-weight: 700; display: inline-block; width: 1ch; }
+.cm-live-qmark { color: var(--faint); }
+.cm-live-fence { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; color: var(--muted); border-left: 3px solid var(--mp); background: color-mix(in srgb, var(--mp) 8%, transparent); }
+.cm-editor.cm-live .cm-wl { text-decoration: none; }
+/* Live: warna sintaks mode Mentah dimatikan (teks biasa), kecuali tanda live di bawah. */
+.cm-editor.cm-live .cm-line, .cm-editor.cm-live .cm-line span { color: var(--text); }
+.cm-editor.cm-live .cm-line .cm-live-s { color: var(--muted); }
+.cm-editor.cm-live .cm-line .cm-live-link, .cm-editor.cm-live .cm-line .cm-live-link span { color: var(--accent); }
+.cm-editor.cm-live .cm-line .cm-live-bullet { color: var(--accent); }
+.cm-editor.cm-live .cm-line .cm-live-qmark, .cm-editor.cm-live .cm-line.cm-live-fence, .cm-editor.cm-live .cm-line.cm-live-fence span { color: var(--muted); }
+.cm-editor.cm-live .cm-line.cm-live-h span { color: var(--text); }

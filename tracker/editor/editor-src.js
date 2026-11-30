@@ -1,11 +1,11 @@
 // editor-src.js — editor markdown wiki (CodeMirror 6). Dibundel jadi public/vendor/editor.js:
 //   npm run build:editor   (esbuild; hasilnya ikut di-commit, jadi server & Docker tidak butuh esbuild)
 // Dipakai public/wiki-edit.js lewat global window.WikiEditor.
-import { EditorView, keymap, placeholder as phExt, drawSelection, highlightActiveLine, MatchDecorator, Decoration, ViewPlugin, lineNumbers, highlightActiveLineGutter } from '@codemirror/view';
+import { EditorView, keymap, placeholder as phExt, drawSelection, highlightActiveLine, MatchDecorator, Decoration, ViewPlugin, lineNumbers, highlightActiveLineGutter, WidgetType } from '@codemirror/view';
 import { EditorState, EditorSelection, Compartment } from '@codemirror/state';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { markdown } from '@codemirror/lang-markdown';
-import { syntaxHighlighting, HighlightStyle } from '@codemirror/language';
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { syntaxHighlighting, HighlightStyle, syntaxTree } from '@codemirror/language';
 import { autocompletion, completionKeymap, startCompletion } from '@codemirror/autocomplete';
 import { tags as t } from '@lezer/highlight';
 
@@ -81,9 +81,81 @@ function linkAt(state, pos) {
   return null;
 }
 
+// ===== Live preview ala Obsidian (mode "Live") =====
+// Teks tetap markdown, tapi tampil berformat: judul besar, tebal/miring/coret/kode/==sorot==/++garis bawah++, [[link]] = labelnya,
+// daftar = "•". Tanda markdown disembunyikan KECUALI di bagian yang sedang disentuh kursor (judul: barisnya) supaya tetap bisa diedit.
+class BulletWidget extends WidgetType {
+  toDOM() { const s = document.createElement('span'); s.className = 'cm-live-bullet'; s.textContent = '•'; return s; }
+  eq() { return true; }
+}
+const HIDE = Decoration.replace({});
+const INLINE = { StrongEmphasis: ['cm-live-b', 'EmphasisMark'], Emphasis: ['cm-live-i', 'EmphasisMark'], Strikethrough: ['cm-live-s', 'StrikethroughMark'], InlineCode: ['cm-live-code', 'CodeMark'] };
+const PAIRS = [[/==(?=\S)((?:[^=\n]|=(?!=))*?\S)==/g, 'cm-live-mark'], [/\+\+(?=\S)((?:[^+\n]|\+(?!\+))*?\S)\+\+/g, 'cm-live-u']];
+const WIKILINK = /\[\[([^[\]\n|]{1,200})(?:\|([^[\]\n]{1,200}))?\]\]/g;
+function buildLive(view) {
+  const { state } = view;
+  const tree = syntaxTree(state);
+  const sel = state.selection.ranges;
+  const touches = (from, to) => sel.some((r) => r.from <= to && r.to >= from);
+  const activeLines = new Set(sel.map((r) => state.doc.lineAt(r.head).number));
+  const out = [];
+  const inCode = (pos) => { for (let n = tree.resolveInner(pos, 1); n; n = n.parent) if (n.name === 'FencedCode' || n.name === 'CodeBlock') return true; return false; };
+  for (const { from, to } of view.visibleRanges) {
+    tree.iterate({ from, to, enter: (node) => {
+      const h = /^ATXHeading(\d)$/.exec(node.name);
+      if (h) {
+        const line = state.doc.lineAt(node.from);
+        out.push(Decoration.line({ class: `cm-live-h cm-live-h${h[1]}` }).range(line.from));
+        const mark = node.node.getChild('HeaderMark');
+        if (mark && !activeLines.has(line.number)) out.push(HIDE.range(mark.from, Math.min(line.to, mark.to + (state.sliceDoc(mark.to, mark.to + 1) === ' ' ? 1 : 0))));
+        return;
+      }
+      const inl = INLINE[node.name];
+      if (inl) {
+        out.push(Decoration.mark({ class: inl[0] }).range(node.from, node.to));
+        if (!touches(node.from, node.to)) for (let c = node.node.firstChild; c; c = c.nextSibling) if (c.name === inl[1] && c.to > c.from) out.push(HIDE.range(c.from, c.to));
+        return;
+      }
+      if (node.name === 'ListMark') {
+        const line = state.doc.lineAt(node.from);
+        if (/^[*+-]$/.test(state.sliceDoc(node.from, node.to)) && !activeLines.has(line.number)) out.push(Decoration.replace({ widget: new BulletWidget() }).range(node.from, node.to));
+      }
+      if (node.name === 'QuoteMark') out.push(Decoration.mark({ class: 'cm-live-qmark' }).range(node.from, node.to));
+    } });
+    // Sintaks khusus tracker (bukan bagian parser markdown): ::: blok, ==sorot==, ++garis bawah++, [[link]].
+    for (let pos = from; pos <= to;) {
+      const line = state.doc.lineAt(pos);
+      pos = line.to + 1;
+      if (!line.text || inCode(line.from)) continue;
+      if (/^\s*:::/.test(line.text)) { out.push(Decoration.line({ class: 'cm-live-fence' }).range(line.from)); continue; }
+      for (const [re, cls] of PAIRS) {
+        re.lastIndex = 0;
+        for (let m; (m = re.exec(line.text));) {
+          const a = line.from + m.index; const b = a + m[0].length;
+          out.push(Decoration.mark({ class: cls }).range(a, b));
+          if (!touches(a, b)) out.push(HIDE.range(a, a + 2), HIDE.range(b - 2, b));
+        }
+      }
+      WIKILINK.lastIndex = 0;
+      for (let m; (m = WIKILINK.exec(line.text));) {
+        const a = line.from + m.index; const b = a + m[0].length;
+        if (touches(a, b)) continue;
+        const labelStart = m[2] != null ? a + 2 + m[1].length + 1 : a + 2;
+        out.push(HIDE.range(a, labelStart), Decoration.mark({ class: 'cm-live-link' }).range(labelStart, b - 2), HIDE.range(b - 2, b));
+      }
+    }
+  }
+  return Decoration.set(out, true);
+}
+const livePlugin = ViewPlugin.fromClass(class {
+  constructor(view) { this.decorations = buildLive(view); }
+  update(u) { if (u.docChanged || u.viewportChanged || u.selectionSet) this.decorations = buildLive(u.view); }
+}, { decorations: (v) => v.decorations });
+
 function create(parent, opts = {}) {
   // Nomor baris (gutter) bisa dinyalakan/dimatikan tanpa membuat ulang editor.
   const gutter = new Compartment();
+  const live = new Compartment();
   const gutterExt = (on) => (on ? [lineNumbers(), highlightActiveLineGutter()] : []);
   const view = new EditorView({
     parent,
@@ -92,10 +164,11 @@ function create(parent, opts = {}) {
       extensions: [
         history(),
         gutter.of(gutterExt(opts.lineNumbers !== false)),
+        live.of(opts.live ? livePlugin : []),
         drawSelection(),
         highlightActiveLine(),
         EditorView.lineWrapping,
-        markdown(),
+        markdown({ base: markdownLanguage }), // + GFM: ~~coret~~, tabel
         syntaxHighlighting(hl),
         theme,
         wlPlugin,
@@ -211,6 +284,7 @@ function create(parent, opts = {}) {
     setText: (s) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: s } }),
     wrap, prefixLines, block, insertLink, goToLine,
     setLineNumbers: (on) => view.dispatch({ effects: gutter.reconfigure(gutterExt(on)) }),
+    setLive: (on) => { view.dispatch({ effects: live.reconfigure(on ? livePlugin : []) }); view.dom.classList.toggle('cm-live', !!on); },
     /** Posisi kursor: { line, col } (mulai 1). */
     cursor: () => { const pos = view.state.selection.main.head; const l = view.state.doc.lineAt(pos); return { line: l.number, col: pos - l.from + 1, lines: view.state.doc.lines }; },
     focus: () => view.focus(),
