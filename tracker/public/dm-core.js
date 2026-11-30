@@ -41,7 +41,13 @@ function syncCards(container, map, rows, make, update) {
   const seen = new Set();
   for (const row of rows) {
     seen.add(row.id);
-    const card = map.get(row.id);
+    let card = map.get(row.id);
+    if (card && card.key !== undefined && card.key !== row.class) { // ganti class: kartu dibuat ulang di tempat yang sama
+      const fresh = make(row);
+      card.root.replaceWith(fresh.root);
+      map.set(row.id, fresh);
+      continue;
+    }
     if (card) update(card, row);
     else { const c = make(row); map.set(row.id, c); container.append(c.root); }
   }

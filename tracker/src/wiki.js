@@ -483,13 +483,33 @@ function charPages(worldId, pages) {
   try {
     const sheet = require('./char-sheet');
     const folder = baseFolder(pages);
-    return sheet.wikiCharacters(worldId).map((c) => ({
-      id: `${CHAR_PREFIX}${c.id}`, title: c.name, folder: [folder, 'Karakter', String(c.campaign).replace(/\//g, '-')].filter(Boolean).join('/'), char: c,
+    return titleCharacters(sheet.wikiCharacters(worldId)).map((c) => ({
+      id: `${CHAR_PREFIX}${c.id}`, title: c.title, folder: [folder, 'Karakter', String(c.campaign).replace(/\//g, '-')].filter(Boolean).join('/'), char: c,
     }));
   } catch (err) {
     console.warn('[wiki] halaman karakter tidak terbaca:', err.message);
     return [];
   }
+}
+
+/**
+ * Judul halaman karakter. Nama unik = polos. Nama sama (di antara halaman yang tampil) = "Nama (Campaign)",
+ * ditambah ID kalau campaign-nya juga sama; `twins` = karakter lain bernama sama (untuk catatan di atas halaman).
+ */
+function titleCharacters(list) {
+  const byName = new Map();
+  for (const c of list) { const k = norm(c.name); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(c); }
+  const titled = new Map();
+  for (const group of byName.values()) {
+    for (const c of group) {
+      const sameCamp = group.filter((x) => x.campaign === c.campaign).length > 1;
+      titled.set(c.id, group.length > 1 ? `${c.name} (${c.campaign}${sameCamp ? ` · ${c.id}` : ''})` : c.name);
+    }
+  }
+  return list.map((c) => ({
+    ...c, title: titled.get(c.id),
+    twins: byName.get(norm(c.name)).filter((x) => x.id !== c.id).map((x) => ({ id: `${CHAR_PREFIX}${x.id}`, title: titled.get(x.id) })),
+  }));
 }
 
 /** Tambah halaman ke pohon di folder "A/B/C" (folder dibuat kalau belum ada). */

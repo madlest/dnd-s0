@@ -20,7 +20,7 @@ function render(state) {
   const money = (state.campaign && (state.campaign.currencyShort || state.campaign.currencyName)) || 'G';
   const stOf = (type, id) => state.statuses[type][String(id)] || [];
   syncCards(grid, cards, state.characters.filter((c) => !c.archived),
-    (ch) => { const c = createCharCard(ch, state.rules, send, { compact: true, showPlayer: true, dm: true, inventory: invOf(ch.id), statuses: stOf('char', ch.id), unlocks: state.unlocks, skillView: state.charSkills[ch.id], stats: state.charStats[ch.id], currency: money, wiki: !!state.campaign.hasWiki }); cardFoot(c, ch, state.playerCodes[ch.id]); return c; },
+    (ch) => { const c = createCharCard(ch, state.rules, send, { compact: true, showPlayer: true, dm: true, inventory: invOf(ch.id), statuses: stOf('char', ch.id), unlocks: state.unlocks, skillView: state.charSkills[ch.id], stats: state.charStats[ch.id], currency: money, wiki: !!state.campaign.hasWiki, askClass }); cardFoot(c, ch, state.playerCodes[ch.id]); return c; },
     (card, ch) => { card.update(ch, invOf(ch.id), stOf('char', ch.id), { unlocks: state.unlocks, skillView: state.charSkills[ch.id], stats: state.charStats[ch.id], currency: money, wiki: !!state.campaign.hasWiki }); cardFoot(card, ch, state.playerCodes[ch.id]); });
   renderArchive(state.characters.filter((c) => c.archived));
 
@@ -72,6 +72,11 @@ function render(state) {
   renderSync(state.sync);
   renderClassList(state.classlist);
 }
+
+/** Ringkasan sebelum ganti class (hanya baca). */
+const askClass = (payload) => new Promise((resolve) => {
+  socket.timeout(8000).emit('classPreview', payload, (err, res) => resolve(err ? { error: 'Server tidak merespons. Coba lagi.' } : res));
+});
 
 const { send, socket } = connect((state) => {
   if (state.role !== 'DM') { location.replace('/pemain'); return; }

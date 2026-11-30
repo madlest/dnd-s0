@@ -259,6 +259,8 @@ const stmt = {
   getChar: db.prepare('SELECT * FROM characters WHERE id = ?'),
   activeChars: db.prepare('SELECT * FROM characters WHERE campaign_id = ? AND archived = 0 ORDER BY id'),
   setArchived: db.prepare(`UPDATE characters SET archived = ?, updated_at = datetime('now') WHERE id = ?`),
+  setClass: db.prepare(`UPDATE characters SET class = @cls, hp = @hp, hp_max = @hpMax, mp = @mp, mp_max = @mpMax, updated_at = datetime('now') WHERE id = @id`),
+  setNames: db.prepare(`UPDATE characters SET char_name = ?, player_name = ?, updated_at = datetime('now') WHERE id = ?`),
   setDmPlayed: db.prepare(`UPDATE characters SET dm_played = ?, updated_at = datetime('now') WHERE id = ?`),
   setHpMp: db.prepare(`UPDATE characters SET hp = @hp, mp = @mp, updated_at = datetime('now') WHERE id = @id`),
   insertChar: db.prepare(`INSERT INTO characters (id, campaign_id, player_name, char_name, class, level, hp, hp_max, mp, mp_max, dm_played)

@@ -1520,6 +1520,78 @@ function charText(user, p) {
   return ALL; // terlihat di tab Party pemain lain
 }
 
+/** DM mengganti nama karakter & nama pemain. Data lain terhubung lewat ID, jadi tidak ikut berubah. p = { charId, charName, playerName } */
+function charRename(user, p) {
+  requireDM(user);
+  const ch = charIn(user, p.charId);
+  const charName = cleanText(p.charName, 60, 'Nama karakter');
+  const playerName = String(p.playerName ?? ch.player_name).trim().slice(0, 60);
+  const changes = [];
+  if (charName !== ch.char_name) changes.push(`${charLabel(ch)} → ${charName}`);
+  if (playerName !== ch.player_name) changes.push(`pemain: ${ch.player_name || '—'} → ${playerName || '—'}`);
+  if (!changes.length) return DM_ONLY;
+  db.transaction(() => {
+    stmt.setNames.run(charName, playerName, ch.id);
+    stmt.insertLog.run(cid(user), ch.id, 'DM', 'Nama diubah', changes.join(' · '));
+  })();
+  return ALL;
+}
+
+/**
+ * Rencana ganti class (belum mengubah apa pun). TODO(rules): belum ada aturan resmi; keputusan sementara pemilik repo 2026-11-30:
+ * HP/MP max = angka class baru (nilai sekarang hanya diturunkan kalau melebihi), skill bawaan ikut class baru,
+ * status khusus class lama dilepas, skill dipelajari dilepas + poin kembali (kecuali keepLearned), pemberian DM tetap.
+ */
+function classPlan(user, p) {
+  requireDM(user);
+  const ch = charIn(user, p.charId);
+  const world = worldOf(cid(user));
+  const cls = rules.getClass(String(p.cls || ''), world);
+  if (!cls) throw new ActionError('Class tidak dikenal.');
+  if (cls.name === ch.class) throw new ActionError(`Class-nya sudah ${cls.name}.`);
+  const keepLearned = p.keepLearned === true;
+  const learned = keepLearned ? [] : charSkills.q.owned.all(ch.id).filter((r) => r.origin === 'learn');
+  const releasedIds = new Set(learned.map((r) => r.skill_id));
+  const before = charSkills.viewFor(ch).skills;
+  const after = charSkills.viewFor({ ...ch, class: cls.name }).skills.filter((s) => !releasedIds.has(s.id));
+  const nameIn = (list, other) => { const ids = new Set(other.map((s) => s.id)); return list.filter((s) => !ids.has(s.id)).map((s) => s.name); };
+  const statuses = stmt.statusFor.all('char', ch.id).filter((r) => {
+    const only = defs.getStatus(world, r.status)?.classes || [];
+    return only.length && !only.includes(cls.name);
+  });
+  const points = Math.min(999, ch.skill_points + learned.reduce((a, r) => a + r.cost_paid, 0));
+  return {
+    ch, cls, learned, statuses,
+    summary: {
+      from: ch.class, to: cls.name,
+      hp: Math.min(ch.hp, cls.hpMax), hpMax: cls.hpMax, mp: Math.min(ch.mp, cls.mpMax), mpMax: cls.mpMax,
+      old: { hp: ch.hp, hpMax: ch.hp_max, mp: ch.mp, mpMax: ch.mp_max },
+      lost: nameIn(before, after), gained: nameIn(after, before),
+      statuses: statuses.map((r) => r.status),
+      refund: points - ch.skill_points, points,
+      pendingRequest: !!charSkills.q.reqPendingOf.get(ch.id),
+    },
+  };
+}
+
+/** DM mengganti class karakter. p = { charId, cls, keepLearned } */
+function charClass(user, p) {
+  const { ch, cls, learned, statuses, summary } = classPlan(user, p);
+  db.transaction(() => {
+    stmt.setClass.run({ id: ch.id, cls: cls.name, hp: summary.hp, hpMax: summary.hpMax, mp: summary.mp, mpMax: summary.mpMax });
+    for (const r of learned) { charSkills.q.revoke.run(ch.id, r.skill_id); charSkills.q.lockDel.run(ch.id, r.skill_id); }
+    if (summary.refund) charSkills.q.setPoints.run(summary.points, ch.id);
+    for (const r of statuses) stmt.statusDelete.run(r.id);
+    const pending = charSkills.q.reqPendingOf.get(ch.id);
+    if (pending) charSkills.q.reqResolve.run('rejected', 'Class diganti. Ajukan lagi kalau masih mau.', pending.id);
+    const parts = [`${summary.from} → ${summary.to}`, `HP max ${summary.hpMax}`, `MP max ${summary.mpMax}`];
+    if (summary.refund) parts.push(`+${summary.refund} skill point kembali`);
+    if (statuses.length) parts.push(`status dilepas: ${summary.statuses.join(', ')}`);
+    stmt.insertLog.run(cid(user), ch.id, actorName(user), 'Ganti class', parts.join(' · '));
+  })();
+  return ALL;
+}
+
 /** DM menampilkan / menyembunyikan halaman karakter di wiki dunia. p = { charId, hidden } */
 function charWikiHidden(user, p) {
   requireDM(user);
@@ -1702,6 +1774,6 @@ module.exports = {
   campaignCreate, campaignEdit, dmCodeAdd, dmCodeRemove,
   defSave, defDelete, defImport, skillLink, skillCopy, skillGrant, skillRevoke, skillLock, charLevel,
   skillOrder, skillPoints, skillRequest, skillRequestCancel, skillRequestResolve, skillRespec, loreUnlock, itemEvolve,
-  statCopyWorld, statSet, charText, charWikiHidden, walletAdjust, walletRequest, walletRequestCancel, walletRequestResolve,
+  statCopyWorld, statSet, charText, charRename, charClass, classPlan, charWikiHidden, walletAdjust, walletRequest, walletRequestCancel, walletRequestResolve,
   canEdit, statusClassProblem, ActionError, DM_ONLY, ALL, ADMIN,
 };

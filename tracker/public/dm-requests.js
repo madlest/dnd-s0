@@ -6,7 +6,7 @@ function renderSkillRequests(reqs) {
   $('skillReqSection').hidden = !reqs.length;
   $('skillReqCount').textContent = reqs.length ? `(${reqs.length})` : '';
   const box = $('skillReqs');
-  const sig = JSON.stringify(reqs.map((r) => [r.id, r.points]));
+  const sig = JSON.stringify(reqs.map((r) => [r.id, r.points, r.charName]));
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   box.replaceChildren(...reqs.map((r) => {
@@ -29,7 +29,7 @@ function renderWalletRequests(reqs, money) {
   $('walletReqSection').hidden = !reqs.length;
   $('walletReqCount').textContent = reqs.length ? `(${reqs.length})` : '';
   const box = $('walletReqs');
-  const sig = JSON.stringify(reqs.map((r) => [r.id, r.wallet]));
+  const sig = JSON.stringify(reqs.map((r) => [r.id, r.wallet, r.charName, r.toName]));
   if (box.dataset.sig === sig) return;
   box.dataset.sig = sig;
   box.replaceChildren(...reqs.map((r) => {
@@ -51,7 +51,7 @@ function renderReports(reports) {
   $('reportsSection').hidden = !reports.length;
   $('reportCount').textContent = reports.length ? `(${reports.length})` : '';
   const box = $('reports');
-  const sig = JSON.stringify(reports.map((r) => r.id));
+  const sig = JSON.stringify(reports.map((r) => [r.id, r.charName, r.targetName]));
   if (box.dataset.sig === sig) return; // jangan hapus isian yang sedang diubah DM
   box.dataset.sig = sig;
   box.replaceChildren(...reports.map((r) => {

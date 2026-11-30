@@ -247,6 +247,72 @@ const INV_OPEN = new Map();
  * opts.compact (dashboard DM): inventory & skill dilipat di dalam kartu.
  * opts.dm: tampilkan kontrol khusus DM (slider, atur jumlah item).
  */
+/**
+ * DM: ganti class (klik chip class di kartu). Pilih class → ringkasan perubahan dari server → "Ganti class".
+ * ask(payload) → Promise<{ ok, data } | { error }>.
+ */
+function createClassBox(getChar, ruleset, send, ask) {
+  const select = el('select', { 'aria-label': 'Class baru' });
+  const keep = el('input', { type: 'checkbox' });
+  const info = el('div', { class: 'class-summary small', 'aria-live': 'polite' });
+  const apply = el('button', { type: 'submit', class: 'primary small', disabled: true }, 'Ganti class');
+  let chipBtn = null;
+  let seq = 0;
+  const node = el('form', { class: 'class-row', hidden: true });
+  const close = () => { node.hidden = true; chipBtn?.setAttribute('aria-expanded', 'false'); };
+  async function preview() {
+    const mine = ++seq;
+    apply.disabled = true;
+    if (!select.value) { info.replaceChildren(); return; }
+    const res = await ask({ charId: getChar().id, cls: select.value, keepLearned: keep.checked });
+    if (mine !== seq) return;
+    if (!res.ok) { info.replaceChildren(el('div', {}, res.error || 'Gagal.')); return; }
+    const d = res.data;
+    const line = (label, text) => el('div', {}, el('strong', {}, `${label}: `), text);
+    info.replaceChildren(...[
+      line('HP', `${d.old.hp}/${d.old.hpMax} → ${d.hp}/${d.hpMax}`),
+      line('MP', `${d.old.mp}/${d.old.mpMax} → ${d.mp}/${d.mpMax}`),
+      line('Skill hilang', d.lost.join(', ') || 'tidak ada'),
+      line('Skill didapat', d.gained.join(', ') || 'tidak ada'),
+      d.statuses.length ? line('Status dilepas', d.statuses.join(', ')) : null,
+      d.refund ? line('Skill point', `+${d.refund} (jadi ${d.points})`) : null,
+      d.pendingRequest ? el('div', {}, 'Permintaan skill yang menunggu akan ditolak.') : null,
+    ].filter(Boolean));
+    apply.disabled = false;
+  }
+  select.addEventListener('change', preview);
+  keep.addEventListener('change', preview);
+  node.append(el('label', { class: 'class-pick' }, 'Class baru', select),
+    el('label', { class: 'class-keep small' }, keep, 'Skill yang dipelajari tetap dimiliki'),
+    info,
+    el('div', { class: 'class-acts' }, apply, el('button', { type: 'button', class: 'ghost small', onclick: close }, 'Batal')));
+  node.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    apply.disabled = true;
+    if (await send('charClass', { charId: getChar().id, cls: select.value, keepLearned: keep.checked })) close();
+    else apply.disabled = false;
+  });
+  node.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  return {
+    node,
+    chip(name) {
+      chipBtn = el('button', { type: 'button', class: 'chip class-chip', title: 'Ganti class', 'aria-expanded': String(!node.hidden),
+        onclick: () => {
+          if (!node.hidden) { close(); return; }
+          const names = Object.keys(ruleset.classes || {}).filter((n) => n !== getChar().class);
+          select.replaceChildren(el('option', { value: '' }, 'Pilih class…'), ...names.map((n) => el('option', { value: n }, n)));
+          keep.checked = false;
+          info.replaceChildren();
+          apply.disabled = true;
+          node.hidden = false;
+          chipBtn.setAttribute('aria-expanded', 'true');
+          select.focus();
+        } }, name, ' ', icon('pencil'));
+      return chipBtn;
+    },
+  };
+}
+
 function createCharCard(initial, ruleset, send, opts = {}) {
   let ch = initial;
   const statCard = el('div', { class: 'card' });
@@ -258,7 +324,35 @@ function createCharCard(initial, ruleset, send, opts = {}) {
   // Stat (atribut/substat) di kanan atas kartu. DM: klik stat / dompet → baris − [jumlah] + Set di bawah kepala kartu.
   const attrBox = el('div', { class: 'attr-box' });
   const pickRow = el('div', { class: 'attr-edit', hidden: true });
-  statCard.append(el('div', { class: 'char-head' }, el('div', { class: 'char-id' }, title, chips), attrBox), pickRow);
+  // DM: pensil di samping nama → ubah nama karakter & pemain. Isian diisi saat dibuka (tidak tertimpa pembaruan realtime).
+  const renameRow = el('form', { class: 'rename-row', hidden: true });
+  let renameBtn = null;
+  if (opts.dm) {
+    const fName = el('input', { maxlength: 60, required: true, autocomplete: 'off' });
+    const fPlayer = el('input', { maxlength: 60, autocomplete: 'off' });
+    const playerLabel = el('label', {}, 'Nama pemain', fPlayer);
+    const close = () => { renameRow.hidden = true; renameBtn.setAttribute('aria-expanded', 'false'); };
+    renameBtn = el('button', { type: 'button', class: 'ghost small rename-btn', title: 'Ubah nama', 'aria-label': 'Ubah nama', 'aria-expanded': 'false',
+      onclick: () => {
+        if (!renameRow.hidden) { close(); return; }
+        fName.value = ch.char_name || '';
+        fPlayer.value = ch.player_name || '';
+        playerLabel.hidden = !!ch.dm_played;
+        renameRow.hidden = false;
+        renameBtn.setAttribute('aria-expanded', 'true');
+        fName.focus();
+      } }, icon('pencil'));
+    renameRow.append(el('label', {}, 'Nama karakter', fName), playerLabel,
+      el('button', { type: 'submit', class: 'primary small' }, 'Simpan'),
+      el('button', { type: 'button', class: 'ghost small', onclick: close }, 'Batal'));
+    renameRow.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (await send('charRename', { charId: ch.id, charName: fName.value, playerName: fPlayer.value })) close();
+    });
+    renameRow.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  }
+  const classBox = opts.dm && opts.askClass ? createClassBox(() => ch, ruleset, send, opts.askClass) : null;
+  statCard.append(el('div', { class: 'char-head' }, el('div', { class: 'char-id' }, renameBtn ? el('div', { class: 'char-name' }, title, renameBtn) : title, chips), attrBox), renameRow, classBox ? classBox.node : '', pickRow);
   let statsNow = opts.stats || [];
   let picked = null; // DM: 'wallet' atau id stat yang sedang diubah
   let pickedSig = '';
@@ -765,7 +859,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     const sp = (d) => el('button', { type: 'button', class: 'lv-btn', 'aria-label': d > 0 ? 'Tambah skill point' : 'Kurangi skill point', disabled: (d < 0 && !ch.skill_points) || null,
       onclick: () => send('skillPoints', { charId: ch.id, value: d, mode: 'delta' }) }, d > 0 ? '+' : '−');
     chips.replaceChildren(
-      el('span', { class: 'chip', text: ch.class }),
+      classBox ? classBox.chip(ch.class) : el('span', { class: 'chip', text: ch.class }),
       opts.dm ? el('span', { class: 'chip lv-chip' }, lvl(-1), `Level ${ch.level}`, lvl(1)) : el('span', { class: 'chip', text: `Level ${ch.level}` }),
       opts.dm ? el('span', { class: 'chip lv-chip', title: 'Skill point (untuk "Pelajari skill")' }, sp(-1), `SP ${ch.skill_points || 0}`, sp(1))
         : ch.skill_points ? el('span', { class: 'chip sp-chip', text: `Skill point ${ch.skill_points}` }) : '',
@@ -780,7 +874,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
   }
 
   update(ch, opts.inventory || [], opts.statuses || []);
-  return { root, update };
+  return { root, update, key: initial.class };
 }
 
 /**
@@ -1229,7 +1323,7 @@ function attachStatusPicker(input, getDefs, opts = {}) {
 function createStatusBox(target, getId, defs, send, opts = {}) {
   defs = defs || [];
   const byName = new Map(defs.map((d) => [d.name, d]));
-  const list = el('div', { class: 'st-list' });
+  const list = el('div', { class: 'st-rows' });
   const name = el('input', { placeholder: 'Pasang status…', 'aria-label': 'Nama status', class: 'grow' });
   const turns = el('input', { type: 'number', min: 1, max: 99, placeholder: 'turn', inputmode: 'numeric', 'aria-label': 'Jumlah turn (kosong = tanpa batas)', class: 'qty' });
   const nameBox = el('span', { class: 'grow st-name' }, name);
@@ -1248,33 +1342,35 @@ function createStatusBox(target, getId, defs, send, opts = {}) {
   turns, el('button', { type: 'submit', text: '+', 'aria-label': 'Pasang status' }));
 
   const node = el('div', { class: 'st-box' }, list,
-    opts.foldForm ? el('details', { class: 'st-more' }, el('summary', { text: '+ Status' }), form) : form);
+    opts.foldForm ? el('details', { class: 'st-more' }, el('summary', {}, el('span', { class: 'st-open', text: '+ Pasang status' }), el('span', { class: 'st-shut', text: 'Tutup' })), form) : form);
 
-  const turnBtn = (r, delta) => el('button', {
-    type: 'button', class: 'turn', text: `${delta > 0 ? '+' : '−'}1t`,
-    title: delta > 0 ? 'Tambah 1 turn' : 'Kurangi 1 turn (0 = lepas)',
-    disabled: delta > 0 && r.turns >= 99,
-    onclick: () => send('statusUpdate', { statusId: r.id, turnsDelta: delta }),
-  });
+  /** Pengatur angka: [−] nilai [+]. Lebar tetap supaya kolom semua baris sejajar. */
+  const stepper = (cls, value, minus, plus) => el('span', { class: `st-step ${cls}` },
+    el('button', { type: 'button', title: minus.title, 'aria-label': minus.title, onclick: minus.run }, '−'),
+    el('span', { class: 'st-val' }, value),
+    el('button', { type: 'button', title: plus.title, 'aria-label': plus.title, disabled: plus.disabled || null, onclick: plus.run }, '+'));
 
+  /** Satu status per baris: nama | sisa turn | lepas. Status bertumpuk punya baris kedua untuk stack. Urut per kelompok. */
   function set(rows) {
-    list.replaceChildren(...rows.map((r) => {
+    const items = rows.map((r) => {
       const def = byName.get(r.status);
-      const max = (def && def.maxStack) || 1;
-      const group = statusGroupOf(def);
+      return { r, def, max: (def && def.maxStack) || 1, group: statusGroupOf(def) };
+    }).sort((a, c) => STATUS_GROUPS.indexOf(a.group) - STATUS_GROUPS.indexOf(c.group));
+    list.replaceChildren(...items.map(({ r, def, max, group }) => {
       const tip = [def ? def.category || group.label : 'Status khusus', def && def.desc].filter(Boolean).join(' — ');
-      return el('span', { class: `st ${group.cls}`, title: tip },
-        el('b', { text: r.status }),
-        max > 1 ? el('span', { class: 'st-n', text: `×${r.stack}` }) : '',
-        r.turns != null ? el('span', { class: 'st-t', title: 'Sisa turn', text: `${r.turns} turn` }) : '',
-        // Tombol kontrol dipisah dari nama status (garis pemisah + bentuk tombol) supaya jelas.
-        el('span', { class: 'st-ctl' },
-          max > 1 ? el('button', { type: 'button', text: '−', title: 'Kurangi stack', onclick: () => send('statusUpdate', { statusId: r.id, stackDelta: -1 }) }) : '',
-          max > 1 ? el('button', { type: 'button', text: '+', title: 'Tambah stack', disabled: r.stack >= max, onclick: () => send('statusUpdate', { statusId: r.id, stackDelta: 1 }) }) : '',
-          r.turns != null ? turnBtn(r, -1) : '',
-          r.turns != null ? turnBtn(r, 1) : '',
-          el('button', { type: 'button', class: 'x', title: 'Lepas status', 'aria-label': `Lepas ${r.status}`, onclick: () => send('statusRemove', { statusId: r.id }) }, icon('x'))),
-      );
+      const update = (change) => () => send('statusUpdate', { statusId: r.id, ...change });
+      return el('div', { class: `st-row grp-${group.key}`, title: tip },
+        el('b', { class: 'st-label', text: r.status }),
+        r.turns != null
+          ? stepper('turns', `${r.turns} turn`,
+            { title: `Kurangi 1 turn ${r.status} (0 = lepas)`, run: update({ turnsDelta: -1 }) },
+            { title: `Tambah 1 turn ${r.status}`, run: update({ turnsDelta: 1 }), disabled: r.turns >= 99 })
+          : el('span', { class: 'st-step st-forever', title: 'Tanpa batas turn' }, 'tanpa batas'),
+        el('button', { type: 'button', class: 'st-x', title: 'Lepas status', 'aria-label': `Lepas ${r.status}`, onclick: () => send('statusRemove', { statusId: r.id }) }, icon('x')),
+        max > 1 ? el('span', { class: 'st-sub small' }, 'stack') : '',
+        max > 1 ? stepper('stack', `×${r.stack}`,
+          { title: `Kurangi stack ${r.status}`, run: update({ stackDelta: -1 }) },
+          { title: `Tambah stack ${r.status}`, run: update({ stackDelta: 1 }), disabled: r.stack >= max }) : '');
     }));
     list.hidden = !rows.length;
   }

@@ -598,11 +598,23 @@ io.on('connection', (socket) => {
     'statusAdd', 'statusUpdate', 'statusRemove', 'statusBulk', 'charAdd', 'charArchive', 'charDelete', 'charSetDmPlayed', 'charCodeRenew',
     'actionReport', 'reportResolve', 'enemyMove', 'logRemove',
     'campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillOrder', 'skillPoints', 'skillRequest', 'skillRequestCancel', 'skillRequestResolve', 'skillRespec', 'loreUnlock', 'itemEvolve',
-    'statCopyWorld', 'statSet', 'charText', 'charWikiHidden', 'walletAdjust', 'walletRequest', 'walletRequestCancel', 'walletRequestResolve',
+    'statCopyWorld', 'statSet', 'charText', 'charRename', 'charClass', 'charWikiHidden', 'walletAdjust', 'walletRequest', 'walletRequestCancel', 'walletRequestResolve',
     'enemyStatSet', 'enemySkillUse', 'enemyDescUnlock', 'wikiUnlock',
     'encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encAddEnemy', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction', 'turnEffectResolve']) {
     socket.on(ev, handle(actions[ev], ev));
   }
+
+  // DM: ringkasan perubahan sebelum ganti class (hanya baca).
+  socket.on('classPreview', (payload, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const current = whoIs(socket.data.token);
+    if (!current || current.role !== 'DM' || socket.data.viewOnly || socket.data.as) return reply({ error: 'Hanya DM yang boleh melakukan ini.' });
+    try {
+      reply({ ok: true, data: actions.classPlan(current, payload || {}).summary });
+    } catch (err) {
+      reply({ error: err instanceof actions.ActionError ? err.message : 'Terjadi kesalahan di server.' });
+    }
+  });
 
   // DM: ringkasan sesi (hanya baca) → markdown untuk note Session di HackMD. Tanpa from/to = sesi terakhir.
   socket.on('sessionRecap', (payload, ack) => {

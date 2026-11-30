@@ -666,8 +666,7 @@ window.addEventListener('scroll', () => {
 }, { passive: true });
 
 // Panel kanan = laci di tepi layar. Layar lebar: panel terbuka selalu menggeser isi halaman (beranimasi, body.panel-shift).
-// Ikon pin = dikunci: tetap terbuka (tidak menutup saat klik di luar, terbuka lagi setelah muat ulang);
-// tidak dikunci = menutup sendiri saat klik di luar panel / membuka link dari panel. Di HP selalu laci (dengan bayangan).
+// Ikon pin = dikunci: terbuka lagi setelah muat ulang, dan Esc tidak menutupnya. Di HP selalu laci (dengan bayangan).
 const narrow = () => window.matchMedia('(max-width: 1100px)').matches;
 const isOpen = () => document.body.classList.contains('panel-on');
 const isPinned = () => localStorage.getItem('wiki.panelPin') === '1';
@@ -678,7 +677,7 @@ function syncPanel() {
   $('panelBtn').setAttribute('aria-expanded', String(isOpen()));
   $('panelPin').setAttribute('aria-pressed', String(isPinned()));
   setLabel($('panelPin'), icon(isPinned() ? 'pinned-fill' : 'pin'));
-  $('panelPin').title = isPinned() ? 'Lepas kunci: panel menutup saat klik di luar' : 'Kunci panel: tetap terbuka di samping';
+  $('panelPin').title = isPinned() ? 'Lepas kunci panel' : 'Kunci panel: terbuka lagi setelah halaman dimuat ulang';
 }
 function setPanel(on) {
   document.body.classList.toggle('panel-on', on);
@@ -693,14 +692,10 @@ $('panelPin').addEventListener('click', () => {
   syncPanel();
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen() && !docked()) setPanel(false); });
-// Klik di luar panel (tidak dikunci) → tutup. Tombol komentar / favorit / sematan di judul bagian tidak dihitung "di luar".
+// Layar lebar: klik di luar TIDAK menutup panel (isi sudah bergeser, tidak ada yang tertutupi); tutup lewat panah / ✕ / Esc.
+// Layar sempit: ketuk bayangan di luar (panelShade) atau buka link dari panel.
 document.addEventListener('click', (e) => {
-  if (!isOpen() || docked() || !(e.target instanceof Element)) return;
-  if (e.target.closest('.wiki-panel, .h-acts')) {
-    if (e.target.closest('.wiki-panel a[href^="#"]')) setPanel(false); // pindah halaman dari bookmark → laci menutup
-    return;
-  }
-  setPanel(false);
+  if (isOpen() && narrow() && e.target instanceof Element && e.target.closest('.wiki-panel a[href^="#"]')) setPanel(false);
 });
 window.addEventListener('resize', () => { syncPanel(); setPanelWidth(panelWidth()); });
 

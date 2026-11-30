@@ -15,7 +15,7 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 
 - **HP & MP** di atas kartu. Kalau DM mengubahnya, angkanya langsung berubah di layarmu juga.
 - **Stat** (STR, DEX, …) di kanan atas kartu. Hanya DM yang bisa mengubahnya.
-- **Status** (Stun, Regen, …) tampil sebagai chip: "2 turn" = sisa turn, "×3" = jumlah stack. Di laptop, arahkan kursor ke chip untuk membaca keterangannya; daftar lengkap ada di note Status Effects.
+- **Status** (Stun, Regen, …) tampil satu per baris, dengan garis warna sesuai kelompoknya: "2 turn" = sisa turn (− / + untuk mengubah), :ic-x: = lepas. Status bertumpuk punya baris **stack** ("×3"). Di laptop, arahkan kursor ke chip untuk membaca keterangannya; daftar lengkap ada di note Status Effects.
 - **Deskripsi**: tulis siapa karaktermu. Teman se-party bisa membacanya di tab **Party**.
 
 ## Skill & Cast
@@ -54,7 +54,7 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 - **Riwayat**: semua yang terjadi pada karaktermu. Tekan **Tampilkan lebih lama** untuk melihat yang lama.
 - **Wiki**: aturan, class, item, dan halaman tiap karakter. Kotak cari mencari di semua catatan (tekan `/` untuk langsung mengetik). `tag:rules` = hanya catatan bertag *rules*.
 - Menu **Kompendium** di wiki: **Class** (stats awal, semua skill, Boost, Feat) dan **Skill** (daftar semua skill). Nama status yang bergaris titik-titik bisa disorot atau diketuk untuk melihat artinya. Di HP, menu wiki ada di tombol **:ic-menu-2: Menu**.
-- Tab :ic-chevron-left: di tepi kanan layar wiki membuka / menutup panel; di layar lebar isi halaman bergeser memberi tempat. Panel punya dua tab: **Bookmark** (**Disematkan DM** = halaman penting dari DM, **Favoritku**, **Terakhir dibaca**) dan **Komentar** halaman itu (angka di tab = jumlah komentar). Di layar lebar, :ic-pin: mengunci panel supaya tetap terbuka di samping, dan garis di tepi kiri panel bisa ditarik untuk mengubah lebarnya (klik dua kali = lebar bawaan).
+- Tab :ic-chevron-left: di tepi kanan layar wiki membuka / menutup panel; di layar lebar isi halaman bergeser memberi tempat. Panel punya dua tab: **Bookmark** (**Disematkan DM** = halaman penting dari DM, **Favoritku**, **Terakhir dibaca**) dan **Komentar** halaman itu (angka di tab = jumlah komentar). Di layar lebar, panel tetap terbuka sampai kamu menutupnya (:ic-x: atau panah), :ic-pin: membuatnya terbuka lagi setelah halaman dimuat ulang, dan garis di tepi kiri panel bisa ditarik untuk mengubah lebarnya (klik dua kali = lebar bawaan).
 - Di samping setiap judul bagian ada :ic-message-circle: (komentari bagian itu) dan :ic-star: (tambah ke favorit). Komentar **Umum** terbaca semua orang yang bisa membaca bagian itu (juga party lain di dunia yang sama); **Pribadi** hanya untukmu sendiri, DM pun tidak melihatnya.
 - Link ke halaman lain bisa disorot (di laptop) untuk melihat awal isinya tanpa pindah halaman. Di bawah setiap halaman, **Ditautkan dari** = catatan lain yang menautkan ke halaman itu.
 - Tombol :ic-sun: / :ic-moon: di atas mengganti tema terang / gelap.
@@ -70,6 +70,8 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 :::dm
 ## Catatan untuk DM
 
+- **:ic-pencil: Ubah nama** (di samping nama di kartu karakter): ganti nama karakter dan nama pemain. Kode login, inventori, dan giliran tidak berubah. Kalau ada dua karakter bernama sama di wiki, namanya otomatis diberi nama campaign dalam kurung, dan halamannya saling menautkan.
+- **Ganti class**: klik nama class di kartu, pilih class baru, baca ringkasannya, lalu **Ganti class**. HP/MP maksimum memakai angka class baru, skill bawaan ikut berganti, status khusus class lama dilepas, skill yang dipelajari dilepas dan poinnya kembali (bisa dicentang supaya tetap dimiliki). Skill pemberian DM tetap.
 - **Ganti kode** (kartu karakter, klik dua kali): kalau kode pemain bocor. Kode lama langsung tidak berlaku dan semua perangkat yang memakainya keluar; kode baru tampil di kartu.
 - **:ic-arrow-back-up: Batalkan** (kolom log): membatalkan aksi DM terakhir (damage, status, item, giliran, dompet, …). Hanya satu tingkat, dan tidak bisa kalau sesudahnya ada perubahan lain (mis. pemain Cast). Data tab Data, kode login, dan tambah/hapus karakter tidak termasuk.
 - **Ringkasan sesi** (kolom log): log sesi terakhir dalam bentuk markdown untuk note Session di HackMD. "Versi untuk pemain" tanpa HP & aksi musuh.

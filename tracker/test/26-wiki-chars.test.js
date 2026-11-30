@@ -47,6 +47,43 @@ module.exports = async (t) => {
   await dm.emit2('charWikiHidden', { charId: 'K1', hidden: false });
   check('tampil lagi', flat((await get('/api/wiki')).tree).some((l) => l.id === 'karakter-K1'));
 
+  // Ubah nama; kurung (campaign) + catatan di atas halaman hanya kalau ada nama yang sama.
+  check('pemain tidak bisa ganti nama', !!(await (await t.as(codes.K1)).emit2('charRename', { charId: 'K1', charName: 'X' })).error);
+  check('nama kosong ditolak', !!(await dm.emit2('charRename', { charId: 'K1', charName: '  ' })).error);
+  check('nama unik: tanpa kurung & tanpa catatan', !(await get('/api/wiki/karakter-K1')).html.includes('ent-hatnote'));
+  const k2Name = D().characters.find((c) => c.id === 'K2').char_name;
+  const k2Player = D().characters.find((c) => c.id === 'K2').player_name;
+  await dm.emit2('charRename', { charId: 'K2', charName: 'Aldric', playerName: 'Orang Baru' });
+  const k2 = D().characters.find((c) => c.id === 'K2');
+  check('DM mengganti nama karakter & pemain + tercatat di log', k2.char_name === 'Aldric' && k2.player_name === 'Orang Baru' && D().log.some((l) => l.action === 'Nama diubah'));
+  const camp = D().campaign.name;
+  const twins = flat((await get('/api/wiki')).tree).filter((l) => /^karakter-K[12]$/.test(l.id)).map((l) => l.title).sort();
+  check('nama sama (campaign sama): kurung campaign + ID', twins.join('|') === `Aldric (${camp} · K1)|Aldric (${camp} · K2)`, twins.join('|'));
+  const hat = (await get('/api/wiki/karakter-K1')).html;
+  check('catatan di atas halaman menautkan yang bernama sama', hat.includes('ent-hatnote') && hat.includes('href="#karakter-K2"'));
+  await dm.emit2('charWikiHidden', { charId: 'K2', hidden: true });
+  check('kembaran disembunyikan: nama polos lagi, tidak disebut', !(await get('/api/wiki/karakter-K1')).html.includes('karakter-K2'));
+  await dm.emit2('charWikiHidden', { charId: 'K2', hidden: false });
+  await dm.emit2('charRename', { charId: 'K2', charName: k2Name, playerName: k2Player });
+  check('nama dikembalikan', !(await get('/api/wiki/karakter-K1')).html.includes('ent-hatnote'));
+
+  // Ganti class (K3 Magician → Warrior → kembali).
+  const k3 = () => D().characters.find((c) => c.id === 'K3');
+  const was = { ...k3() };
+  check('pemain tidak bisa ganti class', !!(await (await t.as(codes.K3)).emit2('charClass', { charId: 'K3', cls: 'Warrior' })).error);
+  check('class sama / tidak dikenal ditolak', !!(await dm.emit2('charClass', { charId: 'K3', cls: was.class })).error && !!(await dm.emit2('charClass', { charId: 'K3', cls: 'Tukang' })).error);
+  await dm.emit2('statusAdd', { target: 'char', id: 'K3', status: 'Crest' });
+  const prev = await dm.emit2('classPreview', { charId: 'K3', cls: 'Warrior' });
+  check('ringkasan ganti class tanpa mengubah data', prev.ok && prev.data.statuses.includes('Crest') && prev.data.gained.includes('Shield Slam') && k3().class === was.class, JSON.stringify(prev));
+  await dm.emit2('charClass', { charId: 'K3', cls: 'Warrior' });
+  check('ganti class: HP/MP max ikut class, nilai tidak melebihi, skill ganti',
+    k3().class === 'Warrior' && k3().hp_max === prev.data.hpMax && k3().hp <= k3().hp_max && k3().mp <= k3().mp_max && D().charSkills.K3.skills.some((s) => s.name === 'Shield Slam'));
+  check('status khusus class lama dilepas + tercatat di log', !(D().statuses.char.K3 || []).some((s) => s.status === 'Crest') && D().log.some((l) => l.action === 'Ganti class'));
+  await dm.emit2('undo', {});
+  check('Batalkan mengembalikan class & status', k3().class === was.class && k3().hp_max === was.hp_max && (D().statuses.char.K3 || []).some((s) => s.status === 'Crest'));
+  const crest = (D().statuses.char.K3 || []).find((s) => s.status === 'Crest');
+  if (crest) await dm.emit2('statusRemove', { statusId: crest.id });
+
   await dm.emit2('charText', { charId: 'K1', field: 'descr', text: '' });
   await dm.emit2('charText', { charId: 'K1', field: 'dmNotes', text: '' });
   await dm.emit2('walletAdjust', { charId: 'K1', value: 0, mode: 'set' });

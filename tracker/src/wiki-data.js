@@ -362,7 +362,7 @@ function charIndex(chars) {
     out.push(`<h2 id="h-${esc(hid(camp))}">${esc(camp)}</h2>`, '<div class="ent-cards">');
     for (const p of list) {
       const c = p.char;
-      out.push(`<a class="ent-card" href="#${encodeURIComponent(p.id)}"><strong>${esc(c.name)}</strong>`
+      out.push(`<a class="ent-card" href="#${encodeURIComponent(p.id)}"><strong>${esc(p.title)}</strong>`
         + `<span class="ent-card-stats"><span>${esc(c.class)}</span><span>Level <b>${c.level}</b></span></span>`
         + `<span class="ent-card-n">${c.dmPlayed ? 'Dimainkan DM' : c.player ? `Pemain: ${esc(c.player)}` : 'Pemain'}</span></a>`);
     }
@@ -370,6 +370,13 @@ function charIndex(chars) {
   }
   out.push('</div>');
   return { html: out.join(''), toc, tags: ['karakter'], head: { chips: [{ text: `${chars.length} karakter` }] } };
+}
+
+/** Catatan ala Wikipedia, hanya kalau ada karakter lain bernama sama. */
+function hatnote(c) {
+  if (!c.twins || !c.twins.length) return '';
+  const links = c.twins.map((x) => `<a href="#${encodeURIComponent(x.id)}">${esc(x.title)}</a>`).join(' · ');
+  return `<p class="ent-hatnote">Halaman ini tentang <b>${esc(c.title)}</b>. Untuk karakter lain bernama ${esc(c.name)}, lihat ${links}.</p>`;
 }
 
 function charPage(c, d, md) {
@@ -396,7 +403,7 @@ function charPage(c, d, md) {
     `<div class="wide"><small>${c.dmPlayed ? 'Dimainkan' : 'Pemain'}</small><b>${c.dmPlayed ? 'DM' : esc(c.player || '—')}</b></div>`,
     `<div class="wide"><small>Campaign</small><b>${esc(c.campaign)}</b></div>`, '</div></aside>'];
   return {
-    html: `<div class="ent"><div class="ent-main">${main.join('')}</div>${info.join('')}</div>`,
+    html: `${hatnote(c)}<div class="ent"><div class="ent-main">${main.join('')}</div>${info.join('')}</div>`,
     toc,
     tags: ['karakter', slugOf(c.class)].filter(Boolean),
     head: { chips: [{ text: c.class, cls: 'grp' }], crumb: [{ text: 'Karakter', id: 'karakter' }, { text: c.campaign, id: `karakter/${hid(c.campaign)}` }] },
@@ -420,6 +427,8 @@ function targets(viewer, chars = []) {
   for (const c of d.classes) out.push({ kind: 'class', name: c.name, href: `${CLASS_PREFIX}${slugOf(c.name)}` });
   for (const b of bestiaryFor(viewer)) out.push({ kind: 'bestiary', name: b.name, href: `bestiary/${encodeURIComponent(hid(b.name))}` });
   for (const c of chars) out.push({ kind: 'karakter', name: c.title, href: c.id });
+  // Nama kembar: [[karakter:Nama]] tanpa kurung tetap jalan (ke yang pertama); catatan di halamannya menunjuk yang lain.
+  for (const c of chars) if (c.char && c.char.name !== c.title) out.push({ kind: 'karakter', name: c.char.name, href: c.id });
   return out;
 }
 
