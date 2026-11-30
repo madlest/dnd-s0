@@ -461,6 +461,12 @@ async function reloadTree() {
   if (r.ok) { list = await r.json(); renderNav(loadedId); renderEditorTools(); }
 }
 
+/** Halaman yang dibuka tanpa alamat: catatan berjudul Home / Beranda → catatan pertama → panduan. */
+function startPage() {
+  const notes = allPages().filter((p) => !p.data && !p.locked && p.id !== 'panduan');
+  return notes.find((p) => /\b(home|beranda)\b/i.test(p.title)) || notes[0] || allPages().find((p) => p.id === 'panduan') || allPages()[0];
+}
+
 async function init() {
   const r = await fetch('/api/wiki');
   if (r.status === 401) { location.replace('/'); return; }
@@ -473,7 +479,7 @@ async function init() {
     if (!list.world) $('pages').replaceChildren(el('li', { class: 'muted small' }, 'Pilih dunia dari halaman Admin (tombol Wiki dunia ini).'));
   }
   if (window.matchMedia('(max-width: 720px)').matches) $('tocBox').open = false; // HP: daftar isi terlipat
-  const first = allPages().find((p) => !p.data) || allPages()[0];
+  const first = startPage();
   if (!parseHash().id && first) { location.replace(pageHref(first.id)); }
   route(true);
 }
