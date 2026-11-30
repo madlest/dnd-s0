@@ -27,7 +27,10 @@
       <nav class="card wiki-nav" id="wikiNav" aria-label="Daftar catatan">
         <div class="wiki-search">
           <input type="search" id="q" placeholder="Cari di wiki… (Ctrl+K)" autocomplete="off" aria-label="Cari di wiki">
-          <div class="wiki-tags" id="tagBar" aria-label="Filter tag"></div>
+          <details class="wiki-tag-box" id="tagBox" hidden>
+            <summary><span class="wiki-tag-title">Tag</span> <span class="muted small" id="tagCount"></span><span class="wiki-tag-on" id="tagOn"></span></summary>
+            <div class="wiki-tag-grid" id="tagBar" aria-label="Filter tag"></div>
+          </details>
         </div>
         <div id="dataNav" hidden>
           <div class="section-title">Data game</div>
@@ -61,7 +64,6 @@
             <button type="button" class="ghost small" id="openAll">Buka semua</button>
             <button type="button" class="ghost small" id="closeAll">Tutup semua</button>
             <button type="button" class="ghost small" id="reload">Muat ulang</button>
-            <button type="button" class="ghost small" id="panelBtn" aria-controls="wikiPanel" aria-expanded="false" title="Bookmark & komentar">🔖 Panel <span class="wp-badge" id="panelBadge" hidden></span></button>
             <a class="button ghost small" id="edit" target="_blank" rel="noopener" hidden>Edit di wiki</a>
             <button type="button" class="ghost small" id="move" hidden title="Ambil isi note dari HackMD sekali, lalu edit di tracker">Pindahkan ke tracker</button>
           </div>
@@ -71,10 +73,17 @@
         <div class="wiki-content" id="content"></div>
         </div>
       </article>
-      <aside class="card wiki-panel" id="wikiPanel" aria-label="Bookmark & komentar">
+      <aside class="wiki-panel" id="wikiPanel" aria-label="Bookmark & komentar">
+        <button type="button" class="wp-handle" id="panelBtn" aria-controls="wikiPanel" aria-expanded="false" title="Bookmark & komentar (buka / tutup)">
+          <span class="wp-chev" aria-hidden="true">‹</span><span aria-hidden="true">🔖</span><span class="wp-badge" id="panelBadge" hidden></span>
+        </button>
+        <div class="wp-inner">
         <div class="wp-head">
           <strong>Bookmark & komentar</strong>
-          <button type="button" class="ghost small" id="panelClose" aria-label="Tutup panel">✕</button>
+          <span class="wp-head-btns">
+            <button type="button" class="ghost small wp-pin" id="panelPin" aria-pressed="false" title="Kunci panel: tetap terbuka di samping">📍</button>
+            <button type="button" class="ghost small" id="panelClose" aria-label="Tutup panel" title="Tutup panel">✕</button>
+          </span>
         </div>
         <div class="wp-page" id="wpPage"></div>
         <details class="wp-box" id="wpPinsBox" open>
@@ -110,6 +119,7 @@
             <button type="submit" class="primary small">Kirim</button>
           </form>
         </section>
+        </div>
       </aside>
       <div class="panel-shade" id="panelShade" aria-hidden="true"></div>
     </div>

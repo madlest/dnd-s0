@@ -135,10 +135,19 @@ function toggleTag(t) {
 function renderTagBar() {
   const count = new Map();
   for (const p of index || []) for (const t of p.tags) count.set(t, (count.get(t) || 0) + 1);
-  const tags = [...count.keys()].sort();
+  // Terlipat (rapi): urut terbanyak dulu, dua kolom sama lebar, jumlah rata kanan. Tag aktif tetap terlihat di judul lipatan.
+  const tags = [...count.keys()].sort((a, b) => count.get(b) - count.get(a) || a.localeCompare(b));
+  $('tagBox').hidden = !tags.length;
+  $('tagCount').textContent = tags.length ? `(${tags.length})` : '';
   $('tagBar').replaceChildren(...tags.map((t) => {
     const b = tagChip(t, () => toggleTag(t));
     b.append(el('span', { class: 'tag-n' }, count.get(t)));
+    return b;
+  }));
+  $('tagOn').replaceChildren(...[...activeTags].map((t) => {
+    const b = tagChip(t, (e) => { e.preventDefault(); toggleTag(t); });
+    b.append(el('span', { class: 'tag-x', 'aria-hidden': 'true' }, '✕'));
+    b.title = 'Hapus filter tag';
     return b;
   }));
   $('pageTags').replaceChildren(...tagsOf(loadedId).map((t) => tagChip(t, () => toggleTag(t))));
@@ -510,20 +519,43 @@ window.addEventListener('scroll', () => {
   }, 400);
 }, { passive: true });
 
+// Panel kanan = laci di tepi layar. 📍 dikunci (hanya layar lebar) = tetap terbuka & isi halaman bergeser;
+// tidak dikunci = menutup sendiri saat klik di luar panel / membuka link dari panel. Di HP selalu laci (dengan bayangan).
+const narrow = () => window.matchMedia('(max-width: 1100px)').matches;
 const isOpen = () => document.body.classList.contains('panel-on');
+const isPinned = () => localStorage.getItem('wiki.panelPin') === '1';
+const docked = () => isOpen() && isPinned() && !narrow();
+function syncPanel() {
+  document.body.classList.toggle('panel-docked', docked());
+  $('panelBtn').setAttribute('aria-expanded', String(isOpen()));
+  $('panelPin').setAttribute('aria-pressed', String(isPinned()));
+  $('panelPin').title = isPinned() ? 'Lepas kunci: panel menutup saat klik di luar' : 'Kunci panel: tetap terbuka di samping';
+}
 function setPanel(on) {
   document.body.classList.toggle('panel-on', on);
-  $('panelBtn').setAttribute('aria-expanded', String(on));
-  try { localStorage.setItem('wiki.panel', on ? '1' : '0'); } catch { /* abaikan */ }
+  if (isPinned() && !narrow()) { try { localStorage.setItem('wiki.panel', on ? '1' : '0'); } catch { /* abaikan */ } }
+  syncPanel();
 }
 $('panelBtn').addEventListener('click', () => setPanel(!isOpen()));
 $('panelClose').addEventListener('click', () => setPanel(false));
 $('panelShade').addEventListener('click', () => setPanel(false));
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen() && window.matchMedia('(max-width: 1100px)').matches) setPanel(false); });
-{
-  const saved = localStorage.getItem('wiki.panel');
-  setPanel(saved ? saved === '1' : window.matchMedia('(min-width: 1280px)').matches);
-}
+$('panelPin').addEventListener('click', () => {
+  try { localStorage.setItem('wiki.panelPin', isPinned() ? '0' : '1'); localStorage.setItem('wiki.panel', '1'); } catch { /* abaikan */ }
+  syncPanel();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen() && !docked()) setPanel(false); });
+// Klik di luar panel (tidak dikunci) → tutup. Tombol 💬 / ☆ / 📌 di judul bagian tidak dihitung "di luar".
+document.addEventListener('click', (e) => {
+  if (!isOpen() || docked() || !(e.target instanceof Element)) return;
+  if (e.target.closest('.wiki-panel, .h-acts')) {
+    if (e.target.closest('.wiki-panel a[href^="#"]')) setPanel(false); // pindah halaman dari bookmark → laci menutup
+    return;
+  }
+  setPanel(false);
+});
+window.addEventListener('resize', syncPanel);
+// Mulai: terbuka hanya kalau dikunci & terakhir terbuka (layar lebar).
+setPanel(!narrow() && isPinned() && localStorage.getItem('wiki.panel') !== '0');
 
 const jpost = async (url, body) => {
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
