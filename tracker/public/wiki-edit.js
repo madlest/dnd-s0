@@ -60,6 +60,21 @@ async function preview(body = ed ? ed.getText() : '', label = 'Pratinjau') {
   if (!viewing && scrollLead !== 'preview') syncScroll('editor'); // isi pratinjau berubah → posisinya ikut editor lagi
 }
 
+// ===== Nomor baris (gutter) + posisi kursor "Baris 12, kolom 5 · 140 baris" =====
+function showCursor() {
+  if (!ed) return;
+  const c = ed.cursor();
+  $('cursorPos').textContent = `Baris ${c.line}, kolom ${c.col} · ${c.lines} baris`;
+}
+function initLineNumbers() {
+  $('lineNums').checked = localStorage.getItem('wikiEdit.lines') !== '0';
+  $('lineNums').addEventListener('change', (e) => {
+    try { localStorage.setItem('wikiEdit.lines', e.target.checked ? '1' : '0'); } catch { /* abaikan */ }
+    ed.setLineNumbers(e.target.checked);
+  });
+  showCursor();
+}
+
 // ===== Gulir bersama: editor ↔ pratinjau =====
 // Patokan = judul bagian (# … ######) yang dipasangkan berurutan dengan judul di pratinjau; di antara dua patokan
 // posisinya diinterpolasi (tinggi kotak/tabel/lore berbeda tetap pas). Pilihan di localStorage 'wikiEdit.sync' (bawaan: nyala).
@@ -426,8 +441,11 @@ async function load() {
       onChange: () => { setInfo(); schedulePreview(); },
       onSave: () => save(),
       onLinkOpen: (ref) => openLink(ref),
+      onCursor: () => showCursor(),
+      lineNumbers: localStorage.getItem('wikiEdit.lines') !== '0',
     });
     initScrollSync();
+    initLineNumbers();
   } else ed.setText(data.stored ? data.body : '');
   $('split').classList.toggle('not-stored', !data.stored); // belum dipindah: hanya pratinjau
   viewing = null;

@@ -1,8 +1,8 @@
 // editor-src.js — editor markdown wiki (CodeMirror 6). Dibundel jadi public/vendor/editor.js:
 //   npm run build:editor   (esbuild; hasilnya ikut di-commit, jadi server & Docker tidak butuh esbuild)
 // Dipakai public/wiki-edit.js lewat global window.WikiEditor.
-import { EditorView, keymap, placeholder as phExt, drawSelection, highlightActiveLine, MatchDecorator, Decoration, ViewPlugin } from '@codemirror/view';
-import { EditorState, EditorSelection } from '@codemirror/state';
+import { EditorView, keymap, placeholder as phExt, drawSelection, highlightActiveLine, MatchDecorator, Decoration, ViewPlugin, lineNumbers, highlightActiveLineGutter } from '@codemirror/view';
+import { EditorState, EditorSelection, Compartment } from '@codemirror/state';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import { syntaxHighlighting, HighlightStyle } from '@codemirror/language';
@@ -15,6 +15,9 @@ const theme = EditorView.theme({
   '&.cm-focused': { outline: '2px solid color-mix(in srgb, var(--accent) 60%, transparent)' },
   '.cm-content': { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', padding: '10px 0', caretColor: 'var(--accent)' },
   '.cm-line': { padding: '0 12px' },
+  '.cm-gutters': { backgroundColor: 'var(--panel-2)', color: 'var(--faint)', border: 'none', borderRight: '1px solid var(--border)', borderRadius: '8px 0 0 8px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: '12px' },
+  '.cm-lineNumbers .cm-gutterElement': { padding: '0 8px 0 10px', minWidth: '28px' },
+  '.cm-activeLineGutter': { backgroundColor: 'color-mix(in srgb, var(--accent) 12%, transparent)', color: 'var(--accent)', fontWeight: '700' },
   '.cm-wl': { textDecoration: 'underline dotted', textUnderlineOffset: '3px', textDecorationColor: 'var(--mp)' },
   '.cm-scroller': { lineHeight: '1.55' },
   '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--accent) 6%, transparent)' },
@@ -79,12 +82,16 @@ function linkAt(state, pos) {
 }
 
 function create(parent, opts = {}) {
+  // Nomor baris (gutter) bisa dinyalakan/dimatikan tanpa membuat ulang editor.
+  const gutter = new Compartment();
+  const gutterExt = (on) => (on ? [lineNumbers(), highlightActiveLineGutter()] : []);
   const view = new EditorView({
     parent,
     state: EditorState.create({
       doc: opts.doc || '',
       extensions: [
         history(),
+        gutter.of(gutterExt(opts.lineNumbers !== false)),
         drawSelection(),
         highlightActiveLine(),
         EditorView.lineWrapping,
@@ -113,7 +120,10 @@ function create(parent, opts = {}) {
           { key: 'Mod-s', run: () => { if (opts.onSave) opts.onSave(); return true; } },
           ...completionKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab,
         ]),
-        EditorView.updateListener.of((u) => { if (u.docChanged && opts.onChange) opts.onChange(); }),
+        EditorView.updateListener.of((u) => {
+          if (u.docChanged && opts.onChange) opts.onChange();
+          if ((u.docChanged || u.selectionSet) && opts.onCursor) opts.onCursor();
+        }),
       ],
     }),
   });
@@ -200,6 +210,9 @@ function create(parent, opts = {}) {
     getText: () => view.state.doc.toString(),
     setText: (s) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: s } }),
     wrap, prefixLines, block, insertLink, goToLine,
+    setLineNumbers: (on) => view.dispatch({ effects: gutter.reconfigure(gutterExt(on)) }),
+    /** Posisi kursor: { line, col } (mulai 1). */
+    cursor: () => { const pos = view.state.selection.main.head; const l = view.state.doc.lineAt(pos); return { line: l.number, col: pos - l.from + 1, lines: view.state.doc.lines }; },
     focus: () => view.focus(),
   };
 }

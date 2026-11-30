@@ -1280,6 +1280,8 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 .we-editor { flex: 1; min-height: 0; }
 .we-editor .cm-editor { height: 100%; }
 .we-editor .cm-scroller { overflow: auto; }
+.we-statusbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 2px 0; font-variant-numeric: tabular-nums; }
+.we-statusbar label.check { min-height: 0; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; }
 .we-help { margin-top: 8px; font-size: 14px; max-height: 40%; overflow-y: auto; flex: none; }
 .we-help ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); }
 .we-help li { margin: 3px 0; }
