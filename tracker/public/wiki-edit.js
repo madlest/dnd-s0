@@ -537,7 +537,6 @@ async function load() {
   saved = { title: data.title, body: data.body };
   $('title').value = data.title;
   $('title').disabled = !data.stored || data.kind === 'classlist'; // judul Class Lists tetap
-  $('clBack').hidden = !(data.kind === 'classlist' && data.stored);
   if (data.kind === 'classlist') {
     $('moveText').textContent = 'Class Lists masih dibaca dari HackMD (tiap 30 menit). Pindahkan sekali ke tracker supaya class & skill diedit di sini: '
       + 'isinya diambil versi terbaru, bagian Extra Skill dibuang (Extra Skill tetap dari tab ExtraSkill Sheet), dan HackMD tidak dibaca lagi. '
@@ -589,17 +588,6 @@ async function load() {
     ed.goToLine((line) => { const m = /^#{1,4}\s+(.+?)(\s+\/\/.*)?$/.exec(line); return !!m && m[1].trim().toLowerCase() === want; });
   }
 }
-
-// Class Lists: kembali dibaca dari HackMD (darurat; riwayat tetap). Klik dua kali.
-let clArmed = null;
-$('clBack').addEventListener('click', async () => {
-  if (!clArmed) { $('clBack').textContent = 'Yakin? Klik lagi'; clArmed = setTimeout(() => { clArmed = null; setLabel($('clBack'), ic('arrow-back-up', 'Baca dari HackMD lagi')); }, 3000); return; }
-  clearTimeout(clArmed); clArmed = null;
-  const r = await api('/api/classlist-hackmd', {});
-  if (!r.ok) { toast(r.data.error || 'Gagal.', 'error'); return; }
-  toast(r.data.message);
-  await load();
-});
 
 $('back').href = pageId === 'classlist' ? `/wiki#class${jumpTo ? `-${jumpTo.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : ''}` : `/wiki#${encodeURIComponent(pageId)}`;
 $('title').addEventListener('input', setInfo);
