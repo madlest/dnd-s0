@@ -316,6 +316,7 @@ async function show(id, anchor = '') {
   $('tocBox').hidden = true;
   const edit = $('edit');
   edit.hidden = true;
+  $('move').hidden = true;
   if (!id) { $('title').textContent = 'Wiki'; $('content').replaceChildren(); $('info').textContent = ''; return; }
 
   $('info').textContent = 'Memuat…';
@@ -340,6 +341,7 @@ async function show(id, anchor = '') {
   if (data.editUrl) edit.href = data.editUrl;
   edit.textContent = data.editLabel || 'Edit di wiki';
   edit.target = edit.href.startsWith(location.origin) ? '' : '_blank';
+  $('move').hidden = !data.canMove; // DM: note HackMD → pindahkan sekali ke tracker
   const box = $('content');
   box.innerHTML = data.html; // HTML sudah dibersihkan di server (markdown-it tanpa HTML mentah)
   if (!data.data) foldHeadings(box); // halaman data sudah tersusun (kartu), tidak dilipat per judul
@@ -371,10 +373,54 @@ function route(force = false) {
   show(id, anchor);
 }
 
+// ===== DM: halaman baru & pindahkan note HackMD ke tracker (TODO 9 tahap B) =====
+const post = async (url, body) => {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return { ok: r.ok, data: await r.json().catch(() => ({})) };
+};
+function renderEditorTools() {
+  const dm = list.role === 'DM';
+  $('editorTools').hidden = !dm;
+  if (!dm) return;
+  const n = allPages().filter((p) => p.hackmd).length;
+  $('moveAll').hidden = !n;
+  $('moveAll').textContent = `Pindahkan ${n} note HackMD ke tracker`;
+}
+$('newPage').addEventListener('click', async () => {
+  const title = (window.prompt('Judul halaman baru:') || '').trim();
+  if (!title) return;
+  const folder = (window.prompt('Folder (boleh kosong; A/B = bertingkat):', (allPages().find((p) => p.id === loadedId) || {}).folder || '') || '').trim();
+  const { ok, data } = await post('/api/wiki-new', { title, folder });
+  if (!ok) { toast(data.error || 'Gagal.', 'error'); return; }
+  location.href = `/wiki-edit#${encodeURIComponent(data.id)}`;
+});
+async function movePages(body, btn) {
+  btn.disabled = true;
+  const old = btn.textContent;
+  btn.textContent = 'Memindahkan…';
+  const { ok, data } = await post('/api/wiki-move', body);
+  btn.disabled = false;
+  btn.textContent = old;
+  if (!ok) { toast(data.error || 'Gagal.', 'error'); return; }
+  toast([data.message, ...(data.errors || [])].join(' '), data.errors && data.errors.length ? 'error' : 'ok');
+  await reloadTree();
+  route(true);
+  loadIndex();
+}
+$('move').addEventListener('click', () => movePages({ id: loadedId }, $('move')));
+$('moveAll').addEventListener('click', () => {
+  if (window.confirm('Pindahkan semua note HackMD ke tracker? Isinya diambil sekali; setelah itu perubahan di HackMD tidak dibaca lagi.')) movePages({ all: true }, $('moveAll'));
+});
+async function reloadTree() {
+  const r = await fetch('/api/wiki');
+  if (r.ok) { list = await r.json(); renderNav(loadedId); renderEditorTools(); }
+}
+
 async function init() {
   const r = await fetch('/api/wiki');
   if (r.status === 401) { location.replace('/'); return; }
   list = await r.json();
+  renderEditorTools();
   $('back').href = list.role === 'DM' ? '/dm' : '/pemain';
   if (window.matchMedia('(max-width: 720px)').matches) $('tocBox').open = false; // HP: daftar isi terlipat
   const first = allPages().find((p) => !p.data) || allPages()[0];

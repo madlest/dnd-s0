@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Edit wiki</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/theme.js"></script>
+</head>
+<body class="wiki-edit-page">
+  <header class="top">
+    <div><h1 id="pageTitle">Edit wiki</h1></div>
+    <div class="top-actions">
+      <a class="button ghost" id="back" href="/wiki">Kembali ke wiki</a>
+    </div>
+  </header>
+  <main>
+    <section class="card we-head">
+      <label class="we-title-field">Judul
+        <input type="text" id="title" maxlength="80" autocomplete="off">
+      </label>
+      <div class="we-actions">
+        <span class="muted small" id="saveInfo"></span>
+        <button type="button" class="ghost" id="historyBtn" aria-expanded="false">🕘 Riwayat</button>
+        <button type="button" class="primary" id="save" disabled>Simpan</button>
+      </div>
+    </section>
+
+    <section class="card we-move" id="moveBox" hidden>
+      <p><strong>Note ini masih dibaca dari HackMD.</strong> Pindahkan sekali ke tracker supaya bisa diedit di sini. Isinya diambil versi terbaru, bagian Extra Skill dibuang, dan link HackMD lama tetap mengarah ke halaman ini. Setelah itu, perubahan di HackMD tidak dibaca lagi.</p>
+      <div class="we-move-row">
+        <a class="button ghost" id="hackmdLink" target="_blank" rel="noopener">Buka di HackMD</a>
+        <button type="button" class="primary" id="moveBtn">Pindahkan ke tracker</button>
+      </div>
+    </section>
+
+    <section class="card we-history" id="historyBox" hidden>
+      <div class="we-history-head">
+        <h2>Riwayat</h2>
+        <button type="button" class="ghost small" id="historyClose">Tutup</button>
+      </div>
+      <p class="muted small">Klik versi untuk melihat isinya di pratinjau. "Kembalikan" membuat versi baru dengan isi itu (riwayat tidak dihapus).</p>
+      <ul class="we-versions" id="versions"></ul>
+    </section>
+
+    <section class="card we-conflict" id="conflictBox" hidden>
+      <p><strong>Halaman ini sudah diubah orang lain</strong> (<span id="conflictWho"></span>) sejak kamu membukanya. Pratinjau sekarang menampilkan versi mereka; tulisanmu masih di editor.</p>
+      <div class="we-move-row">
+        <button type="button" class="ghost" id="conflictTake">Pakai versi mereka (buang tulisanku)</button>
+        <button type="button" class="ghost" id="conflictMine">Simpan tulisanku di atasnya</button>
+      </div>
+    </section>
+
+    <div class="we-tabs" role="tablist">
+      <button type="button" role="tab" class="ghost on" id="tabWrite" aria-selected="true">Tulis</button>
+      <button type="button" role="tab" class="ghost" id="tabPreview" aria-selected="false">Pratinjau</button>
+    </div>
+    <div class="we-split" id="split">
+      <section class="we-pane we-write" id="writePane">
+        <div class="we-toolbar" id="toolbar" role="toolbar" aria-label="Format teks"></div>
+        <div id="editor" class="we-editor"></div>
+        <details class="we-help">
+          <summary>Cara menulis</summary>
+          <ul>
+            <li><code>**tebal**</code>, <code>*miring*</code>, <code>==sorot==</code>, <code>## Judul bagian</code>, <code>* daftar</code></li>
+            <li>Ketik <code>[[</code> untuk link ke halaman, status, skill, item, class, bestiary, atau karakter. <code>[[Nama|teks lain]]</code> mengganti teks yang tampil; <code>[[halaman:Judul#Bagian]]</code> ke satu bagian.</li>
+            <li><code>:::spoiler Judul</code> … <code>:::</code> = bisa dibuka-tutup (mis. Boost).</li>
+            <li><code>:::dm</code> … <code>:::</code> = hanya DM yang melihat. <code>:::terkunci Nama</code> … <code>:::</code> = pemain melihat "???" sampai DM membuka "Nama".</li>
+            <li><code>{{lore:Nama}}</code> di baris sendiri = sisipkan lore (tab Data → Lore).</li>
+            <li>Ctrl+S = Simpan, Ctrl+B = tebal, Ctrl+I = miring, Ctrl+Z = urungkan.</li>
+          </ul>
+        </details>
+      </section>
+      <section class="we-pane we-preview" id="previewPane">
+        <div class="we-preview-head">
+          <span class="section-title" id="previewLabel">Pratinjau</span>
+          <button type="button" class="ghost small" id="previewBack" hidden>Kembali ke tulisanku</button>
+        </div>
+        <p class="muted small" id="previewInfo"></p>
+        <div class="wiki-content" id="preview"></div>
+      </section>
+    </div>
+  </main>
+  <div id="toast"></div>
+
+  <script src="/common.js"></script>
+  <script src="/vendor/editor.js"></script>
+  <script src="/wiki-edit.js"></script>
+</body>
+</html>

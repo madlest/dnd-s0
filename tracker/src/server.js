@@ -70,7 +70,10 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'same-origin');
   next();
 });
-app.use(express.json({ limit: '10kb' }));
+// Isi halaman wiki (editor) boleh besar; jalur lain tetap kecil.
+const BIG_BODY = new Set(['/api/wiki-save', '/api/wiki-preview']);
+const smallJson = express.json({ limit: '10kb' });
+app.use((req, res, next) => (BIG_BODY.has(req.path) ? next() : smallJson(req, res, next)));
 
 // ===== Cookie sederhana =====
 function readCookie(header, name) {
@@ -187,6 +190,22 @@ app.get('/api/wiki/:id', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.status(p.status).json(p);
 });
+
+// ===== Editor wiki (TODO 9 tahap B): isi halaman di tracker + riwayat =====
+/** Nama penulis di riwayat: nama di kode akses, atau peran. */
+const authorOf = (user) => (user.name ? `${user.name}` : user.role);
+require('./wiki-edit-api').mount({
+  app,
+  editorOf(req, res) {
+    const user = whoIs(readCookie(req.headers.cookie, COOKIE_NAME));
+    if (!user || user.role !== 'DM') { res.status(user ? 403 : 401).json({ error: user ? 'Hanya DM yang bisa mengedit wiki.' : 'Belum login.' }); return null; }
+    const viewer = wikiViewer(user);
+    if (!viewer) { res.status(404).json({ error: 'Campaign ini belum punya dunia.' }); return null; }
+    return { user, viewer, author: authorOf(user) };
+  },
+  changed: (worldId) => broadcastWorld(worldId),
+});
+app.get('/wiki-edit', (req, res) => res.sendFile(path.join(PUBLIC, 'wiki-edit.html')));
 
 // DM membuka / mengunci lagi bagian wiki dari halaman wiki (sama dengan aksi socket "wikiUnlock").
 app.post('/api/wiki-unlock', (req, res) => {

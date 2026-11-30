@@ -1,0 +1,161 @@
+// editor-src.js — editor markdown wiki (CodeMirror 6). Dibundel jadi public/vendor/editor.js:
+//   npm run build:editor   (esbuild; hasilnya ikut di-commit, jadi server & Docker tidak butuh esbuild)
+// Dipakai public/wiki-edit.js lewat global window.WikiEditor.
+import { EditorView, keymap, placeholder as phExt, drawSelection, highlightActiveLine } from '@codemirror/view';
+import { EditorState, EditorSelection } from '@codemirror/state';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { markdown } from '@codemirror/lang-markdown';
+import { syntaxHighlighting, HighlightStyle } from '@codemirror/language';
+import { autocompletion, completionKeymap, startCompletion } from '@codemirror/autocomplete';
+import { tags as t } from '@lezer/highlight';
+
+// Warna dari variabel CSS tracker (tema terang & gelap ikut).
+const theme = EditorView.theme({
+  '&': { color: 'var(--text)', backgroundColor: 'var(--panel-2)', border: '1px solid var(--border)', borderRadius: '8px', fontSize: '15px' },
+  '&.cm-focused': { outline: '2px solid color-mix(in srgb, var(--accent) 60%, transparent)' },
+  '.cm-content': { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', padding: '10px 0', caretColor: 'var(--accent)' },
+  '.cm-line': { padding: '0 12px' },
+  '.cm-scroller': { lineHeight: '1.55' },
+  '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--accent) 6%, transparent)' },
+  '&.cm-focused .cm-cursor': { borderLeftColor: 'var(--accent)' },
+  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: 'color-mix(in srgb, var(--accent) 30%, transparent) !important' },
+  '.cm-placeholder': { color: 'var(--faint)' },
+  '.cm-tooltip': { backgroundColor: 'var(--panel)', border: '1px solid var(--border)', borderRadius: '8px', color: 'var(--text)' },
+  '.cm-tooltip-autocomplete > ul > li': { padding: '4px 10px' },
+  '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--panel-3)', color: 'var(--accent)' },
+  '.cm-completionDetail': { color: 'var(--muted)', fontStyle: 'normal', marginLeft: '8px' },
+});
+const hl = HighlightStyle.define([
+  { tag: t.heading, fontWeight: '700', color: 'var(--accent)' },
+  { tag: t.strong, fontWeight: '700' },
+  { tag: t.emphasis, fontStyle: 'italic' },
+  { tag: t.strikethrough, textDecoration: 'line-through' },
+  { tag: [t.link, t.url], color: 'var(--mp)' },
+  { tag: t.monospace, color: 'var(--ok)' },
+  { tag: [t.processingInstruction, t.meta, t.contentSeparator], color: 'var(--muted)' },
+  { tag: t.quote, color: 'var(--muted)', fontStyle: 'italic' },
+  { tag: t.list, color: 'var(--accent)' },
+]);
+
+/**
+ * Saran "[[": ketik [[ lalu nama → daftar halaman, status, skill, item, class… (dari opts.links()).
+ * Pilihan menulis [[jenis:Nama]] (jenis dipakai supaya nama yang sama di dua jenis tidak tertukar).
+ */
+function linkSource(getLinks) {
+  return async (ctx) => {
+    const m = ctx.matchBefore(/\[\[[^\]\n]{0,60}/);
+    if (!m) return null;
+    const links = await getLinks();
+    const after = ctx.state.sliceDoc(ctx.pos, ctx.pos + 2);
+    return {
+      from: m.from + 2,
+      to: after === ']]' ? ctx.pos + 2 : ctx.pos,
+      options: links.map((l) => ({ label: l.label, detail: l.kind, apply: `${l.ref}]]`, type: 'text' })),
+      validFor: /^[^\]\n]*$/,
+    };
+  };
+}
+
+function create(parent, opts = {}) {
+  const view = new EditorView({
+    parent,
+    state: EditorState.create({
+      doc: opts.doc || '',
+      extensions: [
+        history(),
+        drawSelection(),
+        highlightActiveLine(),
+        EditorView.lineWrapping,
+        markdown(),
+        syntaxHighlighting(hl),
+        theme,
+        phExt(opts.placeholder || ''),
+        autocompletion({ override: [linkSource(opts.links || (async () => []))], activateOnTyping: true }),
+        keymap.of([
+          { key: 'Mod-b', run: () => (wrap('**', '**', 'teks tebal'), true) },
+          { key: 'Mod-i', run: () => (wrap('*', '*', 'teks miring'), true) },
+          { key: 'Mod-s', run: () => { if (opts.onSave) opts.onSave(); return true; } },
+          ...completionKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab,
+        ]),
+        EditorView.updateListener.of((u) => { if (u.docChanged && opts.onChange) opts.onChange(); }),
+      ],
+    }),
+  });
+
+  /** Bungkus teks terpilih (kosong = contoh teks yang langsung terpilih). Satu langkah Undo. */
+  function wrap(before, after, sample = '') {
+    const tr = view.state.changeByRange((r) => {
+      const text = view.state.sliceDoc(r.from, r.to) || sample;
+      return {
+        changes: { from: r.from, to: r.to, insert: before + text + after },
+        range: EditorSelection.range(r.from + before.length, r.from + before.length + text.length),
+      };
+    });
+    view.dispatch(view.state.update(tr, { scrollIntoView: true, userEvent: 'input' }));
+    view.focus();
+  }
+  /** Awali tiap baris terpilih (mis. "## ", "* "). */
+  function prefixLines(prefix) {
+    const { state } = view;
+    const changes = [];
+    const seen = new Set();
+    for (const r of state.selection.ranges) {
+      for (let pos = r.from; pos <= r.to;) {
+        const line = state.doc.lineAt(pos);
+        if (!seen.has(line.number)) {
+          seen.add(line.number);
+          const cur = /^(#{1,6} |\* |- |\d+\. |> )/.exec(line.text);
+          changes.push({ from: line.from, to: line.from + (cur ? cur[0].length : 0), insert: cur && cur[0] === prefix ? '' : prefix });
+        }
+        pos = line.to + 1;
+      }
+    }
+    view.dispatch({ changes, userEvent: 'input' });
+    view.focus();
+  }
+  /**
+   * Sisipkan blok di baris sendiri, mis. ":::dm\n…\n:::". Teks terpilih jadi isinya; kalau kosong, "sample" terpilih.
+   */
+  function block(open, close, sample = '') {
+    const tr = view.state.changeByRange((r) => {
+      const line = view.state.doc.lineAt(r.from);
+      const pre = r.from === line.from ? '' : '\n';
+      const inner = view.state.sliceDoc(r.from, r.to) || sample;
+      const head = `${pre}${open}\n`;
+      return {
+        changes: { from: r.from, to: r.to, insert: `${head}${inner}\n${close}\n` },
+        range: EditorSelection.range(r.from + head.length, r.from + head.length + inner.length),
+      };
+    });
+    view.dispatch(view.state.update(tr, { scrollIntoView: true, userEvent: 'input' }));
+    view.focus();
+  }
+  function insertLink() {
+    const r = view.state.selection.main;
+    const text = view.state.sliceDoc(r.from, r.to);
+    view.dispatch({ changes: { from: r.from, to: r.to, insert: `[[${text}` }, selection: { anchor: r.from + 2 + text.length }, userEvent: 'input' });
+    view.focus();
+    startCompletion(view);
+  }
+  /** Gulir & taruh kursor di baris pertama yang cocok (mis. judul bagian). */
+  function goToLine(test) {
+    for (let n = 1; n <= view.state.doc.lines; n++) {
+      const line = view.state.doc.line(n);
+      if (test(line.text)) {
+        view.dispatch({ selection: { anchor: line.from }, effects: EditorView.scrollIntoView(line.from, { y: 'start', yMargin: 40 }) });
+        return true;
+      }
+    }
+    return false;
+  }
+
+  return {
+    view,
+    getText: () => view.state.doc.toString(),
+    setText: (s) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: s } }),
+    wrap, prefixLines, block, insertLink, goToLine,
+    focus: () => view.focus(),
+  };
+}
+
+window.WikiEditor = { create };

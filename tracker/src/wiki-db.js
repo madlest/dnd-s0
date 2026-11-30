@@ -46,7 +46,28 @@ db.exec(`
     created_at  TEXT NOT NULL DEFAULT (datetime('now'))
   );
   CREATE UNIQUE INDEX IF NOT EXISTS wiki_unlocks_one ON wiki_unlocks (world_id, IFNULL(campaign_id, 0), IFNULL(char_id, ''), lock_key);
+  -- Riwayat isi (TODO 9 tahap B, keputusan 2026-11-30): setiap Simpan = satu versi. doc = "page:<id wiki_pages>"
+  -- atau "classlist:<id dunia>" (note Class Lists yang disimpan di tracker).
+  CREATE TABLE IF NOT EXISTS wiki_revisions (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    doc        TEXT NOT NULL,
+    version    INTEGER NOT NULL,
+    title      TEXT NOT NULL DEFAULT '',
+    body       TEXT NOT NULL,
+    author     TEXT NOT NULL DEFAULT '',
+    note       TEXT NOT NULL DEFAULT '',            -- mis. "Dipindah dari HackMD", "Dikembalikan ke versi 3"
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (doc, version)
+  );
 `);
+// Isi note di tracker (TODO 9 tahap B). body_md kosong (NULL) = isi masih diambil dari HackMD (link pertama).
+function addCol(table, column, def) {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${def}`);
+}
+addCol('wiki_pages', 'body_md', 'TEXT');
+addCol('wiki_pages', 'version', 'INTEGER NOT NULL DEFAULT 0');
+addCol('wiki_pages', 'updated_at', 'TEXT');
+addCol('wiki_pages', 'updated_by', "TEXT NOT NULL DEFAULT ''");
 
 const q = {
   all: db.prepare('SELECT * FROM wiki_pages WHERE world_id = ? ORDER BY sort, title COLLATE NOCASE'),
@@ -58,6 +79,13 @@ const q = {
   update: db.prepare(`UPDATE wiki_pages SET campaign_id = @campaign_id, note_id = @note_id, title = @title, links = @links, folder = @folder,
     sort = @sort, visibility = @visibility WHERE id = @id`),
   del: db.prepare('DELETE FROM wiki_pages WHERE id = ?'),
+  body: db.prepare(`UPDATE wiki_pages SET title = @title, body_md = @body, version = @version, updated_at = datetime('now'), updated_by = @author
+    WHERE id = @id AND version = @base`),
+  revAdd: db.prepare('INSERT INTO wiki_revisions (doc, version, title, body, author, note) VALUES (?, ?, ?, ?, ?, ?)'),
+  revList: db.prepare('SELECT id, version, title, author, note, created_at, length(body) AS size FROM wiki_revisions WHERE doc = ? ORDER BY version DESC LIMIT 200'),
+  revOne: db.prepare('SELECT * FROM wiki_revisions WHERE doc = ? AND version = ?'),
+  revLast: db.prepare('SELECT * FROM wiki_revisions WHERE doc = ? ORDER BY version DESC LIMIT 1'),
+  revDelDoc: db.prepare('DELETE FROM wiki_revisions WHERE doc = ?'),
   lore: db.prepare('SELECT * FROM wiki_lore WHERE world_id = ? ORDER BY name COLLATE NOCASE'),
   loreOne: db.prepare('SELECT * FROM wiki_lore WHERE id = ?'),
   loreByName: db.prepare('SELECT * FROM wiki_lore WHERE world_id = ? AND name = ? COLLATE NOCASE'),
@@ -127,10 +155,12 @@ const noteKey = (noteId) => `n:${noteId}`;
 function pageOut(r) {
   const links = splitLinks(r.links);
   const ref = noteRef(links[0]) || {};
+  const stored = r.body_md != null; // isi di tracker (bukan HackMD lagi)
   return {
     id: r.id, noteId: r.note_id, title: r.title, links, link: links[0] || '', folder: r.folder, sort: r.sort,
     visibility: r.visibility, campaignId: r.campaign_id, campaign: campName(r.campaign_id),
-    src: ref.src || null, edit: ref.edit || null, aliases: links.map((l) => noteRef(l)?.url).filter(Boolean),
+    src: stored ? null : ref.src || null, edit: stored ? null : ref.edit || null, aliases: links.map((l) => noteRef(l)?.url).filter(Boolean),
+    stored, version: r.version, updatedAt: r.updated_at || null, updatedBy: r.updated_by || '',
   };
 }
 
@@ -215,21 +245,28 @@ function pageRow(worldId, values, cur) {
   const v = pickCols(values, COLS);
   const has = (k) => k in v;
   let links = cur ? splitLinks(cur.links) : [];
+  // Halaman tracker (isi di database): link boleh kosong; link lama HackMD tetap dipakai sebagai alias
+  // (link "hackmd.io/…" di note lain tetap mengarah ke halaman ini). Note baru tanpa link = halaman tracker.
+  const native = cur ? cur.body_md != null : !String(Array.isArray(v.links) ? v.links.join('') : v.links ?? '').trim();
   if (has('links') || !cur) {
-    links = splitLinks(txt(Array.isArray(v.links) ? v.links.join('\n') : v.links, 1000, 'Link', true));
+    links = splitLinks(txt(Array.isArray(v.links) ? v.links.join('\n') : v.links, 1000, 'Link', !native));
     if (links.length > 5) throw new DefError('Maks. 5 link per note.');
     for (const l of links) {
       const ref = noteRef(l);
       if (!ref || !ref.src) throw new DefError(`Link "${l.slice(0, 80)}" bukan alamat note HackMD (contoh: https://hackmd.io/@tim/NamaNote).`);
     }
   }
-  const main = noteRef(links[0]);
+  const main = links.length ? noteRef(links[0]) : null;
+  const title = has('title') || !cur ? txt(v.title, 80, 'Judul', native) || main?.id : cur.title;
+  // Alamat halaman (/wiki#<id>) tidak berubah setelah isinya pindah ke tracker.
+  const noteId = cur && native ? cur.note_id : main ? main.id : freeNoteId(worldId, title);
   const folder = has('folder') ? txt(v.folder, 120, 'Folder').split('/').map((x) => x.trim()).filter(Boolean).join('/') : cur?.folder ?? '';
   return {
     world_id: worldId,
-    note_id: main.id,
-    title: has('title') || !cur ? txt(v.title, 80, 'Judul') || main.id : cur.title,
+    note_id: noteId,
+    title,
     links: links.map((l) => noteRef(l).url).join('\n'),
+    native,
     folder,
     sort: has('sort') ? int(v.sort, 0, 99999, 'Urutan', 9999) : cur?.sort ?? 9999,
     campaign_id: has('campaign') ? campaignOf(worldId, v.campaign) : cur?.campaign_id ?? null,
@@ -246,11 +283,15 @@ function save(worldId, values, id) {
   if (dup && dup.id !== cur?.id) throw new DefError(`Note itu sudah ada di daftar wiki ("${dup.title}").`);
   return db.transaction(() => {
     let pid;
+    const { native, ...row } = out;
     if (cur) {
-      q.update.run({ ...out, id: cur.id });
+      q.update.run({ ...row, id: cur.id });
       pid = cur.id;
       if (cur.note_id !== out.note_id) q.unlockRename.run(noteKey(out.note_id), worldId, noteKey(cur.note_id));
-    } else pid = q.insert.run(out).lastInsertRowid;
+    } else {
+      pid = q.insert.run(row).lastInsertRowid;
+      if (native) q.body.run({ id: pid, title: row.title, body: '', version: 0, base: 0, author: '' }); // isi kosong, versi 0
+    }
     return { id: pid, created: !cur, name: out.title };
   })();
 }
@@ -260,10 +301,73 @@ function remove(worldId, id) {
   if (!cur || cur.world_id !== worldId) throw new DefError('Note wiki tidak ditemukan.');
   db.transaction(() => {
     q.unlockDelKey.run(worldId, noteKey(cur.note_id));
+    q.revDelDoc.run(`page:${cur.id}`);
     q.del.run(cur.id);
   })();
   return cur.title;
 }
+
+/** Id alamat untuk halaman tracker baru: dari judul ("Kota Hilang" → "kota-hilang"), dibuat unik di dunia ini. */
+function freeNoteId(worldId, title) {
+  const base = String(title || 'halaman').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'halaman';
+  // Jangan bentrok dengan halaman buatan tracker (panduan, class-…, karakter-…, dll.).
+  const reserved = /^(panduan|extra-skill-terbuka|class|skill|item|status|bestiary|karakter)(-|$)/;
+  let id = reserved.test(base) ? `catatan-${base}` : base;
+  for (let n = 2; q.byNote.get(worldId, id); n++) id = `${base}-${n}`;
+  return id;
+}
+
+// ===== Isi halaman di tracker + riwayat (TODO 9 tahap B) =====
+
+/** Bentrok: halaman sudah disimpan orang lain sejak dibuka. Membawa versi terbaru supaya editor bisa menunjukkannya. */
+class ConflictError extends DefError {
+  constructor(current) { super('Halaman ini sudah diubah orang lain sejak kamu membukanya. Salin tulisanmu, muat ulang, lalu gabungkan.'); this.current = current; }
+}
+
+const pageDoc = (id) => `page:${id}`;
+
+/** Isi markdown halaman tracker untuk editor (DM). */
+function source(worldId, id) {
+  const r = q.one.get(Number(id));
+  if (!r || r.world_id !== worldId) throw new DefError('Note wiki tidak ditemukan.');
+  return { ...pageOut(r), body: r.body_md };
+}
+
+/**
+ * Simpan isi halaman (judul + markdown) = versi baru. base = versi yang dibuka editor; beda = ConflictError.
+ * Note HackMD juga bisa langsung diisi (pindah ke tracker): base 0, note: "Dipindah dari HackMD".
+ */
+function saveBody(worldId, id, { title, body, base, note = '' }, author) {
+  const r = q.one.get(Number(id));
+  if (!r || r.world_id !== worldId) throw new DefError('Note wiki tidak ditemukan.');
+  const t = txt(title ?? r.title, 80, 'Judul', true);
+  const b = String(body ?? '');
+  if (b.length > 500000) throw new DefError('Isi terlalu panjang (maks. 500.000 huruf).');
+  const want = Number(base ?? r.version);
+  if (want !== r.version) throw new ConflictError({ version: r.version, title: r.title, body: r.body_md ?? '', updatedBy: r.updated_by, updatedAt: r.updated_at });
+  if (r.body_md === b && r.title === t) return { version: r.version, unchanged: true };
+  const version = r.version + 1;
+  const who = String(author || '').slice(0, 60);
+  db.transaction(() => {
+    if (!q.body.run({ id: r.id, title: t, body: b, version, base: r.version, author: who }).changes) {
+      throw new ConflictError({ version: r.version, title: r.title, body: r.body_md ?? '' });
+    }
+    q.revAdd.run(pageDoc(r.id), version, t, b, who, String(note).slice(0, 120));
+  })();
+  return { version, unchanged: false };
+}
+
+/** Daftar versi (tanpa isi) satu dokumen. */
+const history = (doc) => q.revList.all(doc).map((x) => ({ version: x.version, title: x.title, author: x.author, note: x.note, at: x.created_at, size: x.size }));
+const revision = (doc, version) => q.revOne.get(doc, Number(version)) || null;
+
+/** Kembalikan halaman ke isi versi lama (jadi versi baru; riwayat tidak dihapus). */
+function restore(worldId, id, version, base, author) {
+  const rev = revision(pageDoc(Number(id)), version);
+  if (!rev) throw new DefError('Versi itu tidak ada.');
+  return saveBody(worldId, id, { title: rev.title, body: rev.body, base, note: `Dikembalikan ke versi ${rev.version}` }, author);
+}
+
 
 /** Impor CSV: dicocokkan dengan link note (sel kosong = tidak diubah untuk note yang sudah ada). */
 function importRows(worldId, rows) {
@@ -394,6 +498,6 @@ function importLegacy(worldId, legacy) {
 }
 
 module.exports = {
-  q, noteRef, noteIdFrom, list, loreList, hasPages, pagesFor, openKeys, loreByName, unlockState, setUnlocked, lockKey, noteKey,
+  q, ConflictError, pageDoc, source, saveBody, history, revision, restore, freeNoteId, noteRef, noteIdFrom, list, loreList, hasPages, pagesFor, openKeys, loreByName, unlockState, setUnlocked, lockKey, noteKey,
   save, remove, importRows, saveLore, removeLore, importLore, HEADERS, LORE_HEADERS, exportRows, exportLore, importLegacy, VIS_OUT,
 };

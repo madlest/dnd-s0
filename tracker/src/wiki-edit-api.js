@@ -1,0 +1,138 @@
+// wiki-edit-api.js — API editor wiki di tracker (TODO 9 tahap B): isi halaman di database + riwayat versi.
+//
+//   GET  /api/wiki-src/:id            isi markdown halaman untuk editor
+//   POST /api/wiki-save               { id, title, body, base }  → versi baru (base ≠ versi sekarang = 409 bentrok)
+//   POST /api/wiki-preview            { id?, body }               → HTML seperti halaman wiki (tampilan DM)
+//   GET  /api/wiki-history/:id        daftar versi;  /api/wiki-history/:id/:version = isi satu versi
+//   POST /api/wiki-restore            { id, version, base }       → kembalikan ke versi lama (jadi versi baru)
+//   POST /api/wiki-move               { id } | { all: true }       → pindahkan isi note HackMD ke tracker (sekali)
+//   POST /api/wiki-new                { title, folder }            → halaman tracker baru (kosong)
+//   GET  /api/wiki-links              tujuan link [[…]] untuk saran di editor
+//
+// Hanya penyunting (DM; Admin di tahap B4) — dicek di setiap request lewat editorOf().
+// id = id alamat halaman (/wiki#<id>), sama seperti /api/wiki/:id.
+const express = require('express');
+const wiki = require('./wiki');
+const wikiDb = require('./wiki-db');
+const { DefError } = require('./defs');
+const { noteWithoutExtra } = require('./classlist-export');
+
+/**
+ * @param {object} deps
+ * @param {import('express').Express} deps.app
+ * @param {(req, res) => ({ user, viewer, author } | null)} deps.editorOf penyunting + penonton wiki-nya, atau null (sudah dibalas)
+ * @param {(worldId: number) => void} deps.changed dipanggil setelah isi berubah (kirim ulang state DM)
+ */
+function mount({ app, editorOf, changed }) {
+  const big = express.json({ limit: '1mb' }); // isi halaman bisa panjang (Class Lists ± 100 KB)
+
+  const pageOf = (viewer, id) => {
+    const p = wikiDb.list(viewer.worldId).find((x) => x.noteId === String(id) && (viewer.admin || x.campaignId == null || x.campaignId === viewer.campaignId));
+    if (!p) throw new DefError('Catatan ini tidak ada di daftar wiki (atau bukan halaman yang bisa diedit).');
+    return p;
+  };
+  const fail = (res, err) => {
+    if (err instanceof wikiDb.ConflictError) return res.status(409).json({ error: err.message, current: err.current });
+    if (err instanceof DefError) return res.status(400).json({ error: err.message });
+    console.error(err);
+    return res.status(500).json({ error: 'Terjadi kesalahan di server.' });
+  };
+  /** Bungkus handler: cek penyunting, tanpa cache, galat → JSON. */
+  const route = (fn) => async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const ed = editorOf(req, res);
+    if (!ed) return;
+    try { await fn(req, res, ed); } catch (err) { fail(res, err); }
+  };
+
+  app.get('/api/wiki-src/:id', route((req, res, { viewer }) => {
+    const p = pageOf(viewer, req.params.id);
+    const src = wikiDb.source(viewer.worldId, p.id);
+    res.json({ id: p.noteId, title: src.title, body: src.body ?? '', stored: src.stored, version: src.version,
+      folder: src.folder, visibility: src.visibility, campaign: src.campaign || null, updatedBy: src.updatedBy, updatedAt: src.updatedAt, hackmd: src.links[0] || null });
+  }));
+
+  app.post('/api/wiki-save', big, route((req, res, { viewer, author }) => {
+    const b = req.body || {};
+    const p = pageOf(viewer, b.id);
+    if (!p.stored) throw new DefError('Note ini masih di HackMD. Tekan "Pindahkan ke tracker" dulu.');
+    const r = wikiDb.saveBody(viewer.worldId, p.id, { title: b.title, body: b.body, base: b.base }, author);
+    res.json({ ok: true, ...r });
+    if (!r.unchanged) changed(viewer.worldId);
+  }));
+
+  app.post('/api/wiki-preview', big, route((req, res, { viewer }) => {
+    const b = req.body || {};
+    const body = String(b.body ?? '');
+    if (body.length > 500000) throw new DefError('Isi terlalu panjang.');
+    const map = new Map();
+    for (const p of wikiDb.pagesFor(viewer)) for (const a of p.aliases || []) map.set(a, p.noteId);
+    const out = wiki.render(body, { map, self: b.id ? String(b.id) : null }, wiki.renderView(viewer));
+    res.json({ html: out.html, toc: out.toc, unresolved: out.unresolved, tags: wiki.parseTags(body) });
+  }));
+
+  app.get('/api/wiki-history/:id', route((req, res, { viewer }) => {
+    const p = pageOf(viewer, req.params.id);
+    res.json({ versions: wikiDb.history(wikiDb.pageDoc(p.id)) });
+  }));
+  app.get('/api/wiki-history/:id/:version', route((req, res, { viewer }) => {
+    const p = pageOf(viewer, req.params.id);
+    const r = wikiDb.revision(wikiDb.pageDoc(p.id), req.params.version);
+    if (!r) throw new DefError('Versi itu tidak ada.');
+    res.json({ version: r.version, title: r.title, body: r.body, author: r.author, note: r.note, at: r.created_at });
+  }));
+  app.post('/api/wiki-restore', route((req, res, { viewer, author }) => {
+    const b = req.body || {};
+    const p = pageOf(viewer, b.id);
+    const r = wikiDb.restore(viewer.worldId, p.id, b.version, b.base, author);
+    res.json({ ok: true, ...r });
+    changed(viewer.worldId);
+  }));
+
+  // Pindahkan isi note HackMD ke tracker: diambil sekali (versi terbaru), bagian Extra Skill dibuang (spoiler, tidak
+  // boleh ada di wiki), lalu jadi versi 1. Link HackMD-nya tetap disimpan sebagai alias (link lama tetap mengarah ke sini).
+  app.post('/api/wiki-move', route(async (req, res, { viewer, author }) => {
+    const b = req.body || {};
+    const list = b.all ? wikiDb.list(viewer.worldId).filter((p) => !p.stored && p.src && (viewer.admin || p.campaignId == null || p.campaignId === viewer.campaignId)) : [pageOf(viewer, b.id)];
+    const done = [];
+    const errors = [];
+    for (const p of list) {
+      if (p.stored) { errors.push(`${p.title}: sudah di tracker.`); continue; }
+      try {
+        const text = noteWithoutExtra(await wiki.fetchFresh(p));
+        wikiDb.saveBody(viewer.worldId, p.id, { title: p.title, body: text, base: p.version, note: 'Dipindah dari HackMD' }, author);
+        done.push(p.title);
+      } catch (err) {
+        if (err instanceof wikiDb.ConflictError) errors.push(`${p.title}: sedang diubah, coba lagi.`);
+        else errors.push(`${p.title}: ${err.message}`);
+      }
+    }
+    if (done.length) changed(viewer.worldId);
+    if (!b.all && errors.length) return res.status(400).json({ error: errors[0] });
+    res.json({ ok: true, moved: done, errors, message: done.length ? `Dipindah ke tracker: ${done.join(', ')}.` : 'Tidak ada note yang dipindah.' });
+  }));
+
+  app.post('/api/wiki-new', route((req, res, { viewer }) => {
+    const b = req.body || {};
+    const r = wikiDb.save(viewer.worldId, { title: b.title, folder: b.folder || '', linksText: '', campaignId: '', visibility: 'semua' }, null);
+    const p = wikiDb.list(viewer.worldId).find((x) => x.id === r.id);
+    res.json({ ok: true, id: p.noteId });
+    changed(viewer.worldId);
+  }));
+
+  app.get('/api/wiki-links', route((req, res, { viewer }) => {
+    // Nama yang sama di dua jenis: tulis jenisnya ([[status:Stun]]); skill kembar antar-class: "Nama (Class)".
+    const all = wiki.linkTargets(viewer);
+    const count = new Map();
+    for (const t of all) count.set(t.name.toLowerCase(), (count.get(t.name.toLowerCase()) || 0) + 1);
+    const skillCount = new Map();
+    for (const t of all) if (t.kind === 'skill') skillCount.set(t.name.toLowerCase(), (skillCount.get(t.name.toLowerCase()) || 0) + 1);
+    res.json({ links: all.map((t) => {
+      const name = t.kind === 'skill' && skillCount.get(t.name.toLowerCase()) > 1 ? `${t.name} (${t.detail})` : t.name;
+      const ref = count.get(t.name.toLowerCase()) > 1 || t.kind !== 'halaman' && /[:#|]/.test(t.name) ? `${t.kind}:${name}` : name;
+      return { label: name, kind: t.kind === 'skill' && t.detail ? `skill · ${t.detail}` : t.kind, ref };
+    }) });
+  }));
+}
+
+module.exports = { mount };

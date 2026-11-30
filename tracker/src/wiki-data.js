@@ -397,4 +397,24 @@ function charPage(c, d, md) {
   };
 }
 
-module.exports = { pages, build, linkStatuses, slotShort, CLASS_INDEX, SKILL_INDEX, CHAR_PREFIX };
+/**
+ * Tujuan link [[…]] dari data dunia ini yang boleh dilihat penonton ini (lihat wiki.js linkTargets).
+ * @returns {{ kind, name, href, tip? }[]} href tanpa "/wiki#"
+ */
+function targets(viewer, chars = []) {
+  const out = [];
+  const d = load(viewer.worldId);
+  const statuses = viewer.worldId == null ? [] : defs.statuses(viewer.worldId);
+  for (const s of statuses) {
+    out.push({ kind: 'status', name: s.name, href: `status/${encodeURIComponent(hid(s.name))}`, cls: `stl ${groupCls(s.category)}`,
+      tip: [s.category ? `${s.name} · ${s.category}` : s.name, s.desc].filter(Boolean).join('\n') });
+  }
+  for (const s of d.skills) out.push({ kind: 'skill', name: s.name, detail: s.cls, href: `${CLASS_PREFIX}${slugOf(s.cls)}/${encodeURIComponent(hid(s.name))}` });
+  for (const it of itemsFor(viewer)) out.push({ kind: 'item', name: it.name, href: `item/${encodeURIComponent(hid(it.name))}` });
+  for (const c of d.classes) out.push({ kind: 'class', name: c.name, href: `${CLASS_PREFIX}${slugOf(c.name)}` });
+  for (const b of bestiaryFor(viewer)) out.push({ kind: 'bestiary', name: b.name, href: `bestiary/${encodeURIComponent(hid(b.name))}` });
+  for (const c of chars) out.push({ kind: 'karakter', name: c.title, href: c.id });
+  return out;
+}
+
+module.exports = { pages, build, targets, linkStatuses, slotShort, hid, CLASS_INDEX, SKILL_INDEX, CHAR_PREFIX };

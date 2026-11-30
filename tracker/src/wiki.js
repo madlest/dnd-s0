@@ -126,7 +126,7 @@ function containerPlugin(mdi) {
  * @param {object} view { dm, open: Set kunci terbuka, lore(nama) → { body, visibility } | null }
  * @param {Set<string>} locks nama blok terkunci yang ditemui (diisi; untuk tombol buka DM)
  */
-function preprocess(text, nonce, view = {}, locks = new Set()) {
+function preprocess(text, nonce, view = {}, locks = new Set(), wikiLinks = []) {
   let inFence = false;
   let inStyle = false;
   let inComment = false; // di dalam komentar HTML <!-- ... --> (HackMD menyembunyikannya)
@@ -191,10 +191,58 @@ function preprocess(text, nonce, view = {}, locks = new Set()) {
       if (/^\s*\{%\s*hackmd\b.*%\}\s*$/i.test(line)) continue;
       // [TOC] ala HackMD → paragraf sendiri berisi token (jadi tempat daftar isi setelah diubah ke HTML).
       if (/^\s*\[toc\]\s*$/i.test(line)) { out.push('', `TOC${nonce}X`, ''); continue; }
-      out.push(line.replace(/==(?=\S)((?:[^=\n]|=(?!=))*?\S)==/g, `MK${nonce}O$1MK${nonce}C`));
+      out.push(wikiLinkTokens(line, nonce, wikiLinks).replace(/==(?=\S)((?:[^=\n]|=(?!=))*?\S)==/g, `MK${nonce}O$1MK${nonce}C`));
     } else out.push(line);
   }
   return out.join('\n');
+}
+
+/**
+ * Link wiki [[…]] (ditulis lewat editor tracker, ketik "[["): [[Nama]], [[jenis:Nama]], [[Nama|teks tampil]],
+ * [[halaman:Judul#Bagian]], [[skill:Nama (Class)]]. Diganti token dulu (di luar `kode`), jadi <a> setelah markdown.
+ */
+function wikiLinkTokens(line, nonce, out) {
+  if (!line.includes('[[')) return line;
+  return line.split(/(`+[^`]*`+)/).map((part, i) => (i % 2 ? part : part.replace(/\[\[([^[\]\n|]{1,120})(?:\|([^[\]\n]{1,120}))?\]\]/g, (all, ref, label) => {
+    out.push({ ref: ref.trim(), label: (label || '').trim() });
+    return `WL${nonce}N${out.length - 1}E`;
+  }))).join('');
+}
+
+const LINK_KINDS = { halaman: 'halaman', page: 'halaman', note: 'halaman', catatan: 'halaman', status: 'status', skill: 'skill', item: 'item',
+  class: 'class', bestiary: 'bestiary', musuh: 'bestiary', karakter: 'karakter', char: 'karakter' };
+const norm = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+// Urutan kalau jenis tidak ditulis: halaman dulu, lalu data.
+const KIND_ORDER = ['halaman', 'status', 'skill', 'item', 'class', 'bestiary', 'karakter'];
+
+/** Semua tujuan link yang boleh dilihat penonton ini: { kind, name, href (tanpa /wiki#), detail?, cls?, tip? }. */
+function linkTargets(viewer) {
+  const { pages, ex, chars, guide } = viewOf(viewer);
+  const out = [{ kind: 'halaman', name: guide.title, href: guide.id }];
+  for (const p of pages) out.push({ kind: 'halaman', name: p.title, href: encodeURIComponent(p.noteId) });
+  if (ex) out.push({ kind: 'halaman', name: ex.title, href: ex.id });
+  try { out.push(...wikiData.targets(viewer, chars)); } catch (err) { console.warn('[wiki] tujuan link data tidak terbaca:', err.message); }
+  return out;
+}
+
+/** Cari tujuan [[ref]] di daftar. null = tidak ada / tidak boleh dilihat penonton ini. */
+function findLink(targets, ref) {
+  let kind = null;
+  let name = ref;
+  const m = /^([a-z]+)\s*:\s*(.+)$/i.exec(ref);
+  if (m && LINK_KINDS[m[1].toLowerCase()]) { kind = LINK_KINDS[m[1].toLowerCase()]; name = m[2]; }
+  let anchor = '';
+  const h = name.indexOf('#');
+  if (h >= 0 && (!kind || kind === 'halaman')) { anchor = name.slice(h + 1).trim(); name = name.slice(0, h); }
+  let cls = null;
+  const c = /^(.*?)\s*\(([^()]+)\)\s*$/.exec(name);
+  const want = norm(name);
+  for (const k of kind ? [kind] : KIND_ORDER) {
+    let hit = targets.find((x) => x.kind === k && norm(x.name) === want);
+    if (!hit && c && k === 'skill') { cls = norm(c[2]); hit = targets.find((x) => x.kind === k && norm(x.name) === norm(c[1]) && norm(x.detail) === cls); }
+    if (hit) return { ...hit, href: anchor ? `${hit.href}/${encodeURIComponent(hackmdSlug(anchor))}` : hit.href, anchor };
+  }
+  return null;
 }
 
 const key = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -251,7 +299,8 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 function render(source, links = {}, view = {}) {
   const nonce = crypto.randomBytes(4).toString('hex');
   const locks = new Set();
-  const text = preprocess(String(source).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, ''), nonce, view, locks); // buang metadata YAML
+  const wl = [];
+  const text = preprocess(String(source).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, ''), nonce, view, locks, wl); // buang metadata YAML
 
   // Penanda diganti token dulu, lalu token diganti <span> setelah markdown diubah jadi HTML.
   // Editor kadang menulis "\{\{...\}\}", jadi garis miring terbalik diabaikan.
@@ -266,6 +315,7 @@ function render(source, links = {}, view = {}) {
     headings: [],
     // Teks heading untuk id & daftar isi: tanda ==mark== dibuang, penanda diganti nilainya.
     clean: (s) => s.replace(new RegExp(`MK${nonce}[OC]`, 'g'), '')
+      .replace(new RegExp(`WL${nonce}N(\\d+)E`, 'g'), (all, i) => wl[Number(i)].label || wl[Number(i)].ref.replace(/^[a-z]+\s*:\s*/i, '').replace(/#.*$/, ''))
       .replace(new RegExp(`PH${nonce}N(\\d+)E`, 'g'), (all, i) => String(found[Number(i)].value ?? `{{${found[Number(i)].inner}}}`)),
   };
   let html = md.render(withTokens, env)
@@ -278,6 +328,21 @@ function render(source, links = {}, view = {}) {
       : `<span class="ph" title="{{${esc(f.inner)}}}">${esc(f.value)}</span>`;
   });
 
+  // Link wiki [[…]] → <a> ke halaman tracker. Tidak ada / tidak boleh dilihat: pemain = teks biasa, DM = ⚠ (salah tulis?).
+  const brokenLinks = [];
+  if (wl.length) {
+    const targets = view.targets ? view.targets() : [];
+    html = html.replace(new RegExp(`WL${nonce}N(\\d+)E`, 'g'), (all, i) => {
+      const w = wl[Number(i)];
+      const hit = findLink(targets, w.ref);
+      const text = esc(w.label || (hit ? (hit.anchor || hit.name) : w.ref.replace(/^[a-z]+\s*:\s*/i, '').replace(/#.*$/, '')));
+      if (!hit) {
+        brokenLinks.push(`[[${w.ref}]]`);
+        return view.dm ? `<span class="ph bad" title="Link tidak ditemukan: [[${esc(w.ref)}]]">⚠${text}</span>` : text;
+      }
+      return `<a class="wl${hit.cls ? ` ${esc(hit.cls)}` : ''}" href="/wiki#${hit.href}"${hit.tip ? ` data-tip="${esc(hit.tip)}"` : ''}>${text}</a>`;
+    });
+  }
   // Link ke note lain yang ada di daftar (HackMD dll.) → buka di tracker, termasuk #Bagian
   // (alamat tracker: /wiki#<id catatan>/<bagian>). ?query diabaikan.
   if (links.map && links.map.size) {
@@ -298,7 +363,7 @@ function render(source, links = {}, view = {}) {
   // Link keluar dibuka di tab baru.
   html = html.replace(/<a href="(https?:)/g, '<a target="_blank" rel="noopener noreferrer" href="$1');
 
-  return { html, unresolved: found.filter((f) => f.value === undefined).map((f) => f.inner), toc: env.headings, locks: [...locks] };
+  return { html, unresolved: [...found.filter((f) => f.value === undefined).map((f) => f.inner), ...brokenLinks], toc: env.headings, locks: [...locks] };
 }
 
 const LOCKED_HTML = '<div class="wiki-locked">??? <span>Bagian ini belum terbuka.</span></div>';
@@ -307,6 +372,14 @@ const LOCKED_HTML = '<div class="wiki-locked">??? <span>Bagian ini belum terbuka
 
 const cache = new Map(); // id → { at, text }
 const HACKMD_CACHE_MS = Number(process.env.HACKMD_CACHE_MS ?? 2 * 60 * 1000);
+
+/** Isi note HackMD terbaru (tanpa simpanan; untuk "Pindahkan ke tracker"). */
+async function fetchFresh(meta) {
+  cache.delete(meta.id);
+  const { text, stale } = await fetchPage(meta);
+  if (stale) throw new Error('HackMD tidak bisa dihubungi. Coba lagi nanti.');
+  return text;
+}
 
 /** Hapus simpanan isi note (tombol "Segarkan" DM). */
 function clearCache() {
@@ -432,11 +505,13 @@ function buildData(meta, viewer, chars, map) {
 
 /** Pilihan render untuk penonton ini. */
 function renderView(viewer) {
+  let targets = null;
   return {
     worldId: viewer.worldId,
     dm: !!viewer.dm,
     open: wikiDb.openKeys(viewer),
     lore: (name) => (viewer.worldId == null ? null : wikiDb.loreByName(viewer.worldId, name)),
+    targets: () => { if (!targets) targets = linkTargets(viewer); return targets; }, // dibuat sekali per penonton, saat dibutuhkan
   };
 }
 
@@ -445,6 +520,7 @@ async function sourceOf(meta) {
   if (meta.data) throw new Error('Halaman data tidak punya teks sumber.'); // dibuat oleh buildData
   if (meta.id === EXTRA_PAGE.id) return { text: extraMarkdown(meta.list), stale: false };
   if (meta.id === GUIDE_PAGE.id) return { text: guideText(), stale: false };
+  if (meta.stored) return { text: wikiDb.q.one.get(meta.id)?.body_md ?? '', stale: false }; // isi di tracker (tahap B)
   return fetchPage(meta);
 }
 
@@ -463,6 +539,7 @@ async function tree(viewer) {
       ...(p.locked ? { locked: true } : {}),
       ...(viewer.dm && p.visibility !== 'semua' ? { visibility: p.visibility } : {}),
       ...(viewer.dm && p.campaignId != null ? { campaign: p.campaign } : {}),
+      ...(viewer.dm && !p.stored && p.src ? { hackmd: true, folder: p.folder } : viewer.dm ? { folder: p.folder } : {}),
     });
   }
   if (ex) {
@@ -577,7 +654,12 @@ async function page(id, viewer) {
     const map = new Map();
     for (const p of pages) for (const a of p.aliases || []) map.set(a, p.noteId);
     const { html, unresolved, toc, locks } = render(text, { map, self: id }, renderView(viewer));
-    const out = { status: 200, id, title: meta.title, html, unresolved, toc, tags: parseTags(text), editUrl: viewer.dm ? meta.edit || null : null, stale };
+    const out = { status: 200, id, title: meta.title, html, unresolved, toc, tags: parseTags(text), editUrl: null, stale };
+    if (viewer.dm && meta.noteId) {
+      // Halaman tracker → editor tracker; note HackMD → HackMD + tombol "Pindahkan ke tracker" (sekali).
+      if (meta.stored) Object.assign(out, { editUrl: `/wiki-edit#${encodeURIComponent(meta.noteId)}`, editLabel: '✏️ Edit', stored: true, version: meta.version, updatedBy: meta.updatedBy, updatedAt: meta.updatedAt });
+      else Object.assign(out, { editUrl: meta.edit || null, editLabel: 'Edit di HackMD', canMove: true });
+    }
     if (viewer.dm) {
       const states = wikiDb.unlockState(viewer.worldId, viewer.campaignId);
       out.locks = locks.map((name) => ({ name, ...stateOf(states, wikiDb.lockKey(name)) }));
@@ -593,4 +675,4 @@ async function page(id, viewer) {
   }
 }
 
-module.exports = { render, page, tree, resolve, clearCache, index, parseTags, LOCKED_HTML };
+module.exports = { render, page, tree, resolve, clearCache, index, parseTags, LOCKED_HTML, linkTargets, renderView, fetchFresh, viewOf };

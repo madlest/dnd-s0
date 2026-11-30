@@ -1,0 +1,262 @@
+// wiki-edit.js — halaman editor wiki (/wiki-edit#<id halaman>), hanya DM. Editor = CodeMirror 6 (public/vendor/editor.js,
+// dibundel dari editor/editor-src.js). Pratinjau dibuat server (/api/wiki-preview) → sama persis dengan halaman wiki.
+const $ = (id) => document.getElementById(id);
+const pageId = (() => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return location.hash.slice(1); } })();
+let doc = null; // { id, title, body, version, stored, ... } dari server
+let saved = { title: '', body: '' }; // isi terakhir yang tersimpan (untuk tanda "belum disimpan")
+let ed = null;
+let viewing = null; // versi riwayat / versi orang lain yang sedang tampil di pratinjau
+
+const api = async (url, body) => {
+  const r = await fetch(url, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (r.status === 401) { location.replace('/'); throw new Error('Belum login.'); }
+  const data = await r.json().catch(() => ({ error: 'Jawaban server tidak terbaca.' }));
+  return { status: r.status, ok: r.ok, data };
+};
+
+const when = (iso) => {
+  if (!iso) return '';
+  const d = new Date(`${iso.replace(' ', 'T')}Z`);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
+const dirty = () => !!ed && (ed.getText() !== saved.body || $('title').value.trim() !== saved.title);
+
+function setInfo() {
+  const parts = [];
+  if (dirty()) parts.push('● Belum disimpan');
+  else if (doc && doc.version) parts.push(`Versi ${doc.version}${doc.updatedBy ? ` · ${doc.updatedBy}` : ''}${doc.updatedAt ? ` · ${when(doc.updatedAt)}` : ''}`);
+  else if (doc && doc.stored) parts.push('Halaman baru (belum pernah disimpan)');
+  $('saveInfo').textContent = parts.join('');
+  $('save').disabled = !doc || !doc.stored || !dirty();
+}
+
+// ===== Pratinjau (server) =====
+let previewTimer = null;
+let previewSeq = 0;
+async function preview(body = ed ? ed.getText() : '', label = 'Pratinjau') {
+  const seq = ++previewSeq;
+  const { ok, data } = await api('/api/wiki-preview', { id: pageId, body });
+  if (seq !== previewSeq) return; // sudah ada pratinjau yang lebih baru
+  $('previewLabel').textContent = label;
+  if (!ok) { $('previewInfo').textContent = data.error || 'Pratinjau gagal.'; return; }
+  $('preview').innerHTML = data.html; // HTML sudah dibersihkan server (markdown-it tanpa HTML mentah)
+  // [TOC] → daftar judul (di halaman wiki diisi wiki-page.js).
+  $('preview').querySelectorAll('.wiki-toc-inline').forEach((slot) => slot.replaceChildren(el('div', { class: 'section-title' }, 'Daftar isi'),
+    el('ul', { class: 'wiki-toc' }, ...data.toc.map((h) => el('li', { class: `toc-l${h.level}` }, h.text)))));
+  $('previewInfo').textContent = data.unresolved.length ? `⚠ Belum dikenal: ${data.unresolved.join(', ')}` : '';
+}
+function schedulePreview() {
+  if (viewing) return; // sedang melihat versi lain
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(() => preview(), 500);
+}
+function showOther(label, body) {
+  viewing = label;
+  $('previewBack').hidden = false;
+  preview(body, label);
+  if (window.matchMedia('(max-width: 900px)').matches) setTab('preview');
+}
+function backToMine() {
+  viewing = null;
+  $('previewBack').hidden = true;
+  preview();
+}
+
+// ===== Toolbar =====
+const TOOLS = [
+  ['B', 'Tebal (Ctrl+B)', () => ed.wrap('**', '**', 'teks tebal'), 'b'],
+  ['I', 'Miring (Ctrl+I)', () => ed.wrap('*', '*', 'teks miring'), 'i'],
+  ['🖍 Sorot', 'Highlight ==teks==', () => ed.wrap('==', '==', 'teks penting')],
+  ['H2', 'Judul bagian', () => ed.prefixLines('## ')],
+  ['H3', 'Sub-judul', () => ed.prefixLines('### ')],
+  ['• Daftar', 'Daftar berpoin', () => ed.prefixLines('* ')],
+  ['🔗 Link', 'Link ke halaman / status / skill / item ([[)', () => ed.insertLink()],
+  null,
+  ['▸ Spoiler', 'Bagian yang bisa dibuka-tutup', () => ed.block(':::spoiler Judul', ':::', 'isi yang disembunyikan')],
+  ['⚡ Boost', 'Kotak Boost skill', () => ed.block(':::spoiler Boost', ':::', '* (+10 MP) efek boost\n* (Per 5 MP) efek yang bisa diulang')],
+  ['ℹ Info', 'Kotak info berwarna', () => ed.block(':::info', ':::', 'catatan penting')],
+  ['👁 Rahasia DM', 'Hanya DM yang melihat bagian ini', () => ed.block(':::dm', ':::', 'rahasia DM')],
+  ['🔒 Terkunci', 'Pemain melihat "???" sampai DM membuka', () => {
+    const name = (window.prompt('Nama bagian terkunci (dipakai DM untuk membukanya), mis. "Kota Hilang":') || '').trim();
+    if (name) ed.block(`:::terkunci ${name.replace(/\s+/g, ' ').slice(0, 60)}`, ':::', 'isi yang terkunci');
+    else ed.focus();
+  }],
+  ['▦ Tabel', 'Sisipkan tabel', () => ed.block('| Kolom 1 | Kolom 2 |\n| --- | --- |', '', '| isi | isi |')],
+];
+function buildToolbar() {
+  $('toolbar').replaceChildren(...TOOLS.map((t) => (t
+    ? el('button', { type: 'button', class: `ghost small${t[3] ? ` tb-${t[3]}` : ''}`, title: t[1], 'aria-label': t[1], onmousedown: (e) => e.preventDefault(), onclick: t[2] }, t[0])
+    : el('span', { class: 'we-sep', 'aria-hidden': 'true' }))));
+}
+
+// ===== Saran [[ =====
+let linksCache = null;
+async function links() {
+  if (!linksCache) {
+    const { ok, data } = await api('/api/wiki-links');
+    linksCache = ok ? data.links : [];
+  }
+  return linksCache;
+}
+
+// ===== Simpan / bentrok =====
+async function save(force = false) {
+  if (!doc || !doc.stored) return;
+  if (!dirty() && !force) return;
+  $('save').disabled = true;
+  const body = ed.getText();
+  const title = $('title').value.trim();
+  const { status, ok, data } = await api('/api/wiki-save', { id: pageId, title, body, base: doc.version });
+  if (status === 409) {
+    conflict = data.current;
+    $('conflictWho').textContent = [data.current.updatedBy, when(data.current.updatedAt)].filter(Boolean).join(', ') || `versi ${data.current.version}`;
+    $('conflictBox').hidden = false;
+    showOther(`Versi terbaru (${data.current.version}) — milik orang lain`, data.current.body);
+    setInfo();
+    return;
+  }
+  if (!ok) { toast(data.error || 'Gagal menyimpan.', 'error'); setInfo(); return; }
+  doc.version = data.version;
+  doc.title = title;
+  doc.updatedAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
+  doc.updatedBy = 'kamu';
+  saved = { title, body };
+  $('conflictBox').hidden = true;
+  conflict = null;
+  toast(data.unchanged ? 'Tidak ada perubahan.' : `Tersimpan (versi ${data.version}).`);
+  setInfo();
+  if (!$('historyBox').hidden) loadHistory();
+}
+let conflict = null;
+$('conflictTake').addEventListener('click', () => {
+  if (!conflict) return;
+  doc.version = conflict.version;
+  ed.setText(conflict.body);
+  $('title').value = conflict.title;
+  saved = { title: conflict.title, body: conflict.body };
+  conflict = null;
+  $('conflictBox').hidden = true;
+  backToMine();
+  setInfo();
+});
+$('conflictMine').addEventListener('click', () => {
+  if (!conflict) return;
+  doc.version = conflict.version; // simpan di atas versi terbaru (sengaja)
+  conflict = null;
+  $('conflictBox').hidden = true;
+  backToMine();
+  save(true);
+});
+
+// ===== Riwayat =====
+async function loadHistory() {
+  const { ok, data } = await api(`/api/wiki-history/${encodeURIComponent(pageId)}`);
+  if (!ok) { $('versions').replaceChildren(el('li', { class: 'muted' }, data.error || 'Gagal memuat riwayat.')); return; }
+  if (!data.versions.length) { $('versions').replaceChildren(el('li', { class: 'muted small' }, 'Belum ada versi tersimpan.')); return; }
+  $('versions').replaceChildren(...data.versions.map((v) => {
+    const restore = el('button', { type: 'button', class: 'ghost small' }, 'Kembalikan');
+    let armed = null;
+    restore.addEventListener('click', async () => {
+      if (!armed) {
+        restore.textContent = 'Yakin? Klik lagi';
+        armed = setTimeout(() => { armed = null; restore.textContent = 'Kembalikan'; }, 3000);
+        return;
+      }
+      clearTimeout(armed);
+      if (dirty() && !window.confirm('Tulisanmu yang belum disimpan akan diganti isi versi ini. Lanjut?')) return;
+      const r = await api('/api/wiki-restore', { id: pageId, version: v.version, base: doc.version });
+      if (!r.ok) { toast(r.data.error || 'Gagal.', 'error'); return; }
+      await load();
+      toast(`Dikembalikan ke isi versi ${v.version} (jadi versi ${r.data.version}).`);
+      loadHistory();
+    });
+    const view = el('button', { type: 'button', class: 'ghost small we-ver-view' },
+      el('strong', {}, `Versi ${v.version}`), ' ', el('span', { class: 'muted' }, [v.author, when(v.at)].filter(Boolean).join(' · ')),
+      v.note ? el('span', { class: 'chip' }, v.note) : '');
+    view.addEventListener('click', async () => {
+      const r = await api(`/api/wiki-history/${encodeURIComponent(pageId)}/${v.version}`);
+      if (r.ok) showOther(`Versi ${v.version} (${when(v.at)})`, r.data.body);
+    });
+    return el('li', {}, view, v.version === doc.version ? el('span', { class: 'chip' }, 'sekarang') : restore);
+  }));
+}
+$('historyBtn').addEventListener('click', () => {
+  const box = $('historyBox');
+  box.hidden = !box.hidden;
+  $('historyBtn').setAttribute('aria-expanded', String(!box.hidden));
+  if (!box.hidden) loadHistory();
+});
+$('historyClose').addEventListener('click', () => { $('historyBox').hidden = true; $('historyBtn').setAttribute('aria-expanded', 'false'); });
+$('previewBack').addEventListener('click', backToMine);
+
+// ===== Pindahkan dari HackMD =====
+$('moveBtn').addEventListener('click', async () => {
+  $('moveBtn').disabled = true;
+  $('moveBtn').textContent = 'Memindahkan…';
+  const r = await api('/api/wiki-move', { id: pageId });
+  $('moveBtn').disabled = false;
+  $('moveBtn').textContent = 'Pindahkan ke tracker';
+  if (!r.ok) { toast(r.data.error || 'Gagal.', 'error'); return; }
+  toast('Dipindah ke tracker. Sekarang bisa diedit di sini.');
+  await load();
+});
+
+// ===== HP: tab Tulis / Pratinjau =====
+function setTab(which) {
+  const pre = which === 'preview';
+  $('split').classList.toggle('show-preview', pre);
+  $('tabWrite').classList.toggle('on', !pre);
+  $('tabPreview').classList.toggle('on', pre);
+  $('tabWrite').setAttribute('aria-selected', String(!pre));
+  $('tabPreview').setAttribute('aria-selected', String(pre));
+  if (pre && !viewing) preview();
+}
+$('tabWrite').addEventListener('click', () => setTab('write'));
+$('tabPreview').addEventListener('click', () => setTab('preview'));
+
+// ===== Muat =====
+async function load() {
+  const { status, ok, data } = await api(`/api/wiki-src/${encodeURIComponent(pageId)}`);
+  if (!ok) {
+    $('pageTitle').textContent = 'Edit wiki';
+    $('previewInfo').textContent = status === 403 ? 'Hanya DM yang bisa mengedit wiki.' : data.error || 'Halaman tidak bisa dibuka.';
+    $('split').hidden = true;
+    return;
+  }
+  doc = data;
+  saved = { title: data.title, body: data.body };
+  $('title').value = data.title;
+  $('title').disabled = !data.stored;
+  document.title = `Edit: ${data.title}`;
+  $('pageTitle').textContent = 'Edit wiki';
+  $('moveBox').hidden = data.stored;
+  if (data.hackmd) $('hackmdLink').href = data.hackmd; else $('hackmdLink').hidden = true;
+  $('historyBtn').hidden = !data.stored;
+  if (!ed) {
+    ed = window.WikiEditor.create($('editor'), {
+      doc: data.stored ? data.body : '',
+      placeholder: 'Tulis isi halaman di sini… (ketik [[ untuk link)',
+      links,
+      onChange: () => { setInfo(); schedulePreview(); },
+      onSave: () => save(),
+    });
+  } else ed.setText(data.stored ? data.body : '');
+  $('split').classList.toggle('not-stored', !data.stored); // belum dipindah: hanya pratinjau
+  viewing = null;
+  $('previewBack').hidden = true;
+  if (data.stored) preview(); else {
+    // Belum dipindah: pratinjau = isi wiki sekarang (dari HackMD).
+    const r = await api(`/api/wiki/${encodeURIComponent(pageId)}`);
+    $('preview').innerHTML = r.ok ? r.data.html : '';
+    $('previewLabel').textContent = 'Isi sekarang (dari HackMD)';
+  }
+  setInfo();
+}
+
+$('back').href = `/wiki#${encodeURIComponent(pageId)}`;
+$('title').addEventListener('input', setInfo);
+$('save').addEventListener('click', () => save());
+window.addEventListener('beforeunload', (e) => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('hashchange', () => location.reload());
+buildToolbar();
+load();

@@ -35,6 +35,10 @@
         </div>
         <div class="section-title">Catatan</div>
         <ul id="pages"></ul>
+        <div class="wiki-editor-tools" id="editorTools" hidden>
+          <button type="button" class="ghost small" id="newPage">+ Halaman baru</button>
+          <button type="button" class="ghost small" id="moveAll" hidden></button>
+        </div>
         <details class="wiki-toc-box" id="tocBox" open hidden>
           <summary class="section-title">Isi catatan</summary>
           <div id="toc"></div>
@@ -58,6 +62,7 @@
             <button type="button" class="ghost small" id="closeAll">Tutup semua</button>
             <button type="button" class="ghost small" id="reload">Muat ulang</button>
             <a class="button ghost small" id="edit" target="_blank" rel="noopener" hidden>Edit di wiki</a>
+            <button type="button" class="ghost small" id="move" hidden title="Ambil isi note dari HackMD sekali, lalu edit di tracker">Pindahkan ke tracker</button>
           </div>
         </div>
         <div class="wiki-tags" id="pageTags"></div>

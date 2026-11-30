@@ -1159,3 +1159,63 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
   .ent-table .ent-cost { width: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .wiki-layout .wiki-nav { transition: none; } }
+
+/* ===== Editor wiki (/wiki-edit, TODO 9 tahap B) ===== */
+.wiki-edit-page main { max-width: none; }
+.we-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; justify-content: space-between; }
+.we-title-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); flex: 1 1 320px; max-width: 560px; }
+.we-title-field input { font-size: 17px; font-weight: 600; color: var(--text); }
+.we-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.we-move p, .we-conflict p { margin: 0 0 10px; }
+.we-move-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.we-conflict { border-color: var(--hp); }
+.we-history-head { display: flex; justify-content: space-between; align-items: center; }
+.we-history-head h2 { margin: 0; font-size: 17px; }
+.we-versions { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+.we-versions li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.we-ver-view { flex: 1; min-width: 0; text-align: left; border: 0; background: none; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.we-tabs { display: none; gap: 6px; margin: 12px 0 8px; }
+.we-tabs button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.we-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; align-items: start; }
+.we-split.not-stored { grid-template-columns: minmax(0, 1fr); }
+.we-split.not-stored .we-write { display: none; }
+.we-pane { min-width: 0; }
+.we-toolbar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 8px; }
+.we-toolbar button { min-height: 32px; padding: 2px 9px; }
+.we-toolbar .tb-b { font-weight: 800; }
+.we-toolbar .tb-i { font-style: italic; font-family: Georgia, serif; }
+.we-sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
+.we-write, .we-preview { height: max(420px, calc(100vh - var(--header-h, 56px) - 160px)); }
+.we-write { display: flex; flex-direction: column; }
+.we-editor { flex: 1; min-height: 0; }
+.we-editor .cm-editor { height: 100%; }
+.we-editor .cm-scroller { overflow: auto; }
+.we-help { margin-top: 8px; font-size: 14px; max-height: 40%; overflow-y: auto; flex: none; }
+.we-help ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); }
+.we-help li { margin: 3px 0; }
+.we-help code { background: var(--panel-2); border-radius: 4px; padding: 0 4px; color: var(--text); }
+.we-preview { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px; overflow-y: auto; }
+.we-preview .wiki-toc { list-style: none; padding-left: 0; }
+.we-preview .wiki-toc .toc-l2 { padding-left: 14px; }
+.we-preview .wiki-toc .toc-l3 { padding-left: 28px; }
+.we-preview-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.we-preview-head .section-title { margin: 4px 0; }
+.wiki-content a.wl { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 900px) {
+  .we-tabs { display: flex; }
+  .we-split { grid-template-columns: minmax(0, 1fr); margin-top: 0; }
+  .we-write, .we-preview { height: auto; }
+  .we-split .we-preview { display: none; min-height: 50vh; }
+  .we-sep { display: none; }
+  .we-head { gap: 8px; }
+  .we-actions { width: 100%; }
+  .we-actions #saveInfo { flex: 1 1 100%; }
+  .we-actions button { flex: 1; }
+  .we-split.show-preview .we-preview { display: block; }
+  .we-split.show-preview .we-write { display: none; }
+  .we-split.not-stored .we-preview { display: block; }
+  .we-editor { flex: none; }
+  .we-editor .cm-editor { height: 62vh; }
+}
+.wiki-editor-tools { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
+.wiki-editor-tools button { text-align: left; }
