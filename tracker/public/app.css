@@ -1245,9 +1245,18 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 
 /* ===== Editor wiki (/wiki-edit, TODO 9 tahap B) ===== */
 .wiki-edit-page main { max-width: none; }
-.we-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; justify-content: space-between; }
-.we-title-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); flex: 1 1 320px; max-width: 560px; }
-.we-title-field input { font-size: 17px; font-weight: 600; color: var(--text); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+/* Judul ala Obsidian: teks besar yang langsung bisa diedit (tanpa kotak; garis tipis saat disorot/diketik). */
+.we-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; }
+.we-title-field { display: flex; flex: 1 1 360px; min-width: 0; }
+.we-title-field input {
+  width: 100%; min-height: 0; padding: 2px 8px; margin-left: -8px; font-size: 28px; font-weight: 700; line-height: 1.25; letter-spacing: -.01em;
+  color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 8px; transition: border-color .15s, background .15s;
+}
+.we-title-field input:hover:not(:disabled) { border-color: var(--border); }
+.we-title-field input:focus { outline: none; border-color: var(--accent); background: var(--panel-2); }
+.we-title-field input::placeholder { color: var(--faint); }
+.we-title-field input:disabled { opacity: 1; cursor: default; -webkit-text-fill-color: var(--text); }
 .we-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .we-move p, .we-conflict p { margin: 0 0 10px; }
 .we-move-row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1342,9 +1351,10 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
   .we-split .we-preview { display: none; min-height: 50vh; }
   .we-sep { display: none; }
   .we-head { gap: 8px; }
+  .we-title-field input { font-size: 22px; }
   .we-actions { width: 100%; }
   .we-actions #saveInfo { flex: 1 1 100%; }
-  .we-actions button { flex: 1; }
+  .we-actions button { flex: 1; white-space: nowrap; padding-left: 8px; padding-right: 8px; font-size: 14px; }
   .we-split.mode-view .we-preview { display: block; }
   .we-split.not-stored .we-preview { display: block; }
   .we-editor { flex: none; }
