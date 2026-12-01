@@ -139,6 +139,7 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     const map = new Map();
     for (const p of wikiDb.pagesFor(viewer)) for (const a of p.aliases || []) map.set(a, p.noteId);
     const out = wiki.render(body, { map, self: b.id ? String(b.id) : null }, wiki.renderView(viewer));
+    out.html = require('./wiki-data').markStatuses(out.html, viewer.worldId); // sama dengan halaman wiki
     const result = { html: out.html, toc: out.toc, unresolved: out.unresolved, tags: wiki.parseTags(body) };
     const cl = b.id ? clOf(viewer, String(b.id)) : null;
     // Gaya: yang sedang diketik di panel Gaya (b.style = { page, world }, diperiksa, tidak disimpan) atau yang tersimpan.

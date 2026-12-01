@@ -15,6 +15,8 @@
 //   {{Warrior.ShieldSlam.Boost2.MP}}  boost ke-2 skill itu: MP, Efek  (Boost = Boost1)
 //   {{Item.HealingHerb.PulihHP}}      item: PulihHP (jumlah HP dari Efek Pakai), EfekPakai, Deskripsi (nama lama: Efek)
 //   {{Status.Tenet.MaksStack}}        status: MaksStack, Kategori, Deskripsi
+//   {{daftar:Item}}, {{daftar:Item:Kategori}}, {{daftar:Status}}, {{daftar:Status:Debuff}}
+//                                     (satu baris sendiri) tabel seluruh item / status dari tab Data
 // Penanda yang tidak dikenal tampil dengan ikon peringatan + {{...}} supaya DM tahu ada yang salah.
 //
 // Extra Skill TIDAK PERNAH dipakai di sini (spoiler; tidak boleh ditulis di HackMD), KECUALI halaman buatan tracker
@@ -162,6 +164,14 @@ function preprocess(text, nonce, view = {}, locks = new Set(), wikiLinks = []) {
       continue;
     }
     if (lm && !view.dm && !hideDepth) continue; // lore tidak ada: pemain tidak melihat apa pun (DM melihat penanda merah)
+    // {{daftar:Item}} / {{daftar:Status:Debuff}} di baris sendiri → tabel dari tab Data. Di blok tersembunyi tetap ikut terbuang.
+    const dl = !inFence && !hideDepth && !skipLevel && !queue[i].lore
+      && /^\s*\\?\{\\?\{\s*daftar\s*:\s*([a-z]+)\s*(?::\s*([^{}]+?)\s*)?\\?\}\\?\}\s*$/i.exec(line);
+    const table = dl && view.list ? view.list(dl[1], (dl[2] || '').replace(/\\(.)/g, '$1')) : null;
+    if (table) {
+      queue.splice(i + 1, 0, ...['', ...table, ''].map((l) => ({ line: l, lore: true })));
+      continue;
+    }
     const h = !inFence && /^(#{1,6})\s+(.*)$/.exec(line);
     if (h && !hideDepth) {
       if (skipLevel && h[1].length <= skipLevel) skipLevel = 0;
@@ -556,6 +566,7 @@ function renderView(viewer) {
     dm: !!viewer.dm,
     open: wikiDb.openKeys(viewer),
     lore: (name) => (viewer.worldId == null ? null : wikiDb.loreByName(viewer.worldId, name)),
+    list: (kind, filter) => wikiData.listMarkdown(viewer, kind, filter),
     targets: () => { if (!targets) targets = linkTargets(viewer); return targets; }, // dibuat sekali per penonton, saat dibutuhkan
   };
 }
@@ -695,7 +706,7 @@ async function page(id, viewer) {
           editUrl = process.env.CLASSLIST_URL ? process.env.CLASSLIST_URL.replace(/\/download$/, '') : null;
           editLabel = 'Edit (Class Lists di HackMD)';
         }
-      } else if (viewer.dm) {
+      } else if (viewer.dm && !viewer.admin) { // Admin tidak punya dashboard DM
         // Item/Status/Bestiary → tab Data jenis itu (tiap entri juga punya tombol pensil sendiri); karakter → kartunya.
         const kind = { 'item-index': 'item', 'status-index': 'status', 'bestiary-index': 'bestiary' }[meta.data];
         if (kind) { editUrl = wikiData.dataEditUrl(kind); editLabel = 'Edit di tab Data'; }
@@ -710,7 +721,9 @@ async function page(id, viewer) {
     const { text, stale } = await sourceOf(meta);
     const map = new Map();
     for (const p of pages) for (const a of p.aliases || []) map.set(a, p.noteId);
-    const { html, unresolved, toc, locks } = render(text, { map, self: id }, renderView(viewer));
+    const rendered = render(text, { map, self: id }, renderView(viewer));
+    const { unresolved, toc, locks } = rendered;
+    const html = wikiData.markStatuses(rendered.html, viewer.worldId); // nama status → tanda berwarna + keterangan
     // Gaya: dunia + halaman (Class Lists di tracker: kv; halaman tracker: kolom style_css). Note HackMD: gaya dunia saja.
     const pageCss = isClassListNote(meta) && classList.owned() ? wikiStyle.getClassList() : meta.noteId && meta.stored ? wikiStyle.getPage(viewer.worldId, meta.noteId) : '';
     const out = { status: 200, id, title: meta.title, html, unresolved, toc, tags: parseTags(text), editUrl: null, stale, css: wikiStyle.cssFor(viewer.worldId, pageCss) };

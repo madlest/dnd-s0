@@ -21,7 +21,7 @@ module.exports = async (t) => {
   check('{{Warrior.HPMax}} → 50', />50<\/span>/.test(h));
   check('spasi & huruf diabaikan: Shield Slam MP → 20', h.includes('>20</span> MP'));
   check('Boost MP → 10', h.includes('boost <span class="ph" title="{{Warrior.ShieldSlam.Boost.MP}}">10</span>'));
-  check('Item & Status', h.includes('>15</span> HP') && h.includes('Tenet <span class="ph" title="{{Status.Tenet.MaksStack}}">3</span>'));
+  check('Item & Status', h.includes('>15</span> HP') && />Tenet<\/a> <span class="ph" title="\{\{Status\.Tenet\.MaksStack\}\}">3<\/span>/.test(h));
   check('penanda salah ditandai', h.includes('ph bad') && pg.unresolved.includes('Warrior.Tidak.Ada'));
   check('Extra Skill TIDAK pernah diisi', !h.includes('>25<') && pg.unresolved.some((u) => u.includes('Extra Skill')));
   check('HTML mentah tidak dijalankan', !h.includes('<script>') && h.includes('&lt;script&gt;'));
@@ -30,7 +30,7 @@ module.exports = async (t) => {
 
   check('spoiler jadi blok yang bisa dibuka', /<details class="spoiler"><summary>Boost \(pilih satu\)<\/summary>/.test(h));
   check('spoiler bersarang + kotak info', h.includes('<div class="box box-info">') && h.indexOf('box-info') < h.lastIndexOf('</details>'));
-  check('==sorotan== jadi <mark>', h.includes('<mark>Target <strong>Stun</strong></mark>'));
+  check('==sorotan== jadi <mark>', /<mark>Target <strong><a class="stl st-debuff"[^>]*>Stun<\/a><\/strong><\/mark>/.test(h));
   check('<style> & {%hackmd%} dibuang', !h.includes('markdown-body') && !h.includes('hackmd'));
   check('komentar HTML <!-- --> disembunyikan', !h.includes('tersembunyi') && !h.includes('Feat lama') && !h.includes('&lt;!--') && h.includes('Setelah komentar  tetap.'));
   check('isi blok kode tidak diubah', h.includes('kode ==tetap== :::spoiler'));

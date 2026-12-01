@@ -40,6 +40,16 @@ module.exports = async (t) => {
     made.push(dm.last().wikiPages.find((p) => p.noteId === nw.id).id);
     check('Admin: halaman wiki tanpa daftar karakter / tombol buka', (await req(`/api/wiki/${nw.id}`, c)).chars === undefined);
 
+    // Admin tidak punya dashboard DM: halaman data tidak boleh menawarkan link /dm (dulu: /dm ↔ /pemain tanpa henti).
+    const toDm = (p) => String(p.editUrl || '').startsWith('/dm') || String(p.html || '').includes('href="/dm');
+    const bad = [];
+    for (const id of ['class', 'skill', 'item', 'status', 'bestiary', 'karakter', 'karakter-K1']) {
+      const p = await req(`/api/wiki/${id}`, c);
+      if (!p.html || toDm(p)) bad.push(id);
+    }
+    check('Admin: Kompendium tanpa link ke dashboard DM', !bad.length, bad.join(', '));
+    check('DM: Kompendium tetap punya link edit ke dashboard', toDm(await req('/api/wiki/item', dmC)) && toDm(await req('/api/wiki/status', dmC)));
+
     // Komentar & bookmark.
     const cm = await req('/api/wiki-comment', c, { page: nw.id, section: '', kind: 'umum', body: 'KOMENTAR-ADMIN' });
     check('Admin berkomentar', cm.ok && JSON.stringify(await req(`/api/wiki-panel?page=${nw.id}`, dmC)).includes('KOMENTAR-ADMIN'));

@@ -88,12 +88,16 @@ function connect(onState, opts = {}) {
   return { socket, send };
 }
 
+/** Halaman milik tiap peran. Halaman yang salah peran WAJIB pindah ke sini (jangan menebak "kalau bukan A pasti B":
+ *  dulu Admin yang membuka /dm dilempar bolak-balik antara /dm dan /pemain). */
+const homeOf = (role) => (role === 'Admin' ? '/admin' : role === 'DM' ? '/dm' : role === 'Pemain' ? '/pemain' : '/');
+
 /** Pindah login ke kode lain (mis. kode DM campaign baru) lalu buka halamannya. */
 async function switchCode(code) {
   const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) { toast(data.error || 'Gagal masuk.', 'error'); return; }
-  location.replace(data.role === 'Admin' ? '/admin' : data.role === 'DM' ? '/dm' : '/pemain');
+  location.replace(homeOf(data.role));
 }
 
 async function logout() {

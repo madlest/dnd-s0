@@ -76,6 +76,35 @@ function bestiaryFor(viewer) {
     .map((b) => ({ id: b.id, name: b.name, category: b.category, desc: b.desc, tags: b.tags }));
 }
 
+/** Teks dari database untuk sel tabel markdown: satu baris, semua tanda dimatikan (bukan format, link, atau penanda). */
+const cell = (s) => String(s ?? '').replace(/\s+/g, ' ').trim()
+  .replace(/[!-/:-@[-`{-~]/g, (c) => (c === '{' || c === '}' ? `&#${c.charCodeAt(0)};` : `\\${c}`)) || '—';
+const linkCell = (kind, name) => (/[[\]|{}`]/.test(name) ? cell(name) : `[[${kind}:${name}]]`);
+
+/**
+ * {{daftar:Item}} / {{daftar:Status}} di catatan wiki → tabel markdown dari tab Data, disaring untuk penonton ini
+ * (tanpa lore, evolusi & kontributor). filter = kategori item, atau kategori / kelompok status.
+ * null = jenis tidak dikenal atau tidak ada isinya (penanda tampil merah, supaya salah tulis ketahuan).
+ */
+function listMarkdown(viewer, kind, filter = '') {
+  if (viewer.worldId == null) return null;
+  const want = String(filter).trim().toLowerCase();
+  const is = (v) => String(v || '').trim().toLowerCase() === want;
+  const k = String(kind).trim().toLowerCase();
+  if (k === 'item') {
+    const list = itemsFor(viewer).filter((i) => !want || is(i.category || 'Lainnya'));
+    if (!list.length) return null;
+    return ['| Item | Keterangan |', '| - | - |', ...list.map((i) => `| ${linkCell('item', i.name)} | ${cell(i.effect)} |`)];
+  }
+  if (k === 'status') {
+    const labels = new Map(STATUS_GROUPS);
+    const list = defs.statuses(viewer.worldId).filter((s) => !want || is(s.category) || is(labels.get(groupKey(s.category))));
+    if (!list.length) return null;
+    return ['| Status | Kategori | Keterangan |', '| - | - | - |', ...list.map((s) => `| ${linkCell('status', s.name)} | ${cell(s.category)} | ${cell(s.desc)} |`)];
+  }
+  return null;
+}
+
 /**
  * Halaman data untuk penonton ini (menu "Kompendium" & pencarian).
  * @param {object} viewer { worldId, campaignId, charId, dm }
@@ -104,7 +133,7 @@ function pages(viewer, chars = []) {
 
 /**
  * Nama status dunia ini di teks HTML → <span class="stl …" data-tip="…"> (keterangan muncul saat disorot / diketuk).
- * Hanya teks di luar tag dan di luar <a>…</a>. Huruf besar/kecil harus sama (status ditulis kapital).
+ * Hanya teks di luar tag, di luar <a>…</a>, judul, <summary> (supaya lipatan tetap bisa diklik) dan kode. Huruf besar/kecil harus sama (status ditulis kapital).
  */
 function linkStatuses(html, statuses) {
   if (!statuses.length) return html;
@@ -114,8 +143,8 @@ function linkStatuses(html, statuses) {
   let inA = 0;
   return html.split(/(<[^>]+>)/).map((part) => {
     if (part.startsWith('<')) {
-      if (/^<a[\s>]/i.test(part)) inA += 1;
-      else if (/^<\/a>/i.test(part)) inA = Math.max(0, inA - 1);
+      if (/^<(a|h[1-6]|summary|code|pre)[\s>]/i.test(part)) inA += 1;
+      else if (/^<\/(a|h[1-6]|summary|code|pre)>/i.test(part)) inA = Math.max(0, inA - 1);
       return part;
     }
     if (inA) return part;
@@ -125,6 +154,12 @@ function linkStatuses(html, statuses) {
       return `${pre}<a class="stl ${s.groupCls}" href="#status/${encodeURIComponent(hid(s.name))}" data-tip="${esc(tip)}">${name}</a>`;
     });
   }).join('');
+}
+
+/** linkStatuses dengan status dunia ini — untuk catatan wiki biasa (halaman data sudah memakainya di build). */
+function markStatuses(html, worldId) {
+  if (worldId == null) return html;
+  return linkStatuses(html, statusList(worldId));
 }
 
 /** Kelompok status (sama dengan statusGroupOf di common.js). */
@@ -138,6 +173,8 @@ function groupKey(category) {
   return 'other';
 }
 const groupCls = (category) => `st-${groupKey(category)}`;
+const statusList = (worldId) => defs.statuses(worldId)
+  .map((s) => ({ name: s.name, category: s.category, desc: s.desc, groupCls: groupCls(s.category), full: s }));
 
 /**
  * Buat satu halaman data.
@@ -147,8 +184,7 @@ const groupCls = (category) => `st-${groupKey(category)}`;
  */
 function build(meta, ctx) {
   const d = load(ctx.worldId);
-  const statuses = (ctx.worldId == null ? [] : defs.statuses(ctx.worldId))
-    .map((s) => ({ name: s.name, category: s.category, desc: s.desc, groupCls: groupCls(s.category), full: s }));
+  const statuses = ctx.worldId == null ? [] : statusList(ctx.worldId);
   const md = (text) => linkStatuses(ctx.md(text || ''), statuses);
   md.plain = (text) => linkStatuses(esc(text), statuses).replace(/\r?\n/g, '<br>'); // teks polos (data lama tanpa markdown)
   if (meta.data === 'class-index') return classIndex(d);
@@ -277,6 +313,8 @@ const tagsHtml = (tags) => (tags && tags.length ? `<div class="ent-tags">${tags.
 const dataEditUrl = (kind, name) => `/dm#data/${kind}${name ? `/${encodeURIComponent(name)}` : ''}`;
 const editBtn = (kind, name) => `<a class="ent-edit" href="${dataEditUrl(kind, name)}" target="_blank" rel="noopener" title="Edit di tab Data" aria-label="Edit ${esc(name)} di tab Data">${icon('pencil')}</a>`;
 // edit = jenis tab Data (hanya DM): tombol pensil kecil di kanan judul entri.
+/** Tombol pensil → dashboard DM. Admin tidak punya dashboard (hanya /admin & editor wiki). */
+const canData = (viewer) => viewer.dm && !viewer.admin;
 const card = (cls, name, chips, body, edit) => `<section class="ent-skill ent-entry ${cls}"><div class="ent-skill-h"><h3 id="h-${esc(hid(name))}">${esc(name)}</h3>${chips}${edit ? editBtn(edit, name) : ''}</div><div class="ent-skill-body">${body}</div></section>`;
 const visBadge = (vis) => (vis === 'dm' ? chip('DM saja', 'dm') : vis === 'terkunci' ? `<span class="ent-chip lock">${icon('lock')} terkunci</span>` : '');
 
@@ -295,7 +333,7 @@ function itemIndex(items, md, viewer) {
       else if (it.lore) body.push(`<blockquote class="ent-lore">${viewer.dm ? visBadge(it.loreVisibility) : ''}“${esc(it.lore)}”</blockquote>`);
       if (viewer.dm && it.evolvesTo) body.push(`<p class="muted small">${icon('sparkles')} Berevolusi jadi <b>${esc(it.evolvesTo)}</b>${it.evolveNote ? ` — ${esc(it.evolveNote)}` : ''} <span class="ent-chip dm">DM saja</span></p>`);
       body.push(tagsHtml(it.tags));
-      out.push(card('ent-item', it.name, chips, body.join(''), viewer.dm && 'item'));
+      out.push(card('ent-item', it.name, chips, body.join(''), canData(viewer) && 'item'));
     }
   }
   out.push('</div>');
@@ -317,7 +355,7 @@ function statusIndex(statuses, md, viewer = {}) {
       const chips = [s.category ? chip(s.category, s.groupCls) : '', full.maxStack > 1 ? chip(`Maks. ${full.maxStack} stack`) : '',
         full.classes && full.classes.length ? chip(`Hanya ${full.classes.join(', ')}`) : '',
         full.turnEffect ? `<span class="cost" title="Efek tiap giliran pemilik status (${full.turnTiming === 'akhir' ? 'akhir' : 'awal'} giliran)">${esc(full.turnEffect)} / turn</span>` : ''].join('');
-      out.push(card(`ent-status ${s.groupCls}`, s.name, chips, s.desc ? `<p>${esc(s.desc)}</p>` : '<p class="muted">Belum ada keterangan.</p>', viewer.dm && 'status'));
+      out.push(card(`ent-status ${s.groupCls}`, s.name, chips, s.desc ? `<p>${esc(s.desc)}</p>` : '<p class="muted">Belum ada keterangan.</p>', canData(viewer) && 'status'));
     }
   }
   out.push('</div>');
@@ -343,7 +381,7 @@ function bestiaryIndex(foes, md, viewer) {
         if (b.skills && b.skills.length) body.push(`<ul class="ent-dm-skills">${b.skills.map((k) => `<li><b>${esc(k.name)}</b>${k.passive ? ' (Pasif)' : costOf(k) ? ` (${esc(costOf(k))})` : ''}${k.desc ? `: ${esc(k.desc)}` : ''}</li>`).join('')}</ul>`);
       }
       body.push(tagsHtml(b.tags));
-      out.push(card('ent-foe', b.name, chips, body.join(''), viewer.dm && 'bestiary'));
+      out.push(card('ent-foe', b.name, chips, body.join(''), canData(viewer) && 'bestiary'));
     }
   }
   out.push('</div>');
@@ -433,4 +471,4 @@ function targets(viewer, chars = []) {
 }
 
 module.exports = {
-  dataEditUrl, pages, build, targets, linkStatuses, slotShort, hid, CLASS_INDEX, SKILL_INDEX, CHAR_PREFIX };
+  dataEditUrl, pages, build, targets, linkStatuses, markStatuses, slotShort, hid, listMarkdown, CLASS_INDEX, SKILL_INDEX, CHAR_PREFIX };

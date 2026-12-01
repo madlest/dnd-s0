@@ -79,7 +79,7 @@ const askClass = (payload) => new Promise((resolve) => {
 });
 
 const { send, socket } = connect((state) => {
-  if (state.role !== 'DM') { location.replace('/pemain'); return; }
+  if (state.role !== 'DM') { location.replace(homeOf(state.role)); return; }
   if (state.version) { $('appVersion').textContent = `Tracker v${state.version}`; $('syncBox').hidden = false; }
   if (state.sheetUrl) $('sheetLink').href = state.sheetUrl;
   $('sheetLink').hidden = !state.sheetUrl;

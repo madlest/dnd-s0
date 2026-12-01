@@ -39,7 +39,7 @@ function campaignCard(c) {
 
 let key = '';
 const { send } = connect((state) => {
-  if (state.role !== 'Admin') { location.replace('/'); return; }
+  if (state.role !== 'Admin') { location.replace(homeOf(state.role)); return; }
   const k = JSON.stringify(state.campaigns);
   if (k === key) return;
   key = k;

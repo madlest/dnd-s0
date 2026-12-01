@@ -253,7 +253,7 @@ document.getElementById('walletHost').append(wallet.node);
 
 const { send } = connect((state) => {
   if (state.error) { toast(state.error, 'error'); return; }
-  if (state.role !== 'Pemain') { location.replace('/dm'); return; }
+  if (state.role !== 'Pemain') { location.replace(homeOf(state.role)); return; }
   if (state.asDM && !dmMode) enterDmMode(); // hanya kalau server memastikan ini memang DM
   if (state.viewAs) { document.getElementById('viewBanner').hidden = false; document.body.classList.add('view-as'); }
 
