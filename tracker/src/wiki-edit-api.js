@@ -377,7 +377,7 @@ function mount({ app, editorOf, changed, classList = () => null }) {
 
   app.get('/api/wiki-links', route((req, res, { viewer }) => {
     // Nama yang sama di dua jenis: tulis jenisnya ([[status:Stun]]); skill kembar antar-class: "Nama (Class)".
-    const all = wiki.linkTargets(viewer);
+    const all = wiki.linkTargets(viewer).filter((t) => !t.alias); // alias (judul lama) tidak ditawarkan
     const count = new Map();
     for (const t of all) count.set(t.name.toLowerCase(), (count.get(t.name.toLowerCase()) || 0) + 1);
     const skillCount = new Map();

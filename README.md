@@ -12,7 +12,7 @@ Produksi: <https://dnd.madlest.my.id> · Rilis terbaru: lihat tab *Releases* di 
 - Skill milik karakter: tombol **Cast** mengurangi MP/HP sesuai biaya (dengan Boost), syarat level, skill point, dan **Pelajari skill**.
 - Penghitung mekanik class: Tenet (Paladin), Crest (Magician), Katalis (Alchemist).
 - Urutan giliran encounter ("Giliranmu!"), tombol **Aksi** (Serang / Bantu / Interaksi + angka dadu) yang dilaporkan ke DM.
-- Tab **Party**, riwayat karakter, tema terang/gelap, dan panduan **Cara pakai tracker** di wiki.
+- Tab **Party**, riwayat karakter, tema terang/gelap, dan **Panduan penggunaan tracker** di wiki.
 
 **Wiki** (semua pengguna, per dunia):
 

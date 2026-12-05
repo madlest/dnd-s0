@@ -231,7 +231,7 @@ const KIND_ORDER = ['halaman', 'status', 'skill', 'item', 'class', 'bestiary', '
 /** Semua tujuan link yang boleh dilihat penonton ini: { kind, name, href (tanpa /wiki#), detail?, cls?, tip? }. */
 function linkTargets(viewer) {
   const { pages, ex, chars, guide } = viewOf(viewer);
-  const out = [{ kind: 'halaman', name: guide.title, href: guide.id }];
+  const out = [{ kind: 'halaman', name: guide.title, href: guide.id }, { kind: 'halaman', name: guide.oldTitle, href: guide.id, alias: true }];
   for (const p of pages) out.push({ kind: 'halaman', name: p.title, href: encodeURIComponent(p.noteId) });
   if (ex) out.push({ kind: 'halaman', name: ex.title, href: ex.id });
   try { out.push(...wikiData.targets(viewer, chars)); } catch (err) { console.warn('[wiki] tujuan link data tidak terbaca:', err.message); }
@@ -480,7 +480,7 @@ function extraMarkdown(list) {
 
 // ===== Halaman buatan tracker: panduan pemakaian (src/guide.md) =====
 // Selalu ada di setiap dunia (juga dunia tanpa note wiki), paling atas. Bagian :::dm hanya terlihat DM.
-const GUIDE_PAGE = { id: 'panduan', title: 'Cara pakai tracker' };
+const GUIDE_PAGE = { id: 'panduan', title: 'Panduan penggunaan tracker', oldTitle: 'Cara pakai tracker' }; // judul lama tetap bisa di-link
 const GUIDE_FILE = require('path').join(__dirname, 'guide.md');
 const guideText = () => require('fs').readFileSync(GUIDE_FILE, 'utf8');
 

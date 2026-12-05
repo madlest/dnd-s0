@@ -1,4 +1,4 @@
-// Panduan "Cara pakai tracker" (src/guide.md) di wiki: selalu ada, paling atas; bagian :::dm hanya untuk DM.
+// Panduan "Panduan penggunaan tracker" (src/guide.md) di wiki: selalu ada, paling atas; bagian :::dm hanya untuk DM.
 module.exports = async (t) => {
   const { codes, check } = t;
   const get = async (code, url) => (await fetch(`${t.BASE}${url}`, { headers: { cookie: (await t.login(code)).cookie } })).json();
