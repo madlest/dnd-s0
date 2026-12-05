@@ -513,7 +513,7 @@ function campaignInfo(c) {
   if (!c) return null;
   const w = stmt.worldGet.get(c.world_id);
   return {
-    id: c.id, name: c.name, currencyName: c.currency_name, currencyShort: c.currency_short,
+    id: c.id, name: c.name, currencyName: c.currency_name, currencyShort: c.currency_short, category: c.category || '',
     world: w ? { id: w.id, name: w.name } : null, hasWiki: wikiDb.hasPages(c.world_id),
   };
 }

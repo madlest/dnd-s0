@@ -245,6 +245,12 @@ db.exec(`
   );
 `);
 addColumnIfMissing('campaigns', 'world_id', 'INTEGER');
+// Kategori campaign (2026-12-05): Homebrew / Official / One-shot / teks sendiri ('' = belum diisi). Tampil sebagai chip.
+// Pertama kali kolom dibuat: campaign pertama (DnD S0 / Project:S0) = Homebrew (keputusan pemilik repo).
+if (!db.prepare('PRAGMA table_info(campaigns)').all().some((c) => c.name === 'category')) {
+  db.exec("ALTER TABLE campaigns ADD COLUMN category TEXT NOT NULL DEFAULT ''");
+  db.prepare("UPDATE campaigns SET category = 'Homebrew' WHERE id = (SELECT MIN(id) FROM campaigns)").run();
+}
 // Wiki tamu (2026-12-05): alamat /tamu/<guest_slug> membuka wiki dunia ini tanpa login (hanya baca). NULL = mati.
 addColumnIfMissing('worlds', 'guest_slug', 'TEXT');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS worlds_guest_slug ON worlds (guest_slug) WHERE guest_slug IS NOT NULL');
@@ -286,7 +292,7 @@ const stmt = {
   worldGet: db.prepare('SELECT * FROM worlds WHERE id = ?'),
   worldInsert: db.prepare('INSERT INTO worlds (name) VALUES (?)'),
   worldRename: db.prepare('UPDATE worlds SET name = ? WHERE id = ?'),
-  campSet: db.prepare('UPDATE campaigns SET name = @name, currency_name = @currency_name, currency_short = @currency_short, archived = @archived WHERE id = @id'),
+  campSet: db.prepare('UPDATE campaigns SET name = @name, currency_name = @currency_name, currency_short = @currency_short, category = @category, archived = @archived WHERE id = @id'),
   deleteOrphanSessions: db.prepare('DELETE FROM sessions WHERE code NOT IN (SELECT code FROM access)'),
   insertSession: db.prepare('INSERT INTO sessions (token, code) VALUES (?, ?)'),
   // Sesi berlaku SESSION_DAYS hari sejak login (sama dengan umur cookie); sesudahnya harus login ulang.

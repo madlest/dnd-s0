@@ -1523,3 +1523,34 @@ function createNotesCard(opts = {}) {
   show(tab);
   return { node };
 }
+
+// ===== Kategori campaign (Homebrew / Official / One-shot / teks sendiri) — chip di header & Admin =====
+const CAMP_CATEGORIES = ['Homebrew', 'Official', 'One-shot'];
+/** Chip kategori (kosong = tidak ada chip). Warna per pilihan tetap; teks sendiri = abu-abu. */
+function campCatChip(cat) {
+  if (!cat) return '';
+  const cls = { homebrew: 'cat-homebrew', official: 'cat-official', 'one-shot': 'cat-oneshot' }[String(cat).toLowerCase()] || 'cat-other';
+  return el('span', { class: `chip cat-chip ${cls}`, title: 'Kategori campaign' }, cat);
+}
+/** Pasang chip kategori tepat sesudah node (diganti kalau sudah ada). */
+function placeCampCat(after, cat) {
+  const old = after.parentNode && after.parentNode.querySelector(':scope > .cat-chip');
+  if (old) old.remove();
+  const chip = campCatChip(cat);
+  if (chip) after.after(chip);
+}
+/** Pemilih kategori: <select> (— / pilihan tetap / Lainnya…) + kotak teks untuk Lainnya. value() = teks kategori. */
+function createCampCatPicker(current = '') {
+  const sel = el('select', { 'aria-label': 'Kategori campaign' },
+    el('option', { value: '' }, '—'), ...CAMP_CATEGORIES.map((c) => el('option', { value: c }, c)), el('option', { value: '*' }, 'Lainnya…'));
+  const other = el('input', { maxlength: 20, placeholder: 'mis. Remake', 'aria-label': 'Kategori lain', class: 'cat-other-in' });
+  const set = (v) => {
+    const k = CAMP_CATEGORIES.includes(v);
+    sel.value = !v ? '' : k ? v : '*';
+    other.value = v && !k ? v : '';
+    other.hidden = sel.value !== '*';
+  };
+  set(current);
+  sel.addEventListener('change', () => { other.hidden = sel.value !== '*'; if (!other.hidden) other.focus(); });
+  return { node: el('span', { class: 'cat-picker' }, sel, other), value: () => (sel.value === '*' ? other.value.trim() : sel.value), set };
+}

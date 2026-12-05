@@ -999,6 +999,13 @@ label.check { display: inline-flex; flex-direction: row; align-items: center; ga
 
 /* Campaign */
 .camp-chip { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-chip { white-space: nowrap; font-weight: 600; }
+.cat-chip.cat-homebrew { background: rgba(224, 172, 82, 0.18); color: var(--accent); }
+.cat-chip.cat-official { background: rgba(90, 150, 230, 0.18); color: var(--mp); }
+.cat-chip.cat-oneshot { background: rgba(76, 175, 114, 0.18); color: var(--ok); }
+.cat-picker { display: inline-flex; gap: 6px; align-items: center; }
+.cat-picker .cat-other-in { width: 12ch; }
+.admin-actions .cat-picker select, .admin-actions .cat-picker input { font-size: 13px; padding: 4px 8px; }
 .camp-panel { margin-top: 14px; }
 .camp-panel > summary { font-weight: 600; color: var(--text); font-size: 15px; }
 .camp-new { margin-top: 10px; border-color: var(--accent); }

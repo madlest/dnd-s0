@@ -1757,6 +1757,14 @@ function worldGuest(user, p) {
   return { broadcast: ADMIN, message: slug ? `Wiki tamu dunia ${w.name} menyala: /tamu/${slug}` : `Wiki tamu dunia ${w.name} dimatikan.` };
 }
 
+/** Kategori campaign: pilihan tetap (huruf besar/kecil disamakan) atau teks sendiri maks. 20 huruf; '' = kosong. */
+const CAMP_CATEGORIES = ['Homebrew', 'Official', 'One-shot'];
+function cleanCategory(v) {
+  const s = String(v ?? '').trim().replace(/\s+/g, ' ');
+  if (s.length > 20) throw new ActionError('Kategori maks. 20 huruf.');
+  return CAMP_CATEGORIES.find((x) => x.toLowerCase() === s.toLowerCase()) || s;
+}
+
 function campaignEdit(user, p) {
   let id;
   if (user.role === 'Admin') id = Number(p.id);
@@ -1768,6 +1776,7 @@ function campaignEdit(user, p) {
     name: p.name === undefined ? c.name : cleanText(p.name, 60, 'Nama campaign'),
     currency_name: p.currencyName === undefined ? c.currency_name : cleanText(p.currencyName, 20, 'Nama mata uang'),
     currency_short: p.currencyShort === undefined ? c.currency_short : cleanText(p.currencyShort, 5, 'Singkatan mata uang'),
+    category: p.category === undefined ? c.category : cleanCategory(p.category),
     archived: c.archived,
   };
   if (p.archived !== undefined) {

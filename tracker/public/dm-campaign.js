@@ -34,16 +34,20 @@ function renderSync(st) {
 }
 
 // ===== Campaign =====
+let campCat = null;
 function renderCampaign(state) {
   const c = state.campaign;
   if (!c) return;
   $('campName').textContent = c.name;
+  placeCampCat($('campName'), c.category);
+  if (!campCat) { campCat = createCampCatPicker(c.category); $('campCatHost').replaceWith(campCat.node); }
   document.title = `Dashboard DM — ${c.name}`;
   const f = $('campForm');
   if (!f.contains(document.activeElement)) {
     f.elements.name.value = c.name;
     f.elements.currencyName.value = c.currencyName;
     f.elements.currencyShort.value = c.currencyShort;
+    campCat.set(c.category);
   }
   if (c.world) $('campNewWorld').options[0].textContent = `Dunia yang sama (${c.world.name})`;
   $('dmCodes').replaceChildren(...(state.dmCodes || []).flatMap((code, i) => [i ? ', ' : '', el('code', {}, code)]));
@@ -51,7 +55,7 @@ function renderCampaign(state) {
 $('campForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const f = e.target;
-  send('campaignEdit', { name: f.elements.name.value, currencyName: f.elements.currencyName.value, currencyShort: f.elements.currencyShort.value });
+  send('campaignEdit', { name: f.elements.name.value, currencyName: f.elements.currencyName.value, currencyShort: f.elements.currencyShort.value, category: campCat ? campCat.value() : undefined });
 });
 $('campNewForm').addEventListener('submit', async (e) => {
   e.preventDefault();

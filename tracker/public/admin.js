@@ -16,17 +16,22 @@ function twoClick(label, confirmLabel, cls, action) {
 function campaignCard(c) {
   const name = el('input', { value: c.name, maxlength: 60, 'aria-label': 'Nama campaign', class: 'grow' });
   name.addEventListener('change', () => send('campaignEdit', { id: c.id, name: name.value }));
+  const cat = createCampCatPicker(c.category);
+  const catSave = el('button', { type: 'button', class: 'small' }, 'Simpan kategori');
+  catSave.addEventListener('click', () => send('campaignEdit', { id: c.id, category: cat.value() }));
   const codes = el('ul', { class: 'admin-codes' }, c.dmCodes.map((code) => el('li', {},
     el('code', {}, code),
     c.dmCodes.length > 1 ? twoClick('Cabut', 'Yakin?', 'ghost danger small', () => send('dmCodeRemove', { code })) : '')));
   return el('div', { class: `card admin-camp${c.archived ? ' archived' : ''}` },
     el('div', { class: 'admin-head' },
       name,
+      campCatChip(c.category),
       c.archived ? el('span', { class: 'chip' }, 'Diarsipkan') : '',
       c.world ? el('span', { class: 'chip', title: 'Dunia (berbagi item, status, wiki)' }, ic('world', c.world.name)) : '',
       c.hasWiki ? el('span', { class: 'chip', title: 'Dunia ini punya wiki' }, 'Wiki') : ''),
     el('p', { class: 'small muted' },
       `${c.characters} karakter aktif · ${c.enemies} musuh · mata uang ${c.currencyName} (${c.currencyShort}) · dibuat ${c.createdAt.slice(0, 10)}`),
+    el('div', { class: 'admin-actions' }, el('span', { class: 'small' }, 'Kategori:'), cat.node, catSave),
     el('div', { class: 'small' }, 'Kode DM:'), codes,
     el('div', { class: 'admin-actions' },
       el('button', { type: 'button', class: 'small', onclick: () => send('dmCodeAdd', { id: c.id }) }, '+ Kode DM'),

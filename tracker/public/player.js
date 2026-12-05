@@ -280,6 +280,7 @@ const { send } = connect((state) => {
   if (!learnBox) { learnBox = createLearnBox(send); document.getElementById('learnHost').append(learnBox.node); }
   learnBox.render(state);
   document.getElementById('campTitle').textContent = campName;
+  placeCampCat(document.getElementById('campTitle'), state.campaign && state.campaign.category);
   document.title = `${dmMode ? '[DM] ' : viewAs ? '[Lihat] ' : ''}${state.character.char_name} — ${campName}`;
   last = state;
   renderTurn(state.encounter);
