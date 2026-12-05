@@ -38,6 +38,7 @@
           <button type="button" aria-controls="enemyWorkspace" aria-pressed="false">Musuh</button>
           <button type="button" aria-controls="encWorkspace" aria-pressed="false">Encounter</button>
           <button type="button" aria-controls="dataWorkspace" aria-pressed="false" title="Daftar item & status milik dunia">Data</button>
+          <button type="button" aria-controls="notesWorkspace" aria-pressed="false" title="Catatan DM & catatan bersama party">Catatan</button>
           <a class="mobile-side-link" href="#turnCard">Giliran &amp; log ↓</a>
         </nav>
         <!-- ===== Laporan aksi dari pemain ===== -->
@@ -178,6 +179,13 @@
         <section id="dataWorkspace" hidden>
           <div id="dataHost"></div>
         </section>
+        <section id="notesWorkspace" hidden>
+          <!-- Catatan DM (hanya DM campaign ini) + catatan bersama (semua pemain & DM). Realtime, tersimpan otomatis. -->
+          <div class="notes-grid">
+            <div class="card"><h3><i data-ic="lock"></i> Catatan DM</h3><p class="muted small">Hanya DM campaign ini yang bisa membaca.</p><div id="noteDm"></div></div>
+            <div class="card"><h3><i data-ic="users"></i> Catatan bersama</h3><p class="muted small">Semua pemain &amp; DM campaign ini bisa membaca dan menulis.</p><div id="noteShared"></div></div>
+          </div>
+        </section>
         <section id="partyWorkspace">
           <!-- ===== Pemain ===== -->
           <details class="card add-panel" id="charAddPanel">
@@ -278,6 +286,7 @@
   <div id="toast"></div>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="/vendor/notes.js"></script>
   <script src="/common.js"></script>
   <script src="/data-tab.js"></script>
   <script src="/dm-core.js"></script>

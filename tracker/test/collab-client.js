@@ -1,9 +1,10 @@
-// Klien kolaborasi untuk uji (bukan file uji: tidak diawali angka). Meniru editor: Yjs + Socket.IO namespace /collab.
+// Klien kolaborasi untuk uji (bukan file uji: tidak diawali angka). Meniru editor: Yjs + Socket.IO namespace /collab
+// (atau /notes untuk kotak Catatan: opsi { ns: '/notes', query }).
 const { io } = require('socket.io-client');
 const Y = require('yjs');
 
-async function editor(base, cookie, id) {
-  const s = io(`${base}/collab`, { transports: ['websocket'], extraHeaders: { cookie }, forceNew: true, reconnection: false });
+async function editor(base, cookie, id, { ns = '/collab', query = {} } = {}) {
+  const s = io(`${base}${ns}`, { transports: ['websocket'], extraHeaders: { cookie }, query, forceNew: true, reconnection: false });
   const ydoc = new Y.Doc();
   const saved = [];
   s.on('collab:update', (u) => Y.applyUpdate(ydoc, new Uint8Array(u), 'remote'));

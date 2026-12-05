@@ -250,6 +250,11 @@ details.inv-item[open] > summary { margin-bottom: 0; }
 .inv-desc { font-size: 14px; color: var(--text); }
 .inv-quote { margin: 2px 0; font-style: italic; font-size: 12.5px; line-height: 1.5; color: var(--muted); white-space: pre-wrap; }
 .inv-quote.locked { letter-spacing: 2px; }
+details.inv-lore > summary { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; list-style: none; font-style: italic; font-size: 12.5px; color: var(--muted); padding: 0 2px; border-radius: 4px; }
+details.inv-lore > summary::-webkit-details-marker { display: none; }
+details.inv-lore > summary::before { content: '▸'; font-style: normal; transition: transform .15s; }
+details.inv-lore[open] > summary::before { transform: rotate(90deg); }
+details.inv-lore > summary:hover { color: var(--text); }
 .inv-quote .chip { font-style: normal; font-size: 10px; margin-left: 6px; vertical-align: middle; }
 .inv-dm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 4px; border-top: 1px dashed var(--border); }
 .inv-dm button.evolve { border-color: var(--accent); color: var(--accent); }
@@ -1101,7 +1106,14 @@ button.attr-tile:hover { border-color: var(--accent); }
 .attr-edit { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 0 2px; padding: 8px; border: 1px solid var(--accent); border-radius: 10px; background: var(--panel-2); }
 .attr-edit-cur { font-size: 13px; font-weight: 600; flex: 1 1 140px; }
 .wallet-chip { font-variant-numeric: tabular-nums; }
-button.wallet-chip { cursor: pointer; min-height: 0; }
+button.wallet-chip, button.chip-btn { cursor: pointer; min-height: 0; }
+.chip-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+/* Musuh tersembunyi dari pemain (enemyHide) */
+.enemy-head-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; flex: none; }
+.card.enemy.is-hidden { border-left-style: dashed; }
+.enemy-hide[aria-pressed="true"] { color: var(--accent); }
+.chip-hidden { color: var(--accent); }
+.hid-mark { color: var(--muted); vertical-align: -2px; margin-left: 4px; }
 .wallet-chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .wallet-chip.neg { color: var(--danger); border-color: var(--danger); }
 .desc-fold > summary { font-size: 13px; color: var(--muted); }
@@ -1608,3 +1620,15 @@ body.wp-noanim .wiki-panel, body.wp-noanim main.wiki-main, body.wp-noanim .wp-ch
 .new-form input, .new-form select { width: 100%; min-width: 0; box-sizing: border-box; min-height: 32px; padding: 4px 8px; font-size: 14px; }
 .new-hint { margin: 0; line-height: 1.4; overflow-wrap: anywhere; }
 .new-acts { display: flex; gap: 6px; }
+
+/* Catatan pribadi + bersama (createNoteBox / createNotesCard di common.js) */
+.note-box { display: grid; gap: 4px; }
+.note-text { width: 100%; min-height: 160px; resize: vertical; font: inherit; font-size: 14px; line-height: 1.5; white-space: pre-wrap; }
+.note-text[readonly] { opacity: .85; }
+.note-status { margin: 0; min-height: 1.4em; }
+.note-status.bad { color: var(--danger); }
+.notes-card .note-tabs { margin-bottom: 8px; }
+.notes-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+.notes-grid .note-text { min-height: 360px; }
+.notes-grid h3 { margin: 0 0 4px; font-size: 16px; display: flex; align-items: center; gap: 6px; }
+.notes-grid .card > p.muted { margin: 0 0 8px; }

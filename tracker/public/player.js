@@ -250,6 +250,9 @@ const wallet = (() => {
 })();
 wallet.kindSel.addEventListener('change', () => { wallet.noteIn.required = wallet.kindSel.value === 'bayar'; });
 document.getElementById('walletHost').append(wallet.node);
+// Catatan pribadi + bersama (realtime). "Lihat sebagai pemain": hanya catatan bersama, hanya baca.
+document.getElementById('notesHost').append(createNotesCard({
+  query: asId ? { as: asId, ...(viewAs ? { lihat: '1' } : {}) } : {}, viewOnly: viewAs }).node);
 
 const { send } = connect((state) => {
   if (state.error) { toast(state.error, 'error'); return; }

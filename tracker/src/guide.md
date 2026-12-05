@@ -39,7 +39,7 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 
 ## Inventori
 
-- Klik item untuk membuka keterangannya. Tanda **Baru** = ada catatan yang belum kamu baca. **:ic-book: Lihat di wiki** membuka entrinya di Kompendium.
+- Klik item untuk membuka keterangannya. Kisah item terlipat di balik **“…”** (klik untuk membaca). Tanda **Baru** = ada kisah yang belum kamu baca (langsung terbuka). **:ic-book: Lihat di wiki** membuka entrinya di Kompendium.
 - Kotak **Cari item…** di atas daftar menyaring nama, kategori, dan deskripsi. Daftar yang panjang bisa digulir di dalam kotaknya.
 - Tombol **Pakai** langsung menerapkan efek item (mis. +15 HP). Kalau satu efek gagal, item tidak terpakai sama sekali.
 - Hanya DM yang bisa menambah atau mengurangi jumlah item.
@@ -49,6 +49,11 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 - Saldo uang ada di kotak **Dompet**. Hanya kamu dan DM yang bisa melihatnya.
 - **Bayar / beli**: ajukan pengeluaran (tulis untuk apa). **Kirim ke** teman: pilih nama penerima.
 - Semua pengajuan menunggu **DM menyetujui** dulu. Selama masih menunggu, pengajuan bisa kamu batalkan.
+
+## Catatan
+
+- Kotak **Catatan** (di bawah Dompet) punya dua tab: **:ic-lock: Pribadi** (hanya kamu yang bisa membaca, DM pun tidak) dan **:ic-users: Bersama** (semua pemain & DM campaign ini bisa membaca dan menulis).
+- Tersimpan otomatis sesaat setelah kamu berhenti mengetik. Ketikan teman di catatan bersama langsung muncul.
 
 ## Party, riwayat & wiki
 
@@ -79,7 +84,10 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 - **Ganti kode** (kartu karakter, klik dua kali): kalau kode pemain bocor. Kode lama langsung tidak berlaku dan semua perangkat yang memakainya keluar; kode baru tampil di kartu.
 - **:ic-arrow-back-up: Batalkan** (kolom log): membatalkan aksi DM terakhir (damage, status, item, giliran, dompet, …). Hanya satu tingkat, dan tidak bisa kalau sesudahnya ada perubahan lain (mis. pemain Cast). Data tab Data, kode login, dan tambah/hapus karakter tidak termasuk.
 - **Ringkasan sesi** (kolom log): log sesi terakhir dalam bentuk markdown untuk note Session di HackMD. "Versi untuk pemain" tanpa HP & aksi musuh.
-- **:ic-eye: Lihat** di kartu: melihat persis tampilan pemain itu (tombol tidak bisa dipakai).
+- **:ic-eye: Lihat** di kartu: melihat persis tampilan pemain itu (tombol tidak bisa dipakai). Catatan pribadi pemain tidak ikut terlihat; catatan bersama hanya bisa dibaca.
+- Tab **Catatan** di dashboard: **Catatan DM** (hanya DM campaign ini) dan **Catatan bersama** (sama dengan yang dilihat pemain). Realtime, tersimpan otomatis.
+- **:ic-eye-off: Sembunyikan musuh** (ikon di kanan atas kartu musuh): musuh tetap bergiliran, tapi pemain tidak melihatnya sama sekali (urutan giliran, daftar musuh, target aksi). Saat gilirannya, pemain tetap melihat giliran sebelumnya. Klik :ic-eye: untuk menampilkan lagi. Bisa dibatalkan.
+- **AC musuh**: klik chip **AC** di kartu musuh → − [jumlah] + / Set (atau lewat :ic-pencil:).
 - **Wiki di tracker**: tombol **Pindahkan ke tracker** di note HackMD (sekali; setelah itu HackMD tidak dibaca lagi), lalu **:ic-pencil: Edit** membuka editor: toolbar (Tebal, Sorot, Boost, Rahasia DM, Terkunci, …), pratinjau, **:ic-history: Riwayat** (versi wiki, bisa dikembalikan), ketik `[[` untuk link ke halaman/status/skill/item. **+ Halaman baru** di menu kiri wiki. Di editor, **Ctrl+klik** link `[[…]]` = buka halamannya; link merah ke halaman yang belum ada (di halaman wiki atau pratinjau) = klik untuk langsung membuat halaman itu.
 - **Efek status per turn** (mis. Regen +5 HP): isi kolom **Efek per turn** (`+5 HP; -2 MP; +1d4 HP`) dan **Waktu efek** (awal/akhir giliran pemilik status) di tab Data → Status. Saat giliran pindah, efeknya muncul di panel **Giliran** → **Terapkan** (dadu: isi hasil lemparan dulu) atau **Lewati**. Tercatat di log dan bisa dibatalkan. Stack belum dihitung.
 - **Kompendium**: tombol **Edit di tab Data** di halaman Item / Status / Bestiary membuka tab Data di jenis itu; ikon :ic-pencil: di kanan tiap entri langsung membuka form entri itu. Halaman karakter → kartu karakternya di dashboard.

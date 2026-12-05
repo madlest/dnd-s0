@@ -18,6 +18,7 @@ const skills = require('./skills');
 const classListExport = require('./classlist-export');
 const undo = require('./undo');
 const recap = require('./recap');
+const notes = require('./notes');
 const { createBackups } = require('./backup');
 const { version: VERSION } = require('../package.json');
 
@@ -370,9 +371,22 @@ function participantName(pt) {
 function playerEncounter(charId, campaignId) {
   const enc = stmt.encRunning.get(campaignId);
   if (!enc) return null;
-  const order = stmt.partOf.all(enc.id)
+  // Musuh tersembunyi (enemies.hidden) TIDAK dikirim sama sekali. Kalau sedang gilirannya, pemain tetap melihat giliran
+  // peserta terlihat sebelumnya (dilewati diam-diam, tanpa "???" — keputusan pemilik repo 2026-12-05).
+  const all = stmt.partOf.all(enc.id);
+  const isHidden = (pt) => pt.kind === 'enemy' && !!(stmt.enemyGet.get(Number(pt.ref_id)) || {}).hidden;
+  let current = enc.current_participant;
+  const at = all.findIndex((pt) => pt.id === current);
+  if (at >= 0 && isHidden(all[at])) {
+    current = null;
+    for (let i = 1; i < all.length; i++) {
+      const pt = all[(at - i + all.length) % all.length];
+      if (!isHidden(pt) && participantName(pt)) { current = pt.id; break; }
+    }
+  }
+  const order = all.filter((pt) => !isHidden(pt))
     .map((pt) => {
-      const x = { id: pt.id, name: participantName(pt), kind: pt.kind, current: pt.id === enc.current_participant, me: pt.kind === 'char' && pt.ref_id === charId };
+      const x = { id: pt.id, name: participantName(pt), kind: pt.kind, current: pt.id === current, me: pt.kind === 'char' && pt.ref_id === charId };
       // Musuh dari bestiary: HANYA deskripsi yang boleh dilihat (atau "???" kalau terkunci). Tanpa HP/AC/stat/skill.
       if (pt.kind === 'enemy') {
         const e = stmt.enemyGet.get(Number(pt.ref_id));
@@ -557,6 +571,13 @@ require('./collab').mount(io, (socket) => {
   return viewer ? { user, viewer, author: authorOf(user) } : null;
 }, (viewer, id) => wikiEditApi.collabDoc(viewer, id));
 
+// Catatan pribadi + bersama (notes.js, namespace /notes): pemain & DM campaign itu. ?as=K5 (&lihat=1) seperti socket utama.
+require('./collab').mount(io, (socket) => {
+  const user = whoIs(readCookie(socket.handshake.headers.cookie, COOKIE_NAME));
+  const w = notes.who(user, socket.handshake.query.as, socket.handshake.query.lihat === '1');
+  return w ? { user, viewer: w, author: w.author, readOnly: w.readOnly } : null;
+}, (w, id) => notes.resolve(w, id), { name: '/notes', denied: 'Catatan hanya untuk pemain & DM campaign ini.' });
+
 io.use((socket, next) => {
   const token = readCookie(socket.handshake.headers.cookie, COOKIE_NAME);
   const user = whoIs(token);
@@ -636,7 +657,7 @@ io.on('connection', (socket) => {
     };
   }
 
-  for (const ev of ['cast', 'adjust', 'useItem', 'setItemQty', 'enemyAdd', 'enemyAdjust', 'enemyEdit', 'enemyRemove',
+  for (const ev of ['cast', 'adjust', 'useItem', 'setItemQty', 'enemyAdd', 'enemyAdjust', 'enemyEdit', 'enemyHide', 'enemyRemove',
     'statusAdd', 'statusUpdate', 'statusRemove', 'statusBulk', 'charAdd', 'charArchive', 'charDelete', 'charSetDmPlayed', 'charCodeRenew',
     'actionReport', 'reportResolve', 'enemyMove', 'logRemove',
     'campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillOrder', 'skillPoints', 'skillRequest', 'skillRequestCancel', 'skillRequestResolve', 'skillRespec', 'loreUnlock', 'itemEvolve',

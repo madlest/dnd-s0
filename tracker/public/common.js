@@ -548,14 +548,20 @@ function createCharCard(initial, ruleset, send, opts = {}) {
   }
 
   /**
-   * Lore: kutipan kecil miring bertanda petik ("…"), tanpa judul. Masih terkunci → "???".
-   * (Item sendiri sudah bisa dilipat, jadi lore tidak mengganggu yang sudah membacanya.)
+   * Lore: kutipan kecil miring bertanda petik, DILIPAT di balik "▸ “…”" (tanpa kata "Lore" — keputusan pemilik repo).
+   * Lore baru (tanda "Baru") langsung terbuka. Masih terkunci → "???" tanpa lipatan. Buka/tutup diingat seperti item.
    */
-  function loreBlock(r, def) {
+  function loreBlock(r, def, fresh) {
     if (!def || (!def.lore && !def.loreLocked)) return '';
     if (def.loreLocked) return el('p', { class: 'inv-quote locked', title: 'Belum terungkap' }, '“???”');
-    return el('p', { class: 'inv-quote' }, `“${def.lore}”`,
-      opts.dm && def.loreVisibility !== 'semua' ? el('span', { class: `chip vis-${def.loreVisibility}` }, def.loreVisibility === 'dm' ? 'DM saja' : ic('lock', 'terkunci')) : '');
+    const key = `lore\u0000${r.item}`;
+    const d = el('details', { class: 'inv-lore', open: openSet.has(key) || fresh || null },
+      el('summary', { title: 'Buka / tutup' }, '“…”'),
+      el('p', { class: 'inv-quote' }, `“${def.lore}”`,
+        opts.dm && def.loreVisibility !== 'semua' ? el('span', { class: `chip vis-${def.loreVisibility}` }, def.loreVisibility === 'dm' ? 'DM saja' : ic('lock', 'terkunci')) : ''));
+    if (fresh) openSet.add(key);
+    d.addEventListener('toggle', () => { if (d.open) openSet.add(key); else openSet.delete(key); });
+    return d;
   }
 
   /** Kontrol DM: buka/kunci lore terkunci untuk karakter ini, evolusi item. */
@@ -606,7 +612,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
         el('div', { class: 'inv-body' },
           def && def.effect ? el('p', { class: 'inv-desc' }, def.effect) : el('p', { class: 'muted small' }, def ? 'Tanpa deskripsi.' : 'Item khusus (tidak ada di daftar item dunia).'),
           opts.compact && def && def.useEffect ? el('p', { class: 'small' }, 'Efek pakai: ', el('code', { class: 'use-eff' }, def.useEffect)) : '', // kartu DM: tombolnya ringkas
-          loreBlock(r, def),
+          loreBlock(r, def, newLore),
           def ? el('p', { class: 'wiki-ref-row' }, wikiRef('item', r.item)) : '',
           dmControls(r, def)));
       d.dataset.search = [r.item, def && def.category, def && def.effect].filter(Boolean).join(' ').toLowerCase();
@@ -1030,18 +1036,33 @@ function createEnemyCard(initial, send, statusDefs, initialStatuses, initialExtr
     },
   });
 
+  // Sembunyikan dari pemain (penyergap dsb.): tetap bergiliran, pemain tidak melihatnya sama sekali.
+  const hideBtn = el('button', { type: 'button', class: 'ghost small enemy-hide',
+    onclick: () => send('enemyHide', { id: en.id, hidden: !en.hidden }) });
+
   // --- Stat (salinan dari bestiary) di kanan atas, seperti kartu karakter ---
   const attrBox = el('div', { class: 'attr-box' });
   const pickRow = el('div', { class: 'attr-edit', hidden: true });
-  let picked = null;
+  let picked = null; // id stat, atau 'ac' (chip AC)
   let pickedSig = '';
   function renderAttrs() {
     const list = en.stats || [];
     attrBox.hidden = !list.length;
+    if (picked === 'ac') { // chip AC diklik → − [jumlah] + Set (enemyAdjust stat 'ac')
+      pickRow.hidden = false;
+      const cur = `AC: ${en.ac ?? '—'}`;
+      if (pickedSig === 'ac') { pickRow.querySelector('.attr-edit-cur').textContent = cur; return; }
+      pickedSig = 'ac';
+      const ctl = amtControl('AC', (value, mode) => send('enemyAdjust', { id: en.id, stat: 'ac', value, mode }));
+      pickRow.replaceChildren(el('span', { class: 'attr-edit-cur' }, cur), ctl.node,
+        el('button', { type: 'button', class: 'ghost small', 'aria-label': 'Tutup', title: 'Tutup', onclick: () => { picked = null; renderAttrs(); renderChips(); } }, icon('x')));
+      ctl.input.focus({ preventScroll: true });
+      return;
+    }
     if (picked != null && !list.some((x) => x.id === picked)) picked = null;
     attrBox.replaceChildren(el('div', { class: 'attr-grid' }, list.map((x) => el('button', {
       type: 'button', class: 'attr-tile', title: `${[x.name, x.desc].filter(Boolean).join(' — ')} (klik untuk mengubah)`, 'aria-pressed': String(picked === x.id),
-      onclick: () => { picked = picked === x.id ? null : x.id; renderAttrs(); },
+      onclick: () => { picked = picked === x.id ? null : x.id; renderAttrs(); renderChips(); },
     }, el('span', { class: 'attr-k' }, x.short || x.name), el('span', { class: 'attr-v' }, String(x.value))))));
     const x = list.find((y) => y.id === picked);
     pickRow.hidden = !x;
@@ -1125,7 +1146,7 @@ function createEnemyCard(initial, send, statusDefs, initialStatuses, initialExtr
   }
 
   const root = el('div', { class: 'card enemy' },
-    el('div', { class: 'char-head' }, el('div', { class: 'char-id' }, el('div', { class: 'char-name' }, title, editBtn), chips), attrBox, del),
+    el('div', { class: 'char-head' }, el('div', { class: 'char-id' }, el('div', { class: 'char-name' }, title, editBtn), chips), attrBox, el('div', { class: 'enemy-head-acts' }, hideBtn, del)),
     editForm,
     pickRow,
     statusBox.node,
@@ -1139,17 +1160,29 @@ function createEnemyCard(initial, send, statusDefs, initialStatuses, initialExtr
     renderSkills();
     renderInfo();
     title.textContent = en.name;
-    chips.replaceChildren(
-      en.ac != null ? el('span', { class: 'chip', text: `AC ${en.ac}` }) : '',
-      en.hp === 0 ? el('span', { class: 'chip down', text: 'Tumbang' }) : '',
-    );
+    renderChips();
     root.classList.toggle('is-down', en.hp === 0);
+    root.classList.toggle('is-hidden', !!en.hidden);
+    hideBtn.replaceChildren(icon(en.hidden ? 'eye' : 'eye-off'));
+    hideBtn.title = en.hidden ? 'Tampilkan lagi ke pemain' : 'Sembunyikan dari pemain (tetap bergiliran; pemain tidak melihatnya sama sekali)';
+    hideBtn.setAttribute('aria-label', hideBtn.title);
+    hideBtn.setAttribute('aria-pressed', String(!!en.hidden));
     meter.set(en.hp, en.hp_max);
     const hasMp = en.mp_max != null;
     mpMeter.node.hidden = !hasMp;
     if (hasMp) mpMeter.set(en.mp, en.mp_max);
     if (document.activeElement !== notes) notes.value = en.notes;
   }
+  /** Chip di bawah nama: AC (klik = ubah), Tersembunyi, Tumbang. */
+  function renderChips() {
+    chips.replaceChildren(
+      el('button', { type: 'button', class: 'chip chip-btn', 'aria-pressed': String(picked === 'ac'), title: 'Klik untuk mengubah AC',
+        onclick: () => { picked = picked === 'ac' ? null : 'ac'; pickedSig = ''; renderAttrs(); renderChips(); } }, en.ac != null ? `AC ${en.ac}` : 'AC —'),
+      en.hidden ? el('span', { class: 'chip chip-hidden', title: 'Pemain tidak melihat musuh ini' }, ...ic('eye-off', 'Tersembunyi')) : '',
+      en.hp === 0 ? el('span', { class: 'chip down', text: 'Tumbang' }) : '',
+    );
+  }
+
   update(en, initialStatuses || []);
   return { root, update };
 }
@@ -1432,3 +1465,61 @@ document.addEventListener('click', (e) => {
   if (t.hasAttribute('data-logout')) logout();
   else window.close();
 });
+
+// ===== Catatan (pribadi + bersama, realtime; server notes.js, klien public/vendor/notes.js) =====
+
+/**
+ * Satu kotak catatan: textarea + baris status. id = 'mine' (pribadi) | 'shared' (bersama).
+ * opts = { query (as/lihat seperti socket utama), readOnly, placeholder, rows, onUnavailable() }
+ */
+function createNoteBox(id, opts = {}) {
+  const ta = el('textarea', { class: 'note-text', rows: opts.rows || 8, placeholder: opts.placeholder || '', 'aria-label': opts.label || 'Catatan', spellcheck: 'false' });
+  const st = el('p', { class: 'note-status muted small', 'aria-live': 'polite' }, 'Menyambung…');
+  const node = el('div', { class: 'note-box' }, ta, st);
+  const time = (iso) => new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  if (!window.NoteSync) { st.textContent = 'Catatan tidak bisa dimuat.'; return { node, ta }; }
+  window.NoteSync.connect({
+    textarea: ta, id, query: opts.query || {}, readOnly: !!opts.readOnly,
+    onStatus(s) {
+      st.classList.toggle('bad', !!(s && s.error) || s === 'offline');
+      if (s && s.error) { st.textContent = s.error; if (opts.onUnavailable) opts.onUnavailable(s.error); return; }
+      st.textContent = { connecting: 'Menyambung…', offline: 'Terputus — ketikanmu disimpan setelah tersambung lagi.',
+        online: opts.readOnly ? 'Hanya baca.' : 'Tersimpan otomatis.' }[s] || '';
+    },
+    onSaved(info) {
+      if (info.error) { st.textContent = info.error; st.classList.add('bad'); return; }
+      st.classList.remove('bad');
+      st.textContent = `Tersimpan ${time(info.at)}${info.by ? ` · ${info.by}` : ''}`;
+    },
+  });
+  return { node, ta };
+}
+
+/**
+ * Kotak "Catatan" halaman pemain: tab Pribadi · Bersama (tab terakhir di localStorage note.tab).
+ * opts.query = query socket (as/lihat); opts.viewOnly = "Lihat sebagai pemain" (pribadi disembunyikan, bersama hanya baca).
+ */
+function createNotesCard(opts = {}) {
+  let tab = 'mine';
+  try { tab = localStorage.getItem('note.tab') || 'mine'; } catch { /* abaikan */ }
+  const mine = opts.viewOnly ? null : createNoteBox('mine', { query: opts.query, label: 'Catatan pribadi', placeholder: 'Catatan pribadimu: hanya kamu yang bisa membaca.',
+    onUnavailable: () => { bMine.hidden = true; show('shared'); } });
+  const shared = createNoteBox('shared', { query: opts.query, readOnly: !!opts.viewOnly, label: 'Catatan bersama', placeholder: 'Catatan bersama party: semua pemain & DM bisa membaca dan menulis.' });
+  const hint = opts.viewOnly ? el('p', { class: 'muted small' }, 'Catatan pribadi pemain tidak ditampilkan.') : '';
+  const bMine = el('button', { type: 'button', class: 'small', onclick: () => show('mine') }, ...ic('lock', 'Pribadi'));
+  const bShared = el('button', { type: 'button', class: 'small', onclick: () => show('shared') }, ...ic('users', 'Bersama'));
+  if (!mine) bMine.hidden = true;
+  function show(t) {
+    tab = mine && !bMine.hidden ? t : 'shared';
+    if (mine) mine.node.hidden = tab !== 'mine';
+    shared.node.hidden = tab !== 'shared';
+    bMine.setAttribute('aria-pressed', String(tab === 'mine'));
+    bShared.setAttribute('aria-pressed', String(tab === 'shared'));
+    try { localStorage.setItem('note.tab', t); } catch { /* abaikan */ }
+  }
+  const node = el('div', { id: 'notes' }, el('div', { class: 'section-title' }, 'Catatan'),
+    el('div', { class: 'card notes-card' }, el('div', { class: 'log-filters note-tabs', role: 'group', 'aria-label': 'Jenis catatan' }, bMine, bShared),
+      mine ? mine.node : '', shared.node, hint));
+  show(tab);
+  return { node };
+}

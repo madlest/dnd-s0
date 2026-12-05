@@ -276,9 +276,14 @@ function optionalInt(v, min, max, what) {
 function enemyAdjust(user, p) {
   requireDM(user);
   const e = enemyIn(user, p.id);
+  const value = parseIntIn(p.value, -99999, 99999, 'Angka');
+  if (p.stat === 'ac') { // AC: klik chip AC di kartu musuh (− [jumlah] + Set), 0..99
+    stmt.enemySetInfo.run({ id: e.id, name: e.name, hpMax: e.hp_max, mpMax: e.mp_max, notes: e.notes,
+      ac: Math.max(0, Math.min(99, p.mode === 'set' ? value : (e.ac ?? 0) + value)) });
+    return DM_ONLY;
+  }
   const stat = p.stat === 'mp' ? 'mp' : 'hp';
   if (stat === 'mp' && e.mp_max == null) throw new ActionError('Musuh ini tidak punya MP.');
-  const value = parseIntIn(p.value, -99999, 99999, 'Angka');
   const max = e[`${stat}_max`];
   const next = Math.max(0, Math.min(max, p.mode === 'set' ? value : e[stat] + value));
   (stat === 'mp' ? stmt.enemySetMp : stmt.enemySetHp).run(next, e.id);
@@ -298,6 +303,19 @@ function enemyEdit(user, p) {
     notes: p.notes == null ? e.notes : String(p.notes).slice(0, 2000),
   });
   return DM_ONLY;
+}
+
+/**
+ * Sembunyikan / tampilkan musuh untuk pemain (mis. penyergap). Tetap bergiliran; pemain tidak melihatnya sama sekali:
+ * tidak ada di urutan giliran, daftar musuh, maupun target laporan (giliran musuh itu dilewati diam-diam). p = { id, hidden }
+ */
+function enemyHide(user, p) {
+  requireDM(user);
+  const e = enemyIn(user, p.id);
+  const hidden = p.hidden === true;
+  db.prepare('UPDATE enemies SET hidden = ? WHERE id = ?').run(hidden ? 1 : 0, e.id);
+  stmt.insertLog.run(cid(user), null, 'DM', hidden ? 'Musuh disembunyikan' : 'Musuh ditampilkan', e.name);
+  return ALL;
 }
 
 function enemyRemove(user, p) {
@@ -678,6 +696,7 @@ function charDelete(user, p) {
     wikiDb.q.unlockDelChar.run(ch.id);
     // Wiki: catatan pribadi & favoritnya ikut terhapus; komentar umum tetap (nama penulis tersimpan).
     require('./wiki-notes').forgetChar(ch.id);
+    require('./notes').charDeleted(ch.id, ch.campaign_id); // kotak Catatan pribadinya
     stmt.statusDeleteTarget.run('char', ch.id);
     db.prepare('DELETE FROM characters WHERE id = ?').run(ch.id);
     stmt.insertLog.run(cid(user), null, 'DM', 'Karakter dihapus permanen', `${charLabel(ch)} (${ch.class})`);
@@ -1088,6 +1107,8 @@ function actionReport(user, p) {
   if (!me) throw new ActionError('Karaktermu tidak ikut encounter ini.');
   const target = stmt.partGet.get(Number(p.targetPartId));
   if (!target || target.encounter_id !== enc.id) throw new ActionError('Target tidak ada di encounter ini.');
+  // Musuh tersembunyi tidak boleh ketahuan lewat target laporan.
+  if (target.kind === 'enemy' && (stmt.enemyGet.get(Number(target.ref_id)) || {}).hidden) throw new ActionError('Target tidak ada di encounter ini.');
   if (!['damage', 'heal', 'interaksi'].includes(p.kind)) throw new ActionError('Jenis aksi tidak valid.');
   const roll = optionalInt(p.roll, -99, 999, 'Angka dadu');
   const note = String(p.note ?? '').trim().slice(0, 300);
@@ -1769,7 +1790,7 @@ module.exports = {
   turnEffectResolve,
   actionReport, reportResolve,
   cast, adjust, useItem, setItemQty,
-  enemyAdd, enemyAdjust, enemyEdit, enemyRemove, enemyStatSet, enemySkillUse, enemyDescUnlock, wikiUnlock,
+  enemyAdd, enemyAdjust, enemyEdit, enemyHide, enemyRemove, enemyStatSet, enemySkillUse, enemyDescUnlock, wikiUnlock,
   statusAdd, statusUpdate, statusRemove, statusBulk,
   campaignCreate, campaignEdit, dmCodeAdd, dmCodeRemove,
   defSave, defDelete, defImport, skillLink, skillCopy, skillGrant, skillRevoke, skillLock, charLevel,

@@ -168,6 +168,8 @@ if (!db.prepare("SELECT sql FROM sqlite_master WHERE name = 'action_reports'").g
 
 // Musuh milik encounter. NULL = musuh lama tanpa encounter.
 addColumnIfMissing('enemies', 'encounter_id', 'INTEGER');
+// Musuh tersembunyi (2026-12-05): tetap bergiliran, tapi pemain tidak melihatnya sama sekali (playerEncounter di server.js).
+addColumnIfMissing('enemies', 'hidden', 'INTEGER NOT NULL DEFAULT 0');
 // Encounter tetap "Penjelajahan": tiap orang tetap punya giliran (aksi & jalan) di luar combat.
 addColumnIfMissing('encounters', 'is_default', 'INTEGER NOT NULL DEFAULT 0');
 // Nama lama "Di luar combat" → "Penjelajahan" (padanan exploring, 2026-11-21).

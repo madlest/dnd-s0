@@ -25,7 +25,7 @@ db.exec(`
 /** Aksi DM yang bisa dibatalkan (event socket). */
 const UNDOABLE = new Set([
   'cast', 'adjust', 'useItem', 'setItemQty',
-  'enemyAdd', 'enemyAdjust', 'enemyEdit', 'enemyRemove', 'enemyStatSet', 'enemySkillUse', 'enemyDescUnlock', 'enemyMove',
+  'enemyAdd', 'enemyAdjust', 'enemyEdit', 'enemyHide', 'enemyRemove', 'enemyStatSet', 'enemySkillUse', 'enemyDescUnlock', 'enemyMove',
   'statusAdd', 'statusUpdate', 'statusRemove', 'statusBulk',
   'charArchive', 'charRename', 'charClass', 'reportResolve',
   'encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encAddEnemy', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction', 'turnEffectResolve',

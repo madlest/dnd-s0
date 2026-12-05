@@ -28,7 +28,6 @@ const UNLOAD_MS = Number(process.env.COLLAB_UNLOAD_MS ?? 60000);
 
 /** key → { key, ydoc, text, awareness, sockets:Set, timer, unloadTimer, author, adapter } */
 const docs = new Map();
-let nsp = null;
 
 /** Ganti isi Y.Text menjadi `next` dengan perubahan sekecil mungkin (awalan & akhiran yang sama dipertahankan). */
 function replaceText(ytext, next, origin) {
@@ -134,16 +133,17 @@ function leave(socket) {
 }
 
 /**
- * Pasang namespace Socket.IO "/collab".
+ * Pasang namespace Socket.IO (bawaan "/collab" = editor wiki; "/notes" = Catatan, notes.js).
  * @param {import('socket.io').Server} io
- * @param {(socket) => ({ user, viewer, author } | null)} editorOf penyunting dari cookie handshake (DM/Admin), atau null
- * @param {(viewer, id) => { key, adapter }} resolve dokumen untuk id halaman (galat = tidak boleh)
+ * @param {(socket) => ({ user, viewer, author, readOnly? } | null)} editorOf penyunting dari cookie handshake, atau null.
+ *   Dicek ulang di setiap perubahan (kode dicabut/diganti → socket diputus). readOnly = hanya membaca (perubahannya dibuang).
+ * @param {(viewer, id, ed) => { key, adapter }} resolve dokumen untuk id (galat = tidak boleh)
  */
-function mount(io, editorOf, resolve) {
-  nsp = io.of('/collab');
+function mount(io, editorOf, resolve, { name = '/collab', denied = 'Hanya DM / Admin yang bisa mengedit wiki.' } = {}) {
+  const nsp = io.of(name);
   nsp.use((socket, next) => {
     const ed = editorOf(socket);
-    if (!ed) return next(new Error('Hanya DM / Admin yang bisa mengedit wiki.'));
+    if (!ed) return next(new Error(denied));
     socket.data.ed = ed;
     next();
   });
@@ -152,7 +152,7 @@ function mount(io, editorOf, resolve) {
       const reply = typeof ack === 'function' ? ack : () => {};
       try {
         leave(socket);
-        const { key, adapter } = resolve(socket.data.ed.viewer, String((p || {}).id || ''));
+        const { key, adapter } = resolve(socket.data.ed.viewer, String((p || {}).id || ''), socket.data.ed);
         const d = load(key, adapter);
         clearTimeout(d.unloadTimer);
         d.sockets.add(socket);
@@ -168,6 +168,8 @@ function mount(io, editorOf, resolve) {
     socket.on('collab:update', (update) => {
       const d = docs.get(socket.data.collabKey);
       if (!d || !update) return;
+      if (socket.data.ed.readOnly) return; // hanya membaca: perubahan dibuang
+      if (!editorOf(socket)) { socket.disconnect(true); return; } // sesi tidak berlaku lagi
       try {
         d.author = socket.data.ed.author;
         Y.applyUpdate(d.ydoc, new Uint8Array(update), socket);

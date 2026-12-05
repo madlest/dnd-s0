@@ -78,7 +78,8 @@ function renderEncounterPanel(state) {
     del.addEventListener('click', () => send('encRemovePart', { partId: pt.id }));
     return el('li', { class: `turn-row${pt.id === enc.current_participant ? ' current' : ''}${enemy && enemy.hp <= 0 ? ' is-down' : ''}` },
       el('span', { class: 'turn-mark' }, pt.id === enc.current_participant ? icon('player-play-fill') : ''),
-      el('span', { class: 'grow' }, pt.name, ' ', el('span', { class: `chip small ${pt.kind === 'enemy' ? 'chip-enemy' : ''}` }, pt.kind === 'enemy' ? 'Musuh' : 'Pemain')),
+      el('span', { class: 'grow' }, pt.name, ' ', el('span', { class: `chip small ${pt.kind === 'enemy' ? 'chip-enemy' : ''}` }, pt.kind === 'enemy' ? 'Musuh' : 'Pemain'),
+        enemy && enemy.hidden ? el('span', { class: 'hid-mark', title: 'Tersembunyi dari pemain' }, icon('eye-off')) : ''),
       ini, del);
   }));
   if (!enc.participants.length) $('turnList').replaceChildren(el('li', { class: 'muted small' }, 'Belum ada peserta.'));
@@ -158,7 +159,7 @@ function renderTurnCard(state) {
   $('tcOrder').replaceChildren(...enc.participants.map((pt) => {
     const enemy = pt.kind === 'enemy' ? enemyById.get(pt.ref_id) : null;
     return el('li', { class: [pt.id === enc.current_participant ? 'current' : '', pt.kind === 'enemy' ? 'enemy' : '', enemy && enemy.hp <= 0 ? 'down' : ''].filter(Boolean).join(' ') || null },
-      el('span', { class: 'tc-name' }, pt.name),
+      el('span', { class: 'tc-name' }, pt.name, enemy && enemy.hidden ? el('span', { class: 'hid-mark', title: 'Tersembunyi dari pemain' }, icon('eye-off')) : ''),
       pt.kind === 'char' && dmChars.has(pt.ref_id) ? el('a', { class: 'tc-play', href: `/pemain?as=${encodeURIComponent(pt.ref_id)}`, target: '_blank', rel: 'noopener', title: 'Mainkan karakter DM ini', 'aria-label': 'Mainkan karakter DM ini' }, icon('player-play')) : '',
       pt.initiative != null ? el('span', { class: 'tc-ini muted small' }, String(pt.initiative)) : '');
   }));

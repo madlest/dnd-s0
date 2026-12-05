@@ -2,7 +2,7 @@
 // Dimuat dm.html (skrip biasa, global bersama). Urutan: dm-core → dm-cards → dm-encounter → dm-requests → dm-campaign → dm.js (terakhir: connect).
 
 const $ = (id) => document.getElementById(id);
-// Tab dashboard: Pemain · Musuh · Encounter. Tab terakhir diingat per browser (hanya tampilan).
+// Tab dashboard: Pemain · Musuh · Encounter · Data · Catatan. Tab terakhir diingat per browser (hanya tampilan).
 const workspaceButtons = [...document.querySelectorAll('.work-nav button')];
 function showTab(button) {
   for (const item of workspaceButtons) {
@@ -19,6 +19,9 @@ for (const button of workspaceButtons) button.addEventListener('click', () => sh
   const b = workspaceButtons.find((x) => x.getAttribute('aria-controls') === saved);
   if (b) showTab(b);
 }
+// Tab Catatan: catatan DM (pribadi) + catatan bersama party (realtime, notes.js).
+$('noteDm').append(createNoteBox('mine', { label: 'Catatan DM', rows: 14, placeholder: 'Rencana sesi, rahasia, NPC… hanya DM yang bisa membaca.' }).node);
+$('noteShared').append(createNoteBox('shared', { label: 'Catatan bersama', rows: 14, placeholder: 'Catatan party: semua pemain & DM bisa membaca dan menulis.' }).node);
 const cards = new Map();   // id karakter -> kartu
 const enemyCards = new Map(); // id musuh -> kartu
 let rulesKey = '';
