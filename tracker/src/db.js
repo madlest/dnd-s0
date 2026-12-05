@@ -245,6 +245,9 @@ db.exec(`
   );
 `);
 addColumnIfMissing('campaigns', 'world_id', 'INTEGER');
+// Wiki tamu (2026-12-05): alamat /tamu/<guest_slug> membuka wiki dunia ini tanpa login (hanya baca). NULL = mati.
+addColumnIfMissing('worlds', 'guest_slug', 'TEXT');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS worlds_guest_slug ON worlds (guest_slug) WHERE guest_slug IS NOT NULL');
 db.transaction(() => {
   if (!db.prepare('SELECT 1 FROM campaigns WHERE world_id IS NULL').get()) return;
   let w = db.prepare('SELECT id FROM worlds ORDER BY id LIMIT 1').get();
@@ -278,6 +281,8 @@ const stmt = {
   campInsert: db.prepare('INSERT INTO campaigns (name, world_id) VALUES (?, ?)'),
   campOfWorld: db.prepare('SELECT * FROM campaigns WHERE world_id = ? ORDER BY id'),
   worldAll: db.prepare('SELECT * FROM worlds ORDER BY id'),
+  worldByGuest: db.prepare('SELECT * FROM worlds WHERE guest_slug = ?'),
+  worldSetGuest: db.prepare('UPDATE worlds SET guest_slug = ? WHERE id = ?'),
   worldGet: db.prepare('SELECT * FROM worlds WHERE id = ?'),
   worldInsert: db.prepare('INSERT INTO worlds (name) VALUES (?)'),
   worldRename: db.prepare('UPDATE worlds SET name = ? WHERE id = ?'),

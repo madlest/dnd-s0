@@ -70,6 +70,7 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow'); // wiki tamu & seluruh tracker tidak didaftarkan mesin pencari
   next();
 });
 // Isi halaman wiki (editor) boleh besar; jalur lain tetap kecil.
@@ -147,10 +148,29 @@ app.get('/api/me', (req, res) => {
 const WIKI_WORLD_COOKIE = 'wikiw';
 const WIKI_AS_COOKIE = 'wikias'; // DM: "Lihat sebagai" karakter campaign-nya di wiki (hanya baca)
 /** Wiki: Pemain, DM, dan Admin (Admin memilih dunia dari /admin). */
-function wikiUser(req, res) {
+function wikiUser(req, res, opts = {}) {
   const user = whoIs(readCookie(req.headers.cookie, COOKIE_NAME));
-  if (!user || !SOCKET_ROLES.has(user.role)) { res.status(401).json({ error: 'Belum login.' }); return null; }
-  return user;
+  if (user && SOCKET_ROLES.has(user.role)) return user;
+  // Tamu (opts.guest = jalur baca saja): cookie wikitamu dari /tamu/<alamat> dunia yang wiki tamunya menyala.
+  const g = opts.guest ? guestWorld(req) : null;
+  if (g) return { role: 'Tamu', guestWorld: g.id, campaign_id: null, char_id: null };
+  res.status(401).json({ error: 'Belum login.' });
+  return null;
+}
+const WIKI_GUEST_COOKIE = 'wikitamu';
+const WIKI_SPOIL_COOKIE = 'wikispoil'; // tamu: class yang spoiler Extra Skill-nya sudah dikonfirmasi (di browser saja)
+/** Dunia tamu dari cookie, atau null (alamat dimatikan / diganti = tidak berlaku lagi). */
+function guestWorld(req) {
+  const slug = readCookie(req && req.headers.cookie, WIKI_GUEST_COOKIE);
+  return slug ? stmt.worldByGuest.get(slug) || null : null;
+}
+function guestSpoilers(req) {
+  try { return new Set(JSON.parse(readCookie(req && req.headers.cookie, WIKI_SPOIL_COOKIE) || '[]').map(String)); } catch { return new Set(); }
+}
+function setCookie(res, name, value, maxAgeS) {
+  const parts = [`${name}=${encodeURIComponent(value)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', ...(maxAgeS != null ? [`Max-Age=${maxAgeS}`] : [])];
+  if (COOKIE_SECURE) parts.push('Secure');
+  res.append('Set-Cookie', parts.join('; '));
 }
 /** Pemain & DM saja. */
 function trackerUser(req, res) {
@@ -167,6 +187,9 @@ function trackerUser(req, res) {
 function wikiViewer(user, req, opts = {}) {
   // Admin (TODO 9 tahap B4): dunia yang dipilih di /admin (cookie wikiw, dipasang /wiki?dunia=N); melihat & mengedit
   // seperti DM, termasuk note khusus campaign mana pun di dunia itu; tidak membuka kunci (tidak punya campaign).
+  // Tamu: hanya baca, tanpa campaign & karakter → hanya catatan untuk semua campaign, tanpa blok DM/terkunci,
+  // tanpa komentar/bookmark server. Extra Skill: konfirmasi spoiler disimpan di cookie browser (spoilers).
+  if (user.role === 'Tamu') return { worldId: user.guestWorld, campaignId: null, charId: null, dm: false, guest: true, spoilers: guestSpoilers(req) };
   if (user.role === 'Admin') {
     const w = Number(readCookie(req && req.headers.cookie, WIKI_WORLD_COOKIE));
     return stmt.worldAll.all().some((x) => x.id === w) ? { worldId: w, campaignId: null, charId: null, dm: true, admin: true } : null;
@@ -188,7 +211,7 @@ function viewAsChar(user, req) {
 }
 
 app.get('/api/wiki', async (req, res) => {
-  const user = wikiUser(req, res);
+  const user = wikiUser(req, res, { guest: true });
   if (!user) return;
   res.setHeader('Cache-Control', 'no-store');
   const v = wikiViewer(user, req);
@@ -200,24 +223,36 @@ app.get('/api/wiki', async (req, res) => {
     const extra = user.role === 'DM' && user.campaign_id != null ? {
       chars: stmt.activeChars.all(user.campaign_id).map((c) => ({ id: c.id, name: c.char_name || c.id })),
       viewAs: v && v.viewAs ? viewAsChar(user, req) : null,
-    } : user.role === 'Admin' ? { worlds: stmt.worldAll.all().map((x) => ({ id: x.id, name: x.name })), worldId: v ? v.worldId : null } : {};
+    } : user.role === 'Tamu' ? { guestSlug: world ? world.guest_slug : null } : user.role === 'Admin' ? { worlds: stmt.worldAll.all().map((x) => ({ id: x.id, name: x.name })), worldId: v ? v.worldId : null } : {};
     res.json({ role: user.role, me, world: world ? world.name : null, ...extra, tree: v ? await wiki.tree(v) : [{ title: null, children: [] }] });
   } catch (err) {
     res.status(502).json({ role: user.role, tree: [], error: err.name === 'TimeoutError' ? 'Wiki tidak menjawab.' : err.message });
   }
 });
 
+// Tamu bisa siapa saja: indeks (merender semua catatan) disimpan 60 detik per dunia + spoiler yang dibuka.
+const guestIdx = new Map();
+async function guestIndex(v) {
+  const key = `${v.worldId}|${[...v.spoilers].sort().join(',')}`;
+  const hit = guestIdx.get(key);
+  if (hit && Date.now() - hit.at < 60000) return hit.pages;
+  if (guestIdx.size > 200) guestIdx.clear();
+  const pages = await wiki.index(v);
+  guestIdx.set(key, { at: Date.now(), pages });
+  return pages;
+}
 // Isi semua catatan per bagian + tag, untuk pencarian & filter tag di browser (tanpa Extra Skill, blok DM/terkunci).
 app.get('/api/wiki-index', async (req, res) => {
-  const user = wikiUser(req, res);
+  const user = wikiUser(req, res, { guest: true });
   if (!user) return;
   res.setHeader('Cache-Control', 'no-store');
   const v = wikiViewer(user, req);
+  if (v && v.guest) return res.json({ pages: await guestIndex(v) });
   res.json({ pages: v ? await wiki.index(v) : [] });
 });
 
 app.get('/api/wiki/:id', async (req, res) => {
-  const user = wikiUser(req, res);
+  const user = wikiUser(req, res, { guest: true });
   if (!user) return;
   const v = wikiViewer(user, req);
   const p = v ? await wiki.page(req.params.id, v) : { status: 404, error: 'Campaign ini belum punya wiki.' };
@@ -231,7 +266,7 @@ app.get('/api/wiki/:id', async (req, res) => {
 
 // Backlink ("Ditautkan dari") & tujuan satu [[link]] (Ctrl+klik di editor) — disaring per penonton.
 app.get('/api/wiki-backlinks/:id', async (req, res) => {
-  const user = wikiUser(req, res);
+  const user = wikiUser(req, res, { guest: true });
   if (!user) return;
   const v = wikiViewer(user, req);
   res.setHeader('Cache-Control', 'no-store');
@@ -247,7 +282,7 @@ app.get('/api/wiki-maintenance', async (req, res) => {
   res.json(await wiki.maintenance(v));
 });
 app.get('/api/wiki-resolve', (req, res) => {
-  const user = wikiUser(req, res);
+  const user = wikiUser(req, res, { guest: true });
   if (!user) return;
   const v = wikiViewer(user, req);
   const href = v ? wiki.resolveLink(String(req.query.ref || '').slice(0, 200), v) : null;
@@ -300,12 +335,18 @@ app.post('/api/wiki-unlock', (req, res) => {
 
 // Pemain mengonfirmasi spoiler Extra Skill satu class di wiki (extra-spoiler.js); terbuka seterusnya untuk karakternya.
 app.post('/api/wiki-spoiler', (req, res) => {
-  const user = wikiUser(req, res);
+  const user = wikiUser(req, res, { guest: true });
   if (!user) return;
   res.setHeader('Cache-Control', 'no-store');
   const viewer = wikiViewer(user, req);
   if (!viewer) return res.status(404).json({ error: 'Campaign ini belum punya wiki.' });
   if (viewer.viewAs) return res.status(403).json({ error: 'Sedang melihat sebagai pemain (hanya baca).' });
+  if (viewer.guest) { // tamu: hanya diingat di browser ini (cookie), tidak tercatat di server
+    const cls = String((req.body || {}).cls || '').trim();
+    if (!extraSpoiler.extrasOf(viewer.worldId, cls).length) return res.status(400).json({ error: 'Class ini tidak punya Extra Skill.' });
+    setCookie(res, WIKI_SPOIL_COOKIE, JSON.stringify([...new Set([...viewer.spoilers, cls])].slice(0, 50)), 60 * 60 * 24 * 365);
+    return res.json({ ok: true });
+  }
   try {
     const ch = viewer.charId != null ? stmt.getChar.get(viewer.charId) : null;
     const r = extraSpoiler.confirm(viewer, (req.body || {}).cls, ch && ch.char_name);
@@ -366,6 +407,14 @@ app.get('/wiki', (req, res) => {
   }
   res.sendFile(path.join(PUBLIC, 'wiki.html'));
 });
+// Wiki tamu: /tamu/<alamat> → ingat dunia itu (cookie wikitamu), lalu /wiki hanya baca. Login biasa tetap didahulukan.
+app.get('/tamu/:slug', (req, res) => {
+  const w = stmt.worldByGuest.get(String(req.params.slug).toLowerCase());
+  if (!w) return res.status(404).type('text/plain').send('Wiki tamu ini tidak ada atau sudah dimatikan.');
+  setCookie(res, WIKI_GUEST_COOKIE, w.guest_slug, 60 * 60 * 24 * 365);
+  res.redirect('/wiki');
+});
+app.get('/robots.txt', (req, res) => res.type('text/plain').send('User-agent: *\nDisallow: /\n'));
 app.get('/admin', (req, res) => res.sendFile(path.join(PUBLIC, 'admin.html')));
 // no-cache: browser selalu cek versi terbaru ke server (cukup refresh biasa / F5).
 app.use(express.static(PUBLIC, { index: false, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
@@ -534,7 +583,7 @@ function adminState() {
   const count = (sql, id) => db.prepare(sql).get(id).n;
   return {
     role: 'Admin',
-    worlds: stmt.worldAll.all().map((w) => ({ id: w.id, name: w.name })),
+    worlds: stmt.worldAll.all().map((w) => ({ id: w.id, name: w.name, guestSlug: w.guest_slug || '' })),
     campaigns: stmt.campAll.all().map((c) => ({
       ...campaignInfo(c),
       archived: !!c.archived,
@@ -681,7 +730,7 @@ io.on('connection', (socket) => {
   for (const ev of ['cast', 'adjust', 'useItem', 'setItemQty', 'enemyAdd', 'enemyAdjust', 'enemyEdit', 'enemyHide', 'enemyRemove',
     'statusAdd', 'statusUpdate', 'statusRemove', 'statusBulk', 'charAdd', 'charArchive', 'charDelete', 'charSetDmPlayed', 'charCodeRenew',
     'actionReport', 'reportResolve', 'enemyMove', 'logRemove',
-    'campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'defSave', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillOrder', 'skillPoints', 'skillRequest', 'skillRequestCancel', 'skillRequestResolve', 'skillRespec', 'loreUnlock', 'itemEvolve',
+    'campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'worldGuest', 'defSave', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillOrder', 'skillPoints', 'skillRequest', 'skillRequestCancel', 'skillRequestResolve', 'skillRespec', 'loreUnlock', 'itemEvolve',
     'statCopyWorld', 'statSet', 'charText', 'charRename', 'charClass', 'charWikiHidden', 'walletAdjust', 'walletRequest', 'walletRequestCancel', 'walletRequestResolve',
     'enemyStatSet', 'enemySkillUse', 'enemyDescUnlock', 'wikiUnlock',
     'encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encAddEnemy', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction', 'turnEffectResolve']) {

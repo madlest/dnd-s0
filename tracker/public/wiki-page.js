@@ -613,6 +613,17 @@ async function init() {
   renderEditorTools();
   renderViewAs();
   $('back').href = list.role === 'DM' ? '/dm' : list.role === 'Admin' ? '/admin' : '/pemain';
+  if (isGuest()) { // tamu: tanpa Kembali/Keluar (tidak login) → tombol Masuk; tanpa tab Komentar
+    document.body.classList.add('wiki-guest');
+    $('back').hidden = true;
+    const out = document.querySelector('[data-logout]');
+    if (out) out.replaceWith(el('a', { class: 'button ghost', href: '/', title: 'Masuk dengan kode pemain / DM' }, 'Masuk'));
+    $('wpTabComments').hidden = true;
+    $('panelTitle').textContent = 'Bookmark';
+    setPanelTab('marks');
+    campName = list.world ? `dunia ${list.world}` : '';
+    $('wikiTitle').textContent = list.world ? `Wiki — ${list.world}` : 'Wiki';
+  }
   if (list.role === 'Admin') { // Admin: wiki satu dunia (dipilih di /admin)
     campName = list.world ? `dunia ${list.world}` : '';
     $('wikiTitle').textContent = list.world ? `Wiki — dunia ${list.world}` : 'Wiki';
@@ -793,6 +804,10 @@ init();
 // ===== Panel kanan: bookmark & komentar (TODO 9 tahap B3) =====
 // Disaring di server (wiki-notes.js): hanya bagian yang boleh dibaca penonton ini. "Terakhir dibaca" = browser ini saja.
 let panel = { pins: [], favs: [], comments: [], counts: {}, canPin: false };
+// Tamu (wiki tanpa login, /tamu/<alamat>): tanpa komentar; favorit disimpan di browser ini saja (localStorage).
+const isGuest = () => !!list && list.role === 'Tamu';
+const guestFavKey = () => `wiki.guestFavs:${list.me || ''}`;
+function guestFavs() { try { return JSON.parse(localStorage.getItem(guestFavKey()) || '[]'); } catch { return []; } }
 let panelFilter = 'all';
 let replyTo = null;
 let lastToc = [];
@@ -951,6 +966,13 @@ function seeReplies() {
 }
 
 async function loadPanel() {
+  if (isGuest()) {
+    const known = new Set(allPages().map((p) => p.id));
+    panel = { pins: [], favs: guestFavs().filter((b) => known.has(b.page)), comments: [], counts: {}, canPin: false };
+    renderPanel();
+    decorateHeadings();
+    return;
+  }
   try {
     const r = await fetch(`/api/wiki-panel?page=${encodeURIComponent(loadedId || '')}`);
     if (!r.ok) return;
@@ -1118,6 +1140,15 @@ $('wpFilter').addEventListener('click', (e) => {
 });
 
 async function toggleMark(page, section, kind, on) {
+  if (isGuest()) {
+    const rest = guestFavs().filter((b) => !(b.page === page && b.section === section));
+    const title = page === loadedId ? ($('title').firstChild ? $('title').firstChild.textContent : page) : ((allPages().find((p) => p.id === page) || {}).title || page);
+    const sectionTitle = section ? ((lastToc.find((h) => h.id === section) || {}).text || section) : '';
+    try { localStorage.setItem(guestFavKey(), JSON.stringify(on ? [...rest, { page, section, title, sectionTitle }].slice(-100) : rest)); } catch { /* abaikan */ }
+    await loadPanel();
+    toast(on ? 'Ditambahkan ke favorit (di browser ini).' : 'Dihapus.');
+    return;
+  }
   try {
     await jpost('/api/wiki-bookmark', { page, section, kind, on });
     await loadPanel();
@@ -1145,7 +1176,7 @@ function headingActs(sec) {
   });
   fav.addEventListener('click', (e) => { e.preventDefault(); toggleMark(loadedId, sec, 'fav', !isFav(loadedId, sec)); });
   if (pin) pin.addEventListener('click', (e) => { e.preventDefault(); toggleMark(loadedId, sec, 'pin', !isPin(loadedId, sec)); });
-  return el('span', { class: 'h-acts' }, talk, fav, pin);
+  return el('span', { class: 'h-acts' }, isGuest() ? '' : talk, fav, pin);
 }
 function decorateHeadings() {
   const title = $('title');
@@ -1200,10 +1231,10 @@ function showSelPop() {
   fav.addEventListener('click', () => { hideSelPop(); toggleMark(loadedId, sec, 'fav', !isFav(loadedId, sec)); });
   link.addEventListener('click', async () => {
     hideSelPop();
-    const url = `${location.origin}/wiki#${encodeURIComponent(loadedId)}${sec ? `/${encodeURIComponent(sec)}` : ''}`;
+    const url = `${location.origin}${isGuest() && list.guestSlug ? `/tamu/${encodeURIComponent(list.guestSlug)}` : '/wiki'}#${encodeURIComponent(loadedId)}${sec ? `/${encodeURIComponent(sec)}` : ''}`;
     try { await navigator.clipboard.writeText(url); toast(`Link ${what} disalin.`); } catch { toast('Link tidak bisa disalin otomatis.', 'error'); }
   });
-  selPop.replaceChildren(talk, fav, link);
+  selPop.replaceChildren(...(isGuest() ? [] : [talk]), fav, link);
   selPop.hidden = false;
   // Layar sentuh / sempit: menempel di bawah layar (menu salin bawaan HP muncul di dekat sorotan; sorotan bisa di tepi bawah).
   // Layar lebar: di atas sorotan, atau di bawahnya kalau tidak muat.

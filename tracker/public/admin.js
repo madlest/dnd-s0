@@ -37,10 +37,25 @@ function campaignCard(c) {
         : twoClick('Arsipkan', 'Yakin? Semua kodenya berhenti', 'ghost danger small', () => send('campaignEdit', { id: c.id, archived: true }))));
 }
 
+function guestRow(w) {
+  const input = el('input', { value: w.guestSlug, maxlength: 40, placeholder: 'mis. project-s0', 'aria-label': `Alamat wiki tamu dunia ${w.name}`, class: 'grow' });
+  const save = el('button', { type: 'button', class: 'small primary' }, w.guestSlug ? 'Simpan' : 'Nyalakan');
+  save.addEventListener('click', () => send('worldGuest', { id: w.id, slug: input.value }));
+  const url = w.guestSlug ? `${location.origin}/tamu/${w.guestSlug}` : '';
+  const copy = el('button', { type: 'button', class: 'small ghost' }, ic('link', 'Salin link'));
+  copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(url); toast('Link disalin.'); } catch { toast(url); } });
+  return el('div', { class: 'card admin-camp' },
+    el('div', { class: 'admin-head' }, el('strong', {}, ic('world', w.name)),
+      el('span', { class: `chip${w.guestSlug ? ' ok' : ''}` }, w.guestSlug ? 'Menyala' : 'Mati')),
+    el('div', { class: 'admin-actions' }, el('span', { class: 'small muted' }, `${location.origin}/tamu/`), input, save,
+      w.guestSlug ? twoClick('Matikan', 'Yakin? Link berhenti', 'ghost danger small', () => send('worldGuest', { id: w.id, slug: '' })) : ''),
+    w.guestSlug ? el('div', { class: 'admin-actions' }, el('a', { class: 'button small ghost', href: url, target: '_blank', rel: 'noopener' }, ic('external-link', 'Buka')), copy) : '');
+}
+
 let key = '';
 const { send } = connect((state) => {
   if (state.role !== 'Admin') { location.replace(homeOf(state.role)); return; }
-  const k = JSON.stringify(state.campaigns);
+  const k = JSON.stringify([state.campaigns, state.worlds]);
   if (k === key) return;
   key = k;
   $('count').textContent = `(${state.campaigns.length})`;
@@ -50,6 +65,7 @@ const { send } = connect((state) => {
   ws.value = [...ws.options].some((o) => o.value === keep) ? keep : 'new';
   $('worldNameBox').hidden = ws.value !== 'new';
   $('list').replaceChildren(...state.campaigns.map(campaignCard));
+  $('guestList').replaceChildren(...state.worlds.map(guestRow));
 });
 
 $('worldSel').addEventListener('change', (e) => { $('worldNameBox').hidden = e.target.value !== 'new'; });

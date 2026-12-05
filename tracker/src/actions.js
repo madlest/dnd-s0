@@ -1740,6 +1740,23 @@ function campaignCreate(user, p) {
  * Ubah campaign: nama & mata uang (DM campaign itu atau Admin), arsip (Admin saja).
  * Campaign diarsipkan → semua kode login campaign itu tidak bisa dipakai (dicek di db.js).
  */
+/**
+ * Admin: nyalakan / matikan wiki tamu satu dunia. slug kosong = mati; selain itu huruf kecil, angka, tanda minus (3–40).
+ * Wiki tamu = hanya baca, tanpa login (server.js wikiViewer → guest).
+ */
+function worldGuest(user, p) {
+  if (user.role !== 'Admin') throw new ActionError('Hanya Admin.');
+  const id = Number(p.id);
+  const w = stmt.worldAll.all().find((x) => x.id === id);
+  if (!w) throw new ActionError('Dunia tidak ditemukan.');
+  const slug = String(p.slug ?? '').trim().toLowerCase();
+  if (slug && !/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(slug)) throw new ActionError('Alamat tamu: 3–40 huruf kecil, angka, atau tanda minus (tidak di awal/akhir).');
+  const other = slug ? stmt.worldByGuest.get(slug) : null;
+  if (other && other.id !== id) throw new ActionError(`Alamat "${slug}" sudah dipakai dunia ${other.name}.`);
+  stmt.worldSetGuest.run(slug || null, id);
+  return { broadcast: ADMIN, message: slug ? `Wiki tamu dunia ${w.name} menyala: /tamu/${slug}` : `Wiki tamu dunia ${w.name} dimatikan.` };
+}
+
 function campaignEdit(user, p) {
   let id;
   if (user.role === 'Admin') id = Number(p.id);
@@ -1793,7 +1810,7 @@ module.exports = {
   cast, adjust, useItem, setItemQty,
   enemyAdd, enemyAdjust, enemyEdit, enemyHide, enemyRemove, enemyStatSet, enemySkillUse, enemyDescUnlock, wikiUnlock,
   statusAdd, statusUpdate, statusRemove, statusBulk,
-  campaignCreate, campaignEdit, dmCodeAdd, dmCodeRemove,
+  campaignCreate, campaignEdit, dmCodeAdd, dmCodeRemove, worldGuest,
   defSave, defDelete, defImport, skillLink, skillCopy, skillGrant, skillRevoke, skillLock, charLevel,
   skillOrder, skillPoints, skillRequest, skillRequestCancel, skillRequestResolve, skillRespec, loreUnlock, itemEvolve,
   statCopyWorld, statSet, charText, charRename, charClass, classPlan, charWikiHidden, walletAdjust, walletRequest, walletRequestCancel, walletRequestResolve,

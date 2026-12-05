@@ -5,7 +5,7 @@
 // (ia sudah menerima konsekuensinya); class lain tetap tertutup. Sebelum konfirmasi, nama & isi Extra Skill
 // TIDAK PERNAH dikirim (HTML, daftar isi, indeks pencarian semuanya dibangun dari halaman versi penonton).
 // DM/Admin melihat semua + siapa saja yang sudah membuka. Extra Skill yang DM centang "Tampilkan di wiki" (wiki_public)
-// tetap terbuka untuk semua tanpa konfirmasi.
+// tetap terbuka untuk semua tanpa konfirmasi. Tamu wiki (tanpa login): konfirmasi hanya di cookie browsernya (server.js).
 const { db, stmt } = require('./db');
 const skills = require('./skills');
 
@@ -37,7 +37,8 @@ function extrasOf(worldId, cls) {
 }
 
 /** Penonton ini sudah membuka spoiler Extra Skill class itu? (DM/Admin selalu.) */
-const opened = (viewer, cls) => !!viewer.dm || (viewer.charId != null && !!q.has.get(viewer.charId, cls));
+const opened = (viewer, cls) => !!viewer.dm || (viewer.guest ? !!viewer.spoilers && viewer.spoilers.has(cls)
+  : viewer.charId != null && !!q.has.get(viewer.charId, cls));
 
 /** Karakter campaign DM ini yang sudah membuka (untuk catatan DM di halaman class). */
 const openedBy = (campaignId, cls) => (campaignId == null ? [] : q.ofClass.all(cls, campaignId).map((r) => r.char_name || r.char_id));

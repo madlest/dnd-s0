@@ -333,7 +333,7 @@ function extraSection(c, md, ctx, toc) {
       ? '<button class="btn" type="button" disabled title="Sedang melihat sebagai pemain (hanya baca)">Ya, tampilkan</button>'
       : `<button class="btn" type="button" data-spoiler-cls="${esc(c.name)}">${icon('eye')} Ya, tampilkan</button>`;
     out.push(`<div class="ent-spoiler"><p><b>${icon('eye-off')} Spoiler.</b> Extra Skill ${esc(c.name)} ${list.length ? 'lainnya ' : ''}masih tersembunyi. `
-      + 'Kalau kamu membukanya, Extra Skill class ini akan <b>selalu terbuka</b> untuk karaktermu dan tidak bisa ditutup lagi.</p>'
+      + `Kalau kamu membukanya, Extra Skill class ini akan <b>selalu terbuka</b> ${viewer.guest ? 'di browser ini' : 'untuk karaktermu dan tidak bisa ditutup lagi'}.</p>`
       + `${btn}</div>`);
   }
   return out;
