@@ -1440,6 +1440,12 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 .wp-c.reply { margin: 8px 0 0 10px; background: var(--panel); }
 .wp-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 2px; }
 .wp-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.wp-quote { margin: 0 0 6px; padding: 2px 8px; border-left: 3px solid var(--accent); color: var(--muted); font-style: italic; white-space: pre-wrap; }
+/* Kotak kecil saat teks wiki disorot */
+.sel-pop { position: absolute; z-index: 60; display: flex; gap: 2px; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); box-shadow: 0 6px 20px rgba(0, 0, 0, .35); }
+.sel-pop button { white-space: nowrap; }
+.sel-pop button.on { color: var(--accent); }
+.sel-pop.docked { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: calc(100vw - 16px); }
 .wp-acts { display: flex; gap: 4px; margin-top: 4px; }
 .wp-acts button { min-height: 26px; padding: 0 8px; font-size: 12px; }
 .wp-edit textarea { width: 100%; }

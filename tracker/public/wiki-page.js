@@ -844,7 +844,10 @@ function renderPanel() {
 }
 
 function commentNode(c, replies) {
-  const body = el('div', { class: 'wp-body' }, c.body);
+  // Kutipan di awal komentar ("> teks", dari kotak sorotan) tampil sebagai kotak kutipan; tetap teks biasa (tanpa HTML).
+  const qm = /^((?:> ?.*(?:\n|$))+)\n*([\s\S]*)$/.exec(c.body);
+  const body = qm ? el('div', { class: 'wp-body' }, el('blockquote', { class: 'wp-quote' }, qm[1].replace(/^> ?/gm, '').trim()), qm[2])
+    : el('div', { class: 'wp-body' }, c.body);
   const acts = el('div', { class: 'wp-acts' });
   if (c.kind === 'umum') {
     const rb = el('button', { type: 'button', class: 'ghost small' }, 'Balas');
@@ -963,3 +966,78 @@ function decorateHeadings() {
     h.append(headingActs(h.id.slice(2)));
   }
 }
+
+// ===== Kotak kecil saat teks halaman disorot (seperti HackMD): Komentari (kutipan) · Favoritkan bagian · Salin link =====
+// Bagian = judul H1–H3 terakhir sebelum awal sorotan ('' = seluruh halaman). Tanpa data baru: memakai komentar & bookmark yang ada.
+const selPop = el('div', { class: 'sel-pop', role: 'toolbar', 'aria-label': 'Teks yang disorot', hidden: true });
+document.body.append(selPop);
+function selSection(range) {
+  let sec = '';
+  for (const h of $('content').querySelectorAll('h1[id^="h-"], h2[id^="h-"], h3[id^="h-"]')) {
+    const pos = h.compareDocumentPosition(range.startContainer);
+    if (pos & Node.DOCUMENT_POSITION_FOLLOWING || pos & Node.DOCUMENT_POSITION_CONTAINED_BY) sec = h.id.slice(2);
+    else break;
+  }
+  return sec;
+}
+function hideSelPop() { selPop.hidden = true; }
+function showSelPop() {
+  const s = window.getSelection();
+  if (!loadedId || !s || s.isCollapsed || !s.rangeCount) { hideSelPop(); return; }
+  const range = s.getRangeAt(0);
+  if (!$('content').contains(range.commonAncestorContainer)) { hideSelPop(); return; }
+  const text = s.toString().replace(/\s+/g, ' ').trim();
+  if (!text) { hideSelPop(); return; }
+  const sec = selSection(range);
+  const what = sec ? 'bagian' : 'halaman';
+  const talk = el('button', { type: 'button', class: 'ghost small' }, ic('message-circle', 'Komentari'));
+  const fav = el('button', { type: 'button', class: `ghost small${isFav(loadedId, sec) ? ' on' : ''}`, title: `Favorit untuk ${what} tempat teks ini` },
+    isFav(loadedId, sec) ? ic('star-fill', `Hapus favorit ${what}`) : ic('star', `Favoritkan ${what}`));
+  const link = el('button', { type: 'button', class: 'ghost small' }, ic('link', 'Salin link'));
+  talk.addEventListener('click', () => {
+    const quote = text.length > 300 ? `${text.slice(0, 300)}…` : text;
+    hideSelPop();
+    setPanel(true);
+    setPanelTab('comments');
+    stopReply();
+    const target = $('wpTarget');
+    target.value = [...target.options].some((o) => o.value === sec) ? sec : '';
+    const box = $('wpBody');
+    box.value = `> ${quote}\n\n${box.value.replace(/^> .*\n\n?/, '')}`;
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+  });
+  fav.addEventListener('click', () => { hideSelPop(); toggleMark(loadedId, sec, 'fav', !isFav(loadedId, sec)); });
+  link.addEventListener('click', async () => {
+    hideSelPop();
+    const url = `${location.origin}/wiki#${encodeURIComponent(loadedId)}${sec ? `/${encodeURIComponent(sec)}` : ''}`;
+    try { await navigator.clipboard.writeText(url); toast(`Link ${what} disalin.`); } catch { toast('Link tidak bisa disalin otomatis.', 'error'); }
+  });
+  selPop.replaceChildren(talk, fav, link);
+  selPop.hidden = false;
+  // Layar sentuh / sempit: menempel di bawah layar (menu salin bawaan HP muncul di dekat sorotan; sorotan bisa di tepi bawah).
+  // Layar lebar: di atas sorotan, atau di bawahnya kalau tidak muat.
+  const docked = window.matchMedia('(hover: none), (max-width: 720px)').matches;
+  selPop.classList.toggle('docked', docked);
+  if (docked) { selPop.style.left = ''; selPop.style.top = ''; } else {
+    const r = range.getBoundingClientRect();
+    const w = selPop.offsetWidth;
+    const h = selPop.offsetHeight;
+    const above = r.top - h - 8 > 0;
+    selPop.style.left = `${window.scrollX + Math.max(8, Math.min(r.left + r.width / 2 - w / 2, document.documentElement.clientWidth - w - 8))}px`;
+    selPop.style.top = `${window.scrollY + (above ? r.top - h - 8 : r.bottom + 8)}px`;
+  }
+}
+let selTimer = null;
+document.addEventListener('selectionchange', () => {
+  clearTimeout(selTimer);
+  // Tunggu sorotan selesai (mouse dilepas / jari berhenti) supaya kotak tidak melompat-lompat.
+  selTimer = setTimeout(() => { if (!selDragging) showSelPop(); }, 250);
+});
+let selDragging = false;
+$('content').addEventListener('mousedown', () => { selDragging = true; hideSelPop(); });
+document.addEventListener('mouseup', () => { if (selDragging) { selDragging = false; setTimeout(showSelPop, 0); } });
+selPop.addEventListener('mousedown', (e) => e.preventDefault()); // klik tombol tidak menghapus sorotan
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideSelPop(); });
+window.addEventListener('resize', () => { if (!selPop.hidden) showSelPop(); }); // HP: bilah alamat muncul/hilang = resize → hitung ulang posisi
+window.addEventListener('hashchange', hideSelPop);
