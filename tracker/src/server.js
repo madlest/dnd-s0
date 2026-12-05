@@ -14,6 +14,7 @@ const actions = require('./actions');
 const defs = require('./defs');
 const wiki = require('./wiki');
 const wikiDb = require('./wiki-db');
+const extraSpoiler = require('./extra-spoiler');
 const skills = require('./skills');
 const classListExport = require('./classlist-export');
 const undo = require('./undo');
@@ -292,6 +293,26 @@ app.post('/api/wiki-unlock', (req, res) => {
     broadcastAdmin();
   } catch (err) {
     if (err instanceof actions.ActionError) return res.status(400).json({ error: err.message });
+    console.error(err);
+    res.status(500).json({ error: 'Terjadi kesalahan di server.' });
+  }
+});
+
+// Pemain mengonfirmasi spoiler Extra Skill satu class di wiki (extra-spoiler.js); terbuka seterusnya untuk karakternya.
+app.post('/api/wiki-spoiler', (req, res) => {
+  const user = wikiUser(req, res);
+  if (!user) return;
+  res.setHeader('Cache-Control', 'no-store');
+  const viewer = wikiViewer(user, req);
+  if (!viewer) return res.status(404).json({ error: 'Campaign ini belum punya wiki.' });
+  if (viewer.viewAs) return res.status(403).json({ error: 'Sedang melihat sebagai pemain (hanya baca).' });
+  try {
+    const ch = viewer.charId != null ? stmt.getChar.get(viewer.charId) : null;
+    const r = extraSpoiler.confirm(viewer, (req.body || {}).cls, ch && ch.char_name);
+    res.json({ ok: true });
+    if (r.added) broadcastCampaign(user.campaign_id); // log DM
+  } catch (err) {
+    if (err instanceof extraSpoiler.SpoilerError) return res.status(400).json({ error: err.message });
     console.error(err);
     res.status(500).json({ error: 'Terjadi kesalahan di server.' });
   }

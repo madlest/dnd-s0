@@ -685,6 +685,16 @@ async function createFromLink(title) {
   await reloadTree();
   route(true);
 }
+// Extra Skill di halaman class: pemain mengonfirmasi spoiler → dicatat di server untuk karakternya, terbuka seterusnya.
+$('content').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-spoiler-cls]');
+  if (!b) return;
+  b.disabled = true;
+  const { ok, data } = await post('/api/wiki-spoiler', { cls: b.dataset.spoilerCls });
+  if (!ok) { b.disabled = false; toast(data.error || 'Gagal.', 'error'); return; }
+  await loadIndex(); // pencarian ikut berisi Extra Skill yang baru terbuka
+  show(loadedId, 'Extra-Skill');
+});
 $('content').addEventListener('click', (e) => {
   const t = e.target.closest('.wl-new[data-new]');
   if (!t) return;

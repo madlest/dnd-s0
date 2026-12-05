@@ -68,6 +68,7 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 - **Titik merah** di tab panel / tab Komentar = ada yang **membalas komentarmu**. Daftarnya di tab Komentar → **Balasan untukmu** (klik = ke halamannya).
 - Tombol :ic-sun: / :ic-moon: di atas mengganti tema terang / gelap.
 - Bagian "???" di wiki = rahasia yang belum dibuka DM.
+- **Extra Skill** ada di halaman class (Kompendium → Class) tapi tertutup sebagai **spoiler**. Tekan **Ya, tampilkan** untuk membukanya. Sekali dibuka, Extra Skill class itu **selalu terbuka** untuk karaktermu dan tidak bisa ditutup lagi (class lain tetap tertutup). DM bisa melihat siapa saja yang sudah membukanya.
 
 ## Kalau ada masalah
 
@@ -95,6 +96,7 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 - **Kolaborasi**: beberapa DM/Admin bisa mengedit halaman yang sama bersamaan (nama & kursor rekan terlihat). Isi **tersimpan dan terbit otomatis** sesaat setelah berhenti mengetik — pemain langsung melihat versi terbaru. Ctrl+Z hanya mengurungkan ketikanmu sendiri. Class Lists hanya diterapkan kalau formatnya benar; skill yang turun drastis ditahan sampai dicentang **Saya yakin**.
 - **:ic-history: Simpan versi** mencatat SEMUA halaman wiki dunia (+ Class Lists & gaya) sebagai satu versi bernama, mis. "Sebelum sesi 3". Di **Riwayat**: lihat isi halaman di versi itu, **Kembalikan halaman ini** atau **Kembalikan seluruh wiki**.
 - Editor punya 3 mode (seperti HackMD): **Mentah** (markdown + pratinjau di samping, gulir bersama), **Live** (tulis langsung di tampilan berformat; tanda markdown muncul di bagian yang sedang diketik), **Lihat** (hasilnya saja). Nomor baris bisa disembunyikan.
+- **Extra Skill di wiki**: tampil di halaman class. Pemain harus menekan **Ya, tampilkan** dulu (per class, tercatat per karakter, terbuka seterusnya, masuk log DM). Di bagian itu tertulis siapa saja yang sudah membuka. Extra Skill yang dicentang **Tampil di Wiki** terlihat semua orang tanpa konfirmasi.
 - **Class Lists** juga dipindah lewat tombol yang sama di note Class Lists. Setiap Simpan langsung mengganti class & skill. Extra Skill tetap di tab ExtraSkill Sheet.
 - :ic-flag: di judul bagian / panel = sematkan untuk semua pemain campaign ini. DM bisa menghapus komentar umum siapa pun (catatan pribadi tidak terlihat DM).
 - **Lihat sebagai** (pilihan di kanan atas wiki): melihat wiki persis seperti pemain itu melihatnya: blok :ic-lock: mana yang sudah terbuka, note DM tersembunyi, dsb. Hanya baca; tekan **Kembali ke tampilan DM** untuk selesai.

@@ -50,7 +50,7 @@ Kuota API HackMD hanya **400 panggilan/bulan** → tracker **tidak memakai API H
 
 ## Batasan penting
 
-- **Extra Skill = spoiler.** Jangan pernah dikirim ke pemain (UI, API, data browser). Hanya DM. Juga **tidak boleh ditulis di wiki**; hanya di Sheet tab ExtraSkill. Pengaman: tracker **selalu membuang** bagian berjudul "Extra Skill" dari note mana pun (wiki & Class Lists).
+- **Extra Skill = spoiler.** Tidak dikirim ke pemain di kartu/Cast/state socket (kecuali pemiliknya). **Pengecualian (keputusan DM/pemilik repo 2026-12-05)**: halaman class wiki punya bagian "Extra Skill" di balik **konfirmasi spoiler per class per karakter** (`extra-spoiler.js`, tabel `extra_spoiler_acks`, `POST /api/wiki-spoiler`, log DM-only; terbuka seterusnya; DM melihat siapa yang membuka; "Lihat sebagai" tidak bisa mengonfirmasi). Sebelum konfirmasi, nama & isi tidak pernah dikirim (HTML, daftar isi, indeks). Isi tetap dari Sheet tab ExtraSkill; jangan ditulis di catatan wiki. Pengaman: tracker **selalu membuang** bagian berjudul "Extra Skill" dari teks note (wiki & Class Lists). Uji `46-extra-spoiler`.
 - **Data DM-only** (catatan DM, musuh, NPC, balancing, kode login, laporan pemain lain) hanya untuk DM, dicek di server. Pengecualian yang diputuskan pemilik repo: **nama musuh** tampil di urutan giliran encounter yang berjalan.
 - Pemain hanya bisa mengubah data karakternya sendiri. Data musuh hanya diubah DM (laporan pemain harus disetujui DM).
 - Jangan commit kredensial, `.env`, kunci Google, atau data pemain asli.

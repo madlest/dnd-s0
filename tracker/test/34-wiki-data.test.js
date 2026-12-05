@@ -26,7 +26,7 @@ module.exports = async (t) => {
   check('halaman class: stats + skill + Boost', w.status === 200 && w.html.includes('Stats awal') && w.html.includes('Shield Slam') && w.html.includes('Boost'));
   check('halaman class: daftar isi per skill', w.toc.some((h) => h.level === 3 && h.text === 'Shield Slam' && h.id === 'Shield-Slam'));
   check('halaman class: jejak Class › Melee', w.head.crumb[0].id === 'class' && w.head.chips.some((c) => c.text === 'Melee'));
-  check('Extra Skill TIDAK di halaman class', !w.html.includes(extra.name) && !w.html.includes('Extra Skill'));
+  check('Extra Skill TIDAK di halaman class (sebelum konfirmasi spoiler)', !w.html.includes(extra.name) && !JSON.stringify(w.toc).includes(extra.name));
   check('skill buatan DM TIDAK di wiki', !w.html.includes('Jurus Buatan DM') && !(await get('/api/wiki/skill')).html.includes('Jurus Buatan DM'));
   check('karakter class ini tertaut (Aldric)', w.html.includes('href="#karakter-K1"'));
   check('nama status → link ke halaman Status + keterangan', /<a class="stl st-debuff" href="#status\/Stun" data-tip="Stun · Debuff[^"]*">Stun<\/a>/.test(w.html));

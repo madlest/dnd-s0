@@ -11,12 +11,15 @@
 //            deskripsi (HP/stat/skill/catatan DM tetap DM-ONLY). Entri lain tidak terlihat sama sekali (nama musuh = spoiler).
 //
 // Isi dari skills.js (class_defs/skill_defs/boost_defs/feat_defs, kolom *_md = markdown asli).
-// HANYA skill dari Class Lists (source 'classlist'): Extra Skill (spoiler) dan skill buatan DM TIDAK PERNAH masuk.
+// HANYA skill dari Class Lists (source 'classlist') di daftar skill; skill buatan DM TIDAK PERNAH masuk.
+// Extra Skill (spoiler) hanya di halaman class-<nama>, bagian "Extra Skill", lewat extra-spoiler.js: pemain baru menerima
+// isinya setelah mengonfirmasi spoiler untuk class itu (dicatat per karakter, terbuka seterusnya).
 // Teks berformat diubah ke HTML lewat ctx.md (render wiki.js: aman, tanpa HTML mentah; :::dm dll. tetap berlaku).
 // Semua teks lain di-escape di sini.
 const skills = require('./skills');
 const defs = require('./defs');
 const bestiary = require('./bestiary');
+const spoiler = require('./extra-spoiler');
 const { icon } = require('./icons');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -272,6 +275,8 @@ function classPage(c, d, md, ctx) {
     main.push(parts.join(''));
   }
 
+  main.push(...extraSection(c, md, ctx, toc));
+
   // Kotak info di samping: stats + bagian lain dari Class Lists (### Senjata, ### Item, …) + karakter class ini.
   const stat = (label, value, wide) => (value == null || value === '' ? '' : `<div${wide ? ' class="wide"' : ''}><small>${esc(label)}</small><b>${value}</b></div>`);
   const atk = [c.atk_melee != null && `${esc(signed(c.atk_melee))} <i>Melee</i>`, c.atk_ranged != null && `${esc(signed(c.atk_ranged))} <i>Ranged</i>`].filter(Boolean).join(' · ');
@@ -297,6 +302,41 @@ function classPage(c, d, md, ctx) {
     tags: ['class', slugOf(c.grp || 'lainnya')].filter(Boolean),
     head: { alias: c.alias || '', chips: c.grp ? [{ text: c.grp, cls: 'grp' }] : [], crumb: [{ text: 'Class', id: CLASS_INDEX }, ...(c.grp ? [{ text: c.grp, id: `${CLASS_INDEX}/${hid(c.grp)}` }] : [])] },
   };
+}
+
+/**
+ * Bagian "Extra Skill" halaman class. Pemain yang belum mengonfirmasi hanya menerima kotak spoiler (tanpa nama/jumlah);
+ * Extra Skill yang DM centang "Tampilkan di wiki" tetap terlihat. DM: semua + siapa yang sudah membuka.
+ */
+function extraSection(c, md, ctx, toc) {
+  const viewer = ctx.viewer || { worldId: ctx.worldId, dm: false };
+  const all = spoiler.extrasOf(ctx.worldId, c.name);
+  if (!all.length) return [];
+  const open = spoiler.opened(viewer, c.name);
+  const list = open ? all : all.filter((x) => x.pub);
+  const out = ['<h2 id="h-Extra-Skill">Extra Skill</h2>'];
+  toc.push({ level: 2, text: 'Extra Skill', id: 'Extra-Skill' });
+  if (viewer.dm && !viewer.admin) {
+    const who = spoiler.openedBy(viewer.campaignId, c.name);
+    out.push(`<p class="ent-spoiler-who muted">${icon('eye')} ${who.length ? `Sudah dibuka oleh: ${who.map(esc).join(', ')}` : 'Belum ada pemain campaign ini yang membuka spoiler ini.'}</p>`);
+  }
+  for (const x of list) {
+    if (open) toc.push({ level: 3, text: x.name, id: hid(x.name) });
+    const cost = costOf(x);
+    const body = x.descMd ? md(x.descMd) : x.desc ? `<p>${md.plain(x.desc)}</p>` : '';
+    out.push(`<section class="ent-skill ent-extra"><div class="ent-skill-h"><span class="slot">EXTRA</span><h3 id="h-${esc(hid(x.name))}">${esc(x.name)}</h3>`
+      + `${x.level ? `<span class="ent-chip">Level ${esc(x.level)}</span>` : ''}${cost ? `<span class="cost">${esc(cost)}</span>` : ''}</div>`
+      + `<div class="ent-skill-body">${body}</div></section>`);
+  }
+  if (!open) {
+    const btn = viewer.viewAs
+      ? '<button class="btn" type="button" disabled title="Sedang melihat sebagai pemain (hanya baca)">Ya, tampilkan</button>'
+      : `<button class="btn" type="button" data-spoiler-cls="${esc(c.name)}">${icon('eye')} Ya, tampilkan</button>`;
+    out.push(`<div class="ent-spoiler"><p><b>${icon('eye-off')} Spoiler.</b> Extra Skill ${esc(c.name)} ${list.length ? 'lainnya ' : ''}masih tersembunyi. `
+      + 'Kalau kamu membukanya, Extra Skill class ini akan <b>selalu terbuka</b> untuk karaktermu dan tidak bisa ditutup lagi.</p>'
+      + `${btn}</div>`);
+  }
+  return out;
 }
 
 // ===== Item, Status, Bestiary: satu halaman per jenis, tiap entri kartu dengan judul sendiri =====
