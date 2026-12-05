@@ -932,28 +932,34 @@ async function toggleMark(page, section, kind, on) {
   } catch (err) { toast(err.message, 'error'); }
 }
 
-/** Tombol kecil di setiap judul bagian: komentar + jumlah (buka panel ke bagian itu), favorit, sematan (DM). */
+/** Tombol kecil di judul halaman (sec = '' = seluruh halaman) dan setiap judul bagian: komentar + jumlah (buka panel ke sana), favorit, sematan (DM). */
+function headingActs(sec) {
+  const what = sec ? 'bagian ini' : 'halaman ini';
+  const n = panel.counts[sec] || 0;
+  const talk = el('button', { type: 'button', class: `h-act${n ? ' has' : ''}`, title: n ? `${n} komentar` : `Komentari ${what}`, 'aria-label': n ? `${n} komentar` : `Komentari ${what}` }, n ? ic('message-circle', String(n)) : icon('message-circle'));
+  const fav = el('button', { type: 'button', class: `h-act${isFav(loadedId, sec) ? ' on' : ''}`, title: isFav(loadedId, sec) ? 'Hapus dari favorit' : `Favoritkan ${what}` }, icon(isFav(loadedId, sec) ? 'star-fill' : 'star'));
+  const pin = panel.canPin ? el('button', { type: 'button', class: `h-act${isPin(loadedId, sec) ? ' on' : ''}`, title: isPin(loadedId, sec) ? 'Lepas sematan' : 'Sematkan untuk pemain' }, icon(isPin(loadedId, sec) ? 'flag-fill' : 'flag')) : '';
+  // Di dalam <summary>: preventDefault saja (JANGAN stopPropagation fase capture — lihat CLAUDE.md "Pelajaran bug").
+  talk.addEventListener('click', (e) => {
+    e.preventDefault();
+    setPanel(true);
+    setPanelTab('comments');
+    stopReply();
+    $('wpTarget').value = sec;
+    const th = sec ? $('wpThreads').querySelector(`[data-sec="${CSS.escape(sec)}"]`) : null;
+    (th || $('wpForm')).scrollIntoView({ block: 'nearest' });
+    $('wpBody').focus({ preventScroll: !!th });
+  });
+  fav.addEventListener('click', (e) => { e.preventDefault(); toggleMark(loadedId, sec, 'fav', !isFav(loadedId, sec)); });
+  if (pin) pin.addEventListener('click', (e) => { e.preventDefault(); toggleMark(loadedId, sec, 'pin', !isPin(loadedId, sec)); });
+  return el('span', { class: 'h-acts' }, talk, fav, pin);
+}
 function decorateHeadings() {
+  const title = $('title');
+  title.querySelector(':scope > .h-acts')?.remove();
+  if (loadedId) title.append(headingActs(''));
   for (const h of $('content').querySelectorAll('h1[id^="h-"], h2[id^="h-"], h3[id^="h-"]')) {
     h.querySelector(':scope > .h-acts')?.remove();
-    const sec = h.id.slice(2);
-    const n = panel.counts[sec] || 0;
-    const talk = el('button', { type: 'button', class: `h-act${n ? ' has' : ''}`, title: n ? `${n} komentar` : 'Komentari bagian ini', 'aria-label': n ? `${n} komentar` : 'Komentari bagian ini' }, n ? ic('message-circle', String(n)) : icon('message-circle'));
-    const fav = el('button', { type: 'button', class: `h-act${isFav(loadedId, sec) ? ' on' : ''}`, title: isFav(loadedId, sec) ? 'Hapus dari favorit' : 'Favoritkan bagian ini' }, icon(isFav(loadedId, sec) ? 'star-fill' : 'star'));
-    const pin = panel.canPin ? el('button', { type: 'button', class: `h-act${isPin(loadedId, sec) ? ' on' : ''}`, title: isPin(loadedId, sec) ? 'Lepas sematan' : 'Sematkan untuk pemain' }, icon(isPin(loadedId, sec) ? 'flag-fill' : 'flag')) : '';
-    // Di dalam <summary>: preventDefault saja (JANGAN stopPropagation fase capture — lihat CLAUDE.md "Pelajaran bug").
-    talk.addEventListener('click', (e) => {
-      e.preventDefault();
-      setPanel(true);
-      setPanelTab('comments');
-      stopReply();
-      $('wpTarget').value = sec;
-      const th = $('wpThreads').querySelector(`[data-sec="${CSS.escape(sec)}"]`);
-      (th || $('wpForm')).scrollIntoView({ block: 'nearest' });
-      $('wpBody').focus({ preventScroll: !!th });
-    });
-    fav.addEventListener('click', (e) => { e.preventDefault(); toggleMark(loadedId, sec, 'fav', !isFav(loadedId, sec)); });
-    if (pin) pin.addEventListener('click', (e) => { e.preventDefault(); toggleMark(loadedId, sec, 'pin', !isPin(loadedId, sec)); });
-    h.append(el('span', { class: 'h-acts' }, talk, fav, pin));
+    h.append(headingActs(h.id.slice(2)));
   }
 }

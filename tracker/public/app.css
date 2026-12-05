@@ -1452,7 +1452,7 @@ button.wallet-chip { cursor: pointer; min-height: 0; }
 .wp-reply { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--accent); }
 /* Tombol kecil di judul bagian */
 .h-acts { display: inline-flex; gap: 2px; margin-left: 8px; vertical-align: middle; opacity: .35; transition: opacity .15s; }
-h1:hover > .h-acts, h2:hover > .h-acts, h3:hover > .h-acts, .h-acts:focus-within, .h-acts .h-act.has, .h-acts .h-act.on { opacity: 1; }
+h1:hover > .h-acts, h2:hover > .h-acts, #title:hover > .h-acts, h3:hover > .h-acts, .h-acts:focus-within, .h-acts .h-act.has, .h-acts .h-act.on { opacity: 1; }
 .h-act { min-height: 0; padding: 1px 6px; font-size: 13px; font-weight: 500; line-height: 1.4; border-color: transparent; background: transparent; color: var(--muted); }
 .h-act.has, .h-act.on { color: var(--accent); }
 .h-act.has { opacity: 1; }
