@@ -16,12 +16,13 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 - **HP & MP** di atas kartu. Kalau DM mengubahnya, angkanya langsung berubah di layarmu juga.
 - **Stat** (STR, DEX, …) di kanan atas kartu. Hanya DM yang bisa mengubahnya.
 - **Status** (Stun, Regen, …) tampil satu per baris, dengan garis warna sesuai kelompoknya: "2 turn" = sisa turn (− / + untuk mengubah), :ic-x: = lepas. Status bertumpuk punya baris **stack** ("×3"). Di laptop, arahkan kursor ke chip untuk membaca keterangannya; daftar lengkap ada di note Status Effects.
+- Klik **nama status** untuk membaca keterangannya di wiki (tab baru).
 - **Deskripsi**: tulis siapa karaktermu. Teman se-party bisa membacanya di tab **Party**.
 
 ## Skill & Cast
 
 - Tiap baris skill: slot (C1 = Cantrip 1, T2 = Spell Tier 2, Pasif), nama, biaya, dan tombol **Cast**.
-- Klik nama skill untuk membaca deskripsi, **Boost**, dan **Feat**.
+- Klik nama skill untuk membaca deskripsi, **Boost**, dan **Feat**. **:ic-book: Lihat di wiki** membuka halaman class-nya.
 - **Cast** langsung mengurangi MP (dan HP kalau skill itu memakai HP). Kalau MP tidak cukup, Cast ditolak.
 - **Boost**: pilih paling banyak **satu** Boost per Cast. Boost "Per N MP" bisa diulang (isi jumlahnya).
 - Skill yang belum terbuka bertanda :ic-lock: (mis. ":ic-lock: Lv 3" = terbuka di Level 3).
@@ -38,7 +39,8 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 
 ## Inventori
 
-- Klik item untuk membuka keterangannya. Tanda **Baru** = ada catatan yang belum kamu baca.
+- Klik item untuk membuka keterangannya. Tanda **Baru** = ada catatan yang belum kamu baca. **:ic-book: Lihat di wiki** membuka entrinya di Kompendium.
+- Kotak **Cari item…** di atas daftar menyaring nama, kategori, dan deskripsi. Daftar yang panjang bisa digulir di dalam kotaknya.
 - Tombol **Pakai** langsung menerapkan efek item (mis. +15 HP). Kalau satu efek gagal, item tidak terpakai sama sekali.
 - Hanya DM yang bisa menambah atau mengurangi jumlah item.
 
@@ -57,6 +59,8 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 - Tab :ic-chevron-left: di tepi kanan layar wiki membuka / menutup panel; di layar lebar isi halaman bergeser memberi tempat. Panel punya dua tab: **Bookmark** (**Disematkan DM** = halaman penting dari DM, **Favoritku**, **Terakhir dibaca**) dan **Komentar** halaman itu (angka di tab = jumlah komentar). Di layar lebar, panel tetap terbuka sampai kamu menutupnya (:ic-x: atau panah), :ic-pin: membuatnya terbuka lagi setelah halaman dimuat ulang, dan garis di tepi kiri panel bisa ditarik untuk mengubah lebarnya (klik dua kali = lebar bawaan).
 - Di samping judul halaman dan setiap judul bagian ada :ic-message-circle: (komentari) dan :ic-star: (tambah ke favorit). **Sorot teks** di halaman wiki → muncul kotak kecil: **Komentari** (teks yang disorot jadi kutipan di komentarmu), **Favoritkan bagian**, **Salin link** ke bagian itu (di HP kotaknya di bawah layar). Komentar **Umum** terbaca semua orang yang bisa membaca bagian itu (juga party lain di dunia yang sama); **Pribadi** hanya untukmu sendiri, DM pun tidak melihatnya.
 - Link ke halaman lain bisa disorot (di laptop) untuk melihat awal isinya tanpa pindah halaman. Di bawah setiap halaman, **Ditautkan dari** = catatan lain yang menautkan ke halaman itu.
+- **Titik di menu wiki**: titik kuning + nama tebal = halaman itu **berubah sejak terakhir kamu baca** (biru = halaman baru); titik di folder = ada yang baru di dalamnya. Hilang setelah halamannya dibuka. Dicatat per perangkat.
+- **Titik merah** di tab panel / tab Komentar = ada yang **membalas komentarmu**. Daftarnya di tab Komentar → **Balasan untukmu** (klik = ke halamannya).
 - Tombol :ic-sun: / :ic-moon: di atas mengganti tema terang / gelap.
 - Bagian "???" di wiki = rahasia yang belum dibuka DM.
 
@@ -85,6 +89,9 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 - Editor punya 3 mode (seperti HackMD): **Mentah** (markdown + pratinjau di samping, gulir bersama), **Live** (tulis langsung di tampilan berformat; tanda markdown muncul di bagian yang sedang diketik), **Lihat** (hasilnya saja). Nomor baris bisa disembunyikan.
 - **Class Lists** juga dipindah lewat tombol yang sama di note Class Lists. Setiap Simpan langsung mengganti class & skill. Extra Skill tetap di tab ExtraSkill Sheet.
 - :ic-flag: di judul bagian / panel = sematkan untuk semua pemain campaign ini. DM bisa menghapus komentar umum siapa pun (catatan pribadi tidak terlihat DM).
-- **Admin** bisa membuka & mengedit wiki tiap dunia dari halaman Admin (tombol **:ic-book: Wiki dunia ini**).
+- **Lihat sebagai** (pilihan di kanan atas wiki): melihat wiki persis seperti pemain itu melihatnya: blok :ic-lock: mana yang sudah terbuka, note DM tersembunyi, dsb. Hanya baca; tekan **Kembali ke tampilan DM** untuk selesai.
+- **:ic-alert-triangle: Perawatan wiki** (menu kiri, di bawah + Halaman baru): link `[[…]]` / penanda `{{…}}` yang rusak, catatan yang tidak ditautkan dari mana pun, dan note yang masih di HackMD.
+- **+ Halaman baru** bisa memakai **template**: bawaan (Catatan sesi, NPC, Lokasi, Faksi) atau buatan sendiri, yaitu catatan apa pun di folder **Template** (otomatis DM saja). `{{judul}}` dan `{{tanggal}}` di template diganti saat dipakai.
+- **Admin** bisa membuka & mengedit wiki tiap dunia dari halaman Admin (tombol **:ic-book: Wiki dunia ini**), atau pindah dunia lewat pilihan **Dunia** di kanan atas wiki.
 - **Cadangan database** dibuat otomatis tiap minggu di VM (`~/dnd-s0/backups/auto`, 8 terakhir).
 :::

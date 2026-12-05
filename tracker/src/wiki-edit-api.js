@@ -6,7 +6,8 @@
 //   GET  /api/wiki-history/:id        daftar versi;  /api/wiki-history/:id/:version = isi satu versi
 //   POST /api/wiki-restore            { id, version, base }       → kembalikan ke versi lama (jadi versi baru)
 //   POST /api/wiki-move               { id } | { all: true }       → pindahkan isi note HackMD ke tracker (sekali)
-//   POST /api/wiki-new                { title, folder }            → halaman tracker baru (kosong)
+//   POST /api/wiki-new                { title, folder, template? }  → halaman tracker baru (kosong / dari template)
+//   GET  /api/wiki-templates          template halaman baru (bawaan + catatan di folder Template)
 //   GET  /api/wiki-links              tujuan link [[…]] untuk saran di editor
 //   POST /api/wiki-title              { id, title }               → ganti judul halaman tracker
 //   POST /api/collab-apply            { id }                      → Class Lists: terapkan isi editor walau skill turun drastis ("Saya yakin")
@@ -26,6 +27,7 @@ const skills = require('./skills');
 const wikiStyle = require('./wiki-style');
 const { db } = require('./db');
 const collab = require('./collab');
+const templates = require('./wiki-templates');
 
 // "Simpan versi" seluruh wiki (2026-11-30, kolaborasi realtime): isi terbit otomatis; versi = foto SEMUA halaman tracker,
 // Class Lists, dan gaya dunia pada satu waktu, bernama. Bisa dilihat & dikembalikan per halaman atau seluruhnya.
@@ -367,10 +369,15 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     res.json({ ok: true, message: 'Class Lists dibaca lagi dari HackMD.' });
   }));
 
-  app.post('/api/wiki-new', route((req, res, { viewer }) => {
+  app.get('/api/wiki-templates', route((req, res, { viewer }) => { res.json({ templates: templates.list(viewer) }); }));
+  app.post('/api/wiki-new', route((req, res, { viewer, author }) => {
     const b = req.body || {};
-    const r = wikiDb.save(viewer.worldId, { title: b.title, folder: b.folder || '', linksText: '', campaignId: '', visibility: 'semua' }, null);
+    // Template dicek dulu (judul dipakai untuk {{judul}}); halaman di folder Template otomatis "DM saja".
+    const body = b.template ? templates.fill(viewer, b.template, String(b.title || '').trim()) : null;
+    const visibility = templates.isTemplateFolder(b.folder) ? 'dm' : 'semua';
+    const r = wikiDb.save(viewer.worldId, { title: b.title, folder: b.folder || '', linksText: '', campaignId: '', visibility }, null);
     const p = wikiDb.list(viewer.worldId).find((x) => x.id === r.id);
+    if (body) wikiDb.saveBody(viewer.worldId, r.id, { title: p.title, body, base: 0, note: 'Dari template' }, author);
     res.json({ ok: true, id: p.noteId });
     changed(viewer.worldId);
   }));

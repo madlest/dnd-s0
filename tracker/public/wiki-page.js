@@ -520,11 +520,33 @@ function renderEditorTools() {
   $('moveAll').hidden = !n;
   $('moveAll').textContent = `Pindahkan ${n} note HackMD ke tracker`;
 }
-$('newPage').addEventListener('click', async () => {
-  const title = (window.prompt('Judul halaman baru:') || '').trim();
+// Halaman baru: formulir kecil (judul, folder, template). Template = bawaan + catatan di folder "Template".
+function showNewForm(on) {
+  $('newForm').hidden = !on;
+  $('newPage').setAttribute('aria-expanded', String(on));
+  if (!on) return;
+  $('newFolder').value = (allPages().find((p) => p.id === loadedId) || {}).folder || '';
+  $('newTitle').focus();
+  fetch('/api/wiki-templates').then((r) => (r.ok ? r.json() : { templates: [] })).then(({ templates = [] }) => {
+    const keep = $('newTpl').value;
+    const opt = (t) => el('option', { value: t.id }, t.title);
+    const own = templates.filter((t) => t.own);
+    $('newTpl').replaceChildren(el('option', { value: '' }, 'Kosong'),
+      el('optgroup', { label: 'Bawaan' }, ...templates.filter((t) => !t.own).map(opt)),
+      ...(own.length ? [el('optgroup', { label: 'Folder Template' }, ...own.map(opt))] : []));
+    if ([...$('newTpl').options].some((o) => o.value === keep)) $('newTpl').value = keep;
+  }).catch(() => {});
+}
+$('newPage').addEventListener('click', () => showNewForm($('newForm').hidden));
+$('newCancel').addEventListener('click', () => showNewForm(false));
+$('newForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const title = $('newTitle').value.trim();
   if (!title) return;
-  const folder = (window.prompt('Folder (boleh kosong; A/B = bertingkat):', (allPages().find((p) => p.id === loadedId) || {}).folder || '') || '').trim();
-  const { ok, data } = await post('/api/wiki-new', { title, folder });
+  const btn = $('newForm').querySelector('[type=submit]');
+  btn.disabled = true;
+  const { ok, data } = await post('/api/wiki-new', { title, folder: $('newFolder').value.trim(), template: $('newTpl').value || undefined });
+  btn.disabled = false;
   if (!ok) { toast(data.error || 'Gagal.', 'error'); return; }
   location.href = `/wiki-edit#${encodeURIComponent(data.id)}`;
 });
@@ -558,6 +580,15 @@ function startPage() {
 
 // ===== DM: "Lihat sebagai" karakter (wiki versi pemain itu, hanya baca; cookie sesi dari /wiki?sebagai=K1) =====
 function renderViewAs() {
+  // Admin: pindah dunia langsung dari wiki (sama dengan tombol Wiki per dunia di /admin).
+  if (list.role === 'Admin' && list.worlds && list.worlds.length) {
+    const sel = el('select', { class: 'view-as', 'aria-label': 'Dunia wiki', title: 'Pindah ke wiki dunia lain' },
+      ...(list.worldId == null ? [el('option', { value: '' }, 'Pilih dunia…')] : []),
+      ...list.worlds.map((w) => el('option', { value: w.id, selected: w.id === list.worldId ? true : null }, `Dunia: ${w.name}`)));
+    sel.addEventListener('change', () => { if (sel.value) location.href = `/wiki?dunia=${encodeURIComponent(sel.value)}`; });
+    document.querySelector('.top-actions').prepend(sel);
+    return;
+  }
   if (list.role !== 'DM' || !list.chars) return;
   const go = (id) => { location.href = `/wiki?sebagai=${encodeURIComponent(id)}${location.hash}`; };
   const sel = el('select', { class: 'view-as', 'aria-label': 'Lihat wiki sebagai', title: 'Lihat wiki persis seperti yang dilihat pemain ini (cek spoiler & kunci)' },

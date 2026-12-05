@@ -198,7 +198,7 @@ app.get('/api/wiki', async (req, res) => {
     const extra = user.role === 'DM' && user.campaign_id != null ? {
       chars: stmt.activeChars.all(user.campaign_id).map((c) => ({ id: c.id, name: c.char_name || c.id })),
       viewAs: v && v.viewAs ? viewAsChar(user, req) : null,
-    } : {};
+    } : user.role === 'Admin' ? { worlds: stmt.worldAll.all().map((x) => ({ id: x.id, name: x.name })), worldId: v ? v.worldId : null } : {};
     res.json({ role: user.role, me, world: world ? world.name : null, ...extra, tree: v ? await wiki.tree(v) : [{ title: null, children: [] }] });
   } catch (err) {
     res.status(502).json({ role: user.role, tree: [], error: err.name === 'TimeoutError' ? 'Wiki tidak menjawab.' : err.message });

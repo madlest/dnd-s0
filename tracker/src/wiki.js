@@ -790,7 +790,8 @@ async function maintenance(viewer) {
       const { text } = await sourceOf(meta);
       const r = render(text, { map, self: id }, view);
       for (const l of r.linked) if (l !== id) linkedTo.add(l);
-      if (r.unresolved.length) broken.push({ id, title: meta.title, items: [...new Set(r.unresolved)] });
+      // Catatan di folder Template: {{judul}} dll. memang belum terisi → tidak dianggap rusak.
+      if (r.unresolved.length && !(meta.stored && /^templ(?:ate|at)(?:\/|$)/i.test(meta.folder || ''))) broken.push({ id, title: meta.title, items: [...new Set(r.unresolved)] });
     } catch (err) { errors.push({ id, title: meta.title, error: errMsg(err) }); }
   }));
   const order = (a, b) => a.title.localeCompare(b.title, 'id');

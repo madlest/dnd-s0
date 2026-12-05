@@ -50,6 +50,43 @@ module.exports = async (t) => {
     // Halaman jadi DM saja → balasannya tidak terkirim lagi ke pemain.
     await dm.emit2('defSave', { kind: 'wiki', id: made[0], values: { title: 'Catatan Rawat', visibility: 'dm' } });
     check('balasan: halaman yang tidak boleh dilihat tidak ikut', (await req('/api/wiki-replies', k1C)).replies.every((x) => x.page !== nw.id));
+
+    // ===== Template halaman =====
+    const rowOf = async (noteId) => {
+      for (let i = 0; i < 50 && !dm.last().wikiPages.some((p) => p.noteId === noteId); i++) await new Promise((x) => setTimeout(x, 20));
+      return dm.last().wikiPages.find((p) => p.noteId === noteId);
+    };
+    check('template: pemain ditolak', (await req('/api/wiki-templates', k1C)).status === 403);
+    const tl = await req('/api/wiki-templates', dmC);
+    check('template: bawaan tersedia', ['b:sesi', 'b:npc', 'b:lokasi', 'b:faksi'].every((id) => tl.templates.some((x) => x.id === id)));
+    const s1 = await req('/api/wiki-new', dmC, { title: 'Sesi Uji 7', template: 'b:sesi' });
+    made.push((await rowOf(s1.id)).id);
+    const src1 = await req(`/api/wiki-src/${s1.id}`, dmC);
+    check('template bawaan: judul & tanggal terisi, versi 1', src1.version === 1 && src1.body.includes('# Sesi Uji 7') && !/\{\{\s*(judul|tanggal)/.test(src1.body) && /20\d\d/.test(src1.body), src1.body.slice(0, 120));
+    const tp = await req('/api/wiki-new', dmC, { title: 'Template Kota', folder: 'Template' });
+    const tpRow = await rowOf(tp.id);
+    made.push(tpRow.id);
+    check('catatan di folder Template otomatis DM saja', tpRow.visibility === 'dm');
+    await req('/api/wiki-save', dmC, { id: tp.id, title: 'Template Kota', body: '# {{judul}}\nDibuat {{tanggal}}. [[Belum Ada]]', base: 0 });
+    const tl2 = await req('/api/wiki-templates', dmC);
+    const own = tl2.templates.find((x) => x.own && x.title === 'Template Kota');
+    check('template sendiri muncul di daftar', !!own);
+    const k = await req('/api/wiki-new', dmC, { title: 'Kota Dari Template', template: own && own.id });
+    made.push((await rowOf(k.id)).id);
+    const ksrc = await req(`/api/wiki-src/${k.id}`, dmC);
+    check('halaman dari template sendiri', ksrc.body.startsWith('# Kota Dari Template\nDibuat ') && (await rowOf(k.id)).visibility === 'semua');
+    check('template tidak dikenal ditolak', (await req('/api/wiki-new', dmC, { title: 'X', template: 'b:tidak-ada' })).status === 400);
+    const m2 = await req('/api/wiki-maintenance', dmC);
+    check('perawatan: penanda di template tidak dianggap rusak', !m2.broken.some((x) => x.id === tp.id));
+
+    // ===== Admin: pilihan dunia di wiki =====
+    const adC = await cookie(codes.Admin);
+    const aw = await req('/api/wiki', adC);
+    check('Admin: daftar dunia untuk pindah dunia', Array.isArray(aw.worlds) && aw.worlds.length >= 1 && !aw.chars);
+    const sw = await req(`/wiki?dunia=${aw.worlds[0].id}`, adC);
+    const aw2 = await req('/api/wiki', `${adC}; ${/wikiw=[^;]*/.exec(sw.setCookie)[0]}`);
+    check('Admin: dunia terpilih ditandai', aw2.worldId === aw.worlds[0].id);
+    check('DM tidak mendapat daftar dunia', !(await req('/api/wiki', dmC)).worlds);
   } finally {
     for (const id of made) await dm.emit2('defDelete', { kind: 'wiki', id });
   }

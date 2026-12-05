@@ -1597,3 +1597,8 @@ body.wp-noanim .wiki-panel, body.wp-noanim main.wiki-main, body.wp-noanim .wp-ch
 .maint-list li { margin: 4px 0; }
 .maint-items { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .ok-text { color: var(--ok, #3fb37f); }
+.new-form { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); }
+.new-form label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+.new-form input, .new-form select { width: 100%; min-width: 0; box-sizing: border-box; min-height: 32px; padding: 4px 8px; font-size: 14px; }
+.new-hint { margin: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.new-acts { display: flex; gap: 6px; }

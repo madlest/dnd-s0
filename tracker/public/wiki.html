@@ -44,7 +44,14 @@
         <div class="section-title">Catatan</div>
         <ul id="pages"></ul>
         <div class="wiki-editor-tools" id="editorTools" hidden>
-          <button type="button" class="ghost small" id="newPage">+ Halaman baru</button>
+          <button type="button" class="ghost small" id="newPage" aria-expanded="false" aria-controls="newForm">+ Halaman baru</button>
+          <form class="new-form" id="newForm" hidden>
+            <label>Judul <input id="newTitle" required maxlength="80" autocomplete="off"></label>
+            <label>Folder <input id="newFolder" maxlength="80" placeholder="boleh kosong; A/B = bertingkat" autocomplete="off"></label>
+            <label>Template <select id="newTpl"><option value="">Kosong</option></select></label>
+            <p class="muted small new-hint">Template sendiri: buat catatan di folder <b>Template</b> (otomatis DM saja). <code>{{judul}}</code> &amp; <code>{{tanggal}}</code> diganti saat dipakai.</p>
+            <div class="new-acts"><button type="submit" class="primary small">Buat &amp; edit</button><button type="button" class="ghost small" id="newCancel">Batal</button></div>
+          </form>
           <button type="button" class="ghost small" id="moveAll" hidden></button>
           <a class="button ghost small" id="maintBtn" href="#perawatan"><i data-ic="alert-triangle"></i> Perawatan wiki</a>
         </div>
