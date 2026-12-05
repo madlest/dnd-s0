@@ -481,13 +481,28 @@ function createCharCard(initial, ruleset, send, opts = {}) {
   // --- Inventory ---
   let invSection = null;
   const itemDefs = new Map((ruleset.items || []).map((i) => [i.name, i]));
-  const invList = el('div', { class: 'inv' });
+  // Halaman pemain: daftar dibatasi tingginya & bisa digulir (inventori panjang tidak mendorong kolom). Kartu DM tetap ringkas.
+  const invList = el('div', { class: `inv${opts.compact ? '' : ' inv-scroll'}` });
   const invCount = el('span');
   const setAll = (open) => invList.querySelectorAll('details.inv-item').forEach((d) => { d.open = open; });
-  const invTools = el('div', { class: 'inv-tools', hidden: true },
+  // Cari item: nama, kategori, deskripsi (tetap berlaku saat daftar digambar ulang).
+  const invSearch = el('input', { type: 'search', class: 'inv-search', placeholder: 'Cari item…', 'aria-label': 'Cari item di inventory', autocomplete: 'off' });
+  const invNone = el('p', { class: 'muted small inv-none', hidden: true }, 'Tidak ada item yang cocok.');
+  function filterInv() {
+    const words = invSearch.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const d of invList.querySelectorAll('details.inv-item')) {
+      const ok = words.every((w) => (d.dataset.search || '').includes(w));
+      d.hidden = !ok;
+      if (ok) shown += 1;
+    }
+    invNone.hidden = !words.length || shown > 0;
+  }
+  invSearch.addEventListener('input', filterInv);
+  const invTools = el('div', { class: 'inv-tools', hidden: true }, invSearch,
     el('button', { type: 'button', class: 'ghost small', onclick: () => setAll(true) }, 'Buka semua'),
     el('button', { type: 'button', class: 'ghost small', onclick: () => setAll(false) }, 'Tutup semua'));
-  const invBox = el('div', {}, invTools, invList);
+  const invBox = el('div', {}, invTools, invNone, invList);
   if (opts.dm) invBox.append(addItemForm());
   if (opts.compact) {
     statCard.append(el('details', { class: 'fold' }, el('summary', {}, 'Inventory ', invCount), invBox));
@@ -592,7 +607,9 @@ function createCharCard(initial, ruleset, send, opts = {}) {
           def && def.effect ? el('p', { class: 'inv-desc' }, def.effect) : el('p', { class: 'muted small' }, def ? 'Tanpa deskripsi.' : 'Item khusus (tidak ada di daftar item dunia).'),
           opts.compact && def && def.useEffect ? el('p', { class: 'small' }, 'Efek pakai: ', el('code', { class: 'use-eff' }, def.useEffect)) : '', // kartu DM: tombolnya ringkas
           loreBlock(r, def),
+          def ? el('p', { class: 'wiki-ref-row' }, wikiRef('item', r.item)) : '',
           dmControls(r, def)));
+      d.dataset.search = [r.item, def && def.category, def && def.effect].filter(Boolean).join(' ').toLowerCase();
       d.addEventListener('toggle', () => {
         if (d.open) openSet.add(r.item); else openSet.delete(r.item);
         // Lore baru dianggap sudah dibaca saat item dibuka → tanda "Baru" hilang.
@@ -601,6 +618,8 @@ function createCharCard(initial, ruleset, send, opts = {}) {
       return d;
     }));
     invTools.hidden = inv.length < 3;
+    if (invTools.hidden) invSearch.value = '';
+    filterInv();
     if (!inv.length) invList.append(el('p', { class: 'muted small', style: 'margin:0', text: 'Inventory kosong.' }));
   }
 
@@ -784,6 +803,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
         boostBox,
         mechQuick,
         feats.length ? featBox : null,
+        skill.source === 'classlist' && skill.cls ? el('p', { class: 'wiki-ref-row' }, wikiRef('skill', skill.name, skill.cls)) : null,
         opts.dm ? dmSkillTools(skill) : null),
     );
 
@@ -1334,6 +1354,19 @@ function attachStatusPicker(input, getDefs, opts = {}) {
  * Daftar status aktif + form pasang status.
  * target: 'char' | 'enemy'. defs: daftar status dari aturan (untuk pilihan, warna, batas stack).
  */
+// ===== Link ke Kompendium wiki (status / item / skill Class Lists) =====
+// Sama dengan hid() & slugOf() di src/wiki-data.js (id judul ala HackMD; halaman class = class-<slug>).
+const wikiHid = (t) => String(t).trim().replace(/\s+/g, '-').replace(/[!"#$%&'()*+,./:;<=>?@[\\\]^`{|}~]/g, '');
+const wikiSlug = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+/** kind: 'status' | 'item' | 'skill' (skill butuh cls). Dibuka di tab baru supaya halaman main tidak tertutup. */
+function wikiHref(kind, name, cls) {
+  const page = kind === 'skill' ? `class-${wikiSlug(cls)}` : kind;
+  return `/wiki#${page}/${encodeURIComponent(wikiHid(name))}`;
+}
+function wikiRef(kind, name, cls) {
+  return el('a', { class: 'wiki-ref small', href: wikiHref(kind, name, cls), target: '_blank', rel: 'noopener', title: `Buka ${name} di wiki` }, ic('book', 'Lihat di wiki'));
+}
+
 function createStatusBox(target, getId, defs, send, opts = {}) {
   defs = defs || [];
   const byName = new Map(defs.map((d) => [d.name, d]));
@@ -1374,7 +1407,8 @@ function createStatusBox(target, getId, defs, send, opts = {}) {
       const tip = [def ? def.category || group.label : 'Status khusus', def && def.desc].filter(Boolean).join(' — ');
       const update = (change) => () => send('statusUpdate', { statusId: r.id, ...change });
       return el('div', { class: `st-row grp-${group.key}`, title: tip },
-        el('b', { class: 'st-label', text: r.status }),
+        def ? el('a', { class: 'st-label', href: wikiHref('status', r.status), target: '_blank', rel: 'noopener', title: `${tip} · klik = buka di wiki` }, r.status)
+          : el('b', { class: 'st-label', text: r.status }),
         r.turns != null
           ? stepper('turns', `${r.turns} turn`,
             { title: `Kurangi 1 turn ${r.status} (0 = lepas)`, run: update({ turnsDelta: -1 }) },

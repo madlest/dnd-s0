@@ -58,6 +58,9 @@ const q = {
   recent: db.prepare("SELECT COUNT(*) AS n FROM wiki_comments WHERE owner = ? AND created_at > datetime('now', '-1 hour')"),
   marks: db.prepare(`SELECT * FROM wiki_bookmarks WHERE world_id = ? AND ((kind = 'fav' AND owner = ?) OR (kind = 'pin' AND campaign_id = ?)) ORDER BY id DESC`),
   markAdd: db.prepare('INSERT OR IGNORE INTO wiki_bookmarks (world_id, kind, owner, campaign_id, page_id, section, label) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+  // Balasan orang lain untuk komentar milik penonton (terbaru dulu); disaring lagi lewat commentsFor.
+  replies: db.prepare(`SELECT r.id, r.page_id FROM wiki_comments r JOIN wiki_comments p ON p.id = r.parent_id
+    WHERE r.world_id = ? AND p.owner = ? AND r.owner <> ? ORDER BY r.id DESC LIMIT 50`),
   markDel: db.prepare('DELETE FROM wiki_bookmarks WHERE world_id = ? AND kind = ? AND owner = ? AND IFNULL(campaign_id, 0) = IFNULL(?, 0) AND page_id = ? AND section = ?'),
 };
 
@@ -162,6 +165,27 @@ async function bookmarksFor(viewer, me, memo = new Map()) {
   return out;
 }
 
+/**
+ * Balasan untuk komentar penonton ini di seluruh wiki dunianya (maks. 15, terbaru dulu).
+ * Hanya yang lolos commentsFor (halaman & bagian terlihat untuknya), jadi tidak membocorkan apa pun.
+ * @returns {Promise<{id, page, title, section, sectionTitle, author, body, created}[]>}
+ */
+async function repliesFor(viewer, me, memo = new Map()) {
+  const rows = q.replies.all(viewer.worldId, me, me);
+  const out = [];
+  const pages = new Map();
+  for (const r of rows) {
+    if (out.length >= 15) break;
+    if (!pages.has(r.page_id)) pages.set(r.page_id, await commentsFor(viewer, me, r.page_id, memo));
+    const c = pages.get(r.page_id).find((x) => x.id === r.id);
+    if (!c) continue;
+    const view = await pageView(viewer, r.page_id, memo);
+    out.push({ id: c.id, page: r.page_id, title: view.title, section: c.section, sectionTitle: c.sectionTitle, author: c.author,
+      body: c.body.length > 140 ? `${c.body.slice(0, 140)}…` : c.body, created: c.created });
+  }
+  return out;
+}
+
 /** Jumlah komentar per bagian (untuk tombol komentar di judul) dari daftar yang sudah disaring. */
 const countsOf = (list) => list.reduce((m, c) => { const k = c.section || ''; m[k] = (m[k] || 0) + 1; return m; }, {});
 
@@ -243,6 +267,7 @@ async function setBookmark(viewer, user, { page, section, kind, on }) {
 /**
  * API panel wiki. viewerOf(req, res) → { user, viewer } atau null (sudah dibalas 401/404).
  *   GET  /api/wiki-panel?page=<id>   bookmark + komentar halaman itu + jumlah per bagian
+ *   GET  /api/wiki-replies           balasan orang lain untuk komentarku (seluruh dunia, versi penonton)
  *   POST /api/wiki-comment           { page, section, kind, body, parent }
  *   POST /api/wiki-comment-edit      { id, body }
  *   POST /api/wiki-comment-delete    { id }
@@ -266,6 +291,7 @@ function mount(app, viewerOf) {
     const comments = page ? await commentsFor(viewer, me, page, memo) : [];
     return { ...(await bookmarksFor(viewer, me, memo)), comments, counts: countsOf(comments), canPin: !!viewer.dm && viewer.campaignId != null };
   }));
+  app.get('/api/wiki-replies', route(async (viewer, user) => ({ replies: await repliesFor(viewer, ownerOf(user)) })));
   app.post('/api/wiki-comment', route(async (viewer, user, b) => addComment(viewer, user, b)));
   app.post('/api/wiki-comment-edit', route(async (viewer, user, b) => { editComment(viewer, user, b); return {}; }));
   app.post('/api/wiki-comment-delete', route(async (viewer, user, b) => { removeComment(viewer, user, b); return {}; }));
@@ -278,4 +304,4 @@ function forgetChar(charId) {
   db.prepare("DELETE FROM wiki_bookmarks WHERE kind = 'fav' AND owner = ?").run(`c:${charId}`);
 }
 
-module.exports = { mount, forgetChar, q, ownerOf, pageView, commentsFor, bookmarksFor, countsOf, addComment, editComment, removeComment, setBookmark, gateOf };
+module.exports = { mount, forgetChar, q, ownerOf, pageView, commentsFor, repliesFor, bookmarksFor, countsOf, addComment, editComment, removeComment, setBookmark, gateOf };

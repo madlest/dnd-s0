@@ -130,14 +130,64 @@ const activeTags = new Set();
 const tagsOf = (id) => ((index || []).find((p) => p.id === id) || {}).tags || [];
 const passTags = (id) => [...activeTags].every((t) => tagsOf(id).includes(t));
 
+// ===== Tanda "Baru" / "Diperbarui" di menu kiri =====
+// Sidik = isi halaman VERSI PENONTON INI dari indeks (blok DM/terkunci sudah dibuang di server), jadi DM mengedit bagian rahasia
+// tidak memunculkan tanda untuk pemain; kunci yang dibuka = isi berubah = "Diperbarui". Disimpan di browser (localStorage
+// wiki.seen:<me>); kunjungan pertama menganggap semua sudah dibaca. Menu Kompendium: halaman induk + semua anaknya.
+let seen = null;
+const seenKey = () => `wiki.seen:${list.me || list.role || ''}`;
+function fnv(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); }
+function sigOf(id) {
+  const p = (index || []).find((x) => x.id === id);
+  if (!p || p.error) return null;
+  const kids = ((list.tree.find((c) => c.data) || { children: [] }).children.find((t) => t.id === id) || { children: [] }).children;
+  const all = [p, ...kids.map((c) => (index || []).find((x) => x.id === c.id)).filter(Boolean)];
+  return fnv(JSON.stringify(all.map((x) => [x.title, x.locked ? 1 : 0, x.sections])));
+}
+function saveSeen() { try { localStorage.setItem(seenKey(), JSON.stringify(seen)); } catch { /* penuh / diblokir */ } }
+function initSeen() {
+  // Tunggu indeks DAN daftar menu (dimuat bersamaan): tanpa daftar, kunci & sidik Kompendium salah.
+  if (seen || !index || !index.length || !list.me) return;
+  try { seen = JSON.parse(localStorage.getItem(seenKey())); } catch { seen = null; }
+  if (!seen || typeof seen !== 'object') { // pertama kali: semua dianggap sudah dibaca
+    seen = {};
+    for (const p of index) { const s = sigOf(p.id); if (s) seen[p.id] = s; }
+    saveSeen();
+  }
+  if (loadedId) markSeen(loadedId, true);
+}
+/** 'baru' | 'diperbarui' | null */
+function freshOf(id) {
+  if (!seen || id === loadedId) return null;
+  const s = sigOf(id);
+  if (!s) return null;
+  if (!(id in seen)) return 'baru';
+  return seen[id] === s ? null : 'diperbarui';
+}
+function markSeen(id, quiet = false) {
+  if (!seen) return;
+  const s = sigOf(id);
+  if (!s || seen[id] === s) return;
+  seen[id] = s;
+  saveSeen();
+  if (!quiet) renderNav(loadedId);
+}
+function freshBadge(id) {
+  const f = freshOf(id);
+  const t = f === 'baru' ? 'Halaman baru' : 'Diperbarui sejak terakhir kamu baca';
+  return f ? el('span', { class: `nav-fresh dot ${f}`, title: t, 'aria-label': t, role: 'img' }) : '';
+}
+
 async function loadIndex() {
   try {
     const r = await fetch('/api/wiki-index');
     if (!r.ok) throw new Error();
     index = (await r.json()).pages;
   } catch { index = []; }
+  initSeen();
   renderTagBar();
   runSearch();
+  renderNav(loadedId);
 }
 
 function parseQuery() {
@@ -253,9 +303,9 @@ function renderDataNav(activeId) {
   if (!col) return;
   $('dataList').replaceChildren(...col.children.map((t) => {
     const on = t.id === activeId || (t.children || []).some((c) => c.id === activeId);
-    return el('li', {}, el('a', { href: pageHref(t.id), class: `data-link${on ? ' active' : ''}` },
+    return el('li', {}, el('a', { href: pageHref(t.id), class: `data-link${on ? ' active' : ''}${freshOf(t.id) ? ' fresh' : ''}` },
       el('span', { class: 'data-ico', 'aria-hidden': 'true' }, t.icon ? icon(t.icon) : '•'), el('span', { class: 'data-name' }, t.title),
-      t.count != null ? el('span', { class: 'data-n' }, t.count) : ''));
+      freshBadge(t.id), t.count != null ? el('span', { class: 'data-n' }, t.count) : ''));
   }));
 }
 
@@ -277,13 +327,15 @@ function renderNav(activeId) {
       n.locked || n.visibility === 'terkunci' ? el('span', { class: 'nav-badge lock', title: n.locked ? 'Belum terbuka' : 'Note terkunci untuk pemain' }, icon('lock')) : '',
       n.visibility === 'dm' ? el('span', { class: 'nav-badge dm', title: 'Hanya DM yang melihat note ini' }, 'DM') : '',
       n.campaign ? el('span', { class: 'nav-badge', title: 'Hanya campaign ini' }, n.campaign) : '',
+      freshBadge(n.id),
     ] : [];
     const link = n.id
-      ? el('a', { href: `#${encodeURIComponent(n.id)}`, class: n.id === activeId ? 'active' : null }, n.title, ...badges)
+      ? el('a', { href: `#${encodeURIComponent(n.id)}`, class: [n.id === activeId ? 'active' : '', freshOf(n.id) ? 'fresh' : ''].filter(Boolean).join(' ') || null }, n.title, ...badges)
       : el('span', { class: 'nav-folder-name' }, n.title); // folder (tanpa halaman)
     if (!n.children || !n.children.length) return el('li', {}, link);
     const d = el('details', { class: 'nav-folder', open: contains(n) || null });
-    d.append(el('summary', {}, link), el('ul', {}, ...n.children.map(item).filter(Boolean)));
+    const kidFresh = !n.id && n.children.some(function f(c) { return (c.id && freshOf(c.id)) || (c.children || []).some(f); });
+    d.append(el('summary', {}, link, kidFresh ? el('span', { class: 'nav-fresh dot', title: 'Ada yang baru di folder ini' }) : ''), el('ul', {}, ...n.children.map(item).filter(Boolean)));
     return el('li', {}, d);
   };
   ul.replaceChildren(...list.tree.filter((c) => !c.data).map((c) => {
@@ -354,6 +406,8 @@ async function show(id, anchor = '') {
   edit.hidden = true;
   $('move').hidden = true;
   if (!id) { $('title').textContent = 'Wiki'; $('content').replaceChildren(); $('info').textContent = ''; return; }
+  $('openAll').hidden = $('closeAll').hidden = id === 'perawatan'; // halaman perawatan tanpa lipatan
+  if (id === 'perawatan') { showMaintenance(); return; }
 
   $('info').textContent = 'Memuat…';
   const r = await fetch(`/api/wiki/${encodeURIComponent(id)}`);
@@ -382,7 +436,7 @@ async function show(id, anchor = '') {
   box.innerHTML = data.html; // HTML sudah dibersihkan di server (markdown-it tanpa HTML mentah)
   applyUserCss(data.css);
   if (!data.data) foldHeadings(box); // halaman data sudah tersusun (kartu), tidak dilipat per judul
-  if (list.role === 'DM') addUnlockControls(data);
+  if (list.role === 'DM' && !list.viewAs) addUnlockControls(data);
   // Daftar isi: di menu kiri, dan di tempat [TOC] kalau catatan memakainya.
   const toc = buildToc(data.toc, id);
   $('toc').replaceChildren(...(toc ? [toc] : []));
@@ -398,6 +452,7 @@ async function show(id, anchor = '') {
   if (!anchor && restoreY != null) { window.scrollTo(0, restoreY); }
   restoreY = null;
   rememberPage(id, $('title').firstChild ? $('title').firstChild.textContent : data.title);
+  markSeen(id);
   loadPanel();
   loadBacklinks(id);
   const warn = [
@@ -405,6 +460,40 @@ async function show(id, anchor = '') {
     data.unresolved.length && data.editUrl ? `${data.unresolved.length} penanda tidak dikenal (ditandai merah).` : '',
   ].filter(Boolean).join(' ');
   setLabel($('info'), warn ? ic('alert-triangle', warn) : '');
+}
+
+// ===== DM/Admin: halaman "Perawatan wiki" (/wiki#perawatan) — link rusak, catatan tanpa tautan masuk, masih di HackMD =====
+async function showMaintenance() {
+  $('title').textContent = 'Perawatan wiki';
+  document.title = `Perawatan wiki — Wiki ${campName}`;
+  $('crumb').hidden = true;
+  $('pageView').classList.remove('is-data');
+  const box = $('content');
+  box.replaceChildren(el('p', { class: 'muted' }, 'Memeriksa semua catatan…'));
+  $('info').textContent = '';
+  let d;
+  try {
+    const r = await fetch('/api/wiki-maintenance');
+    d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Gagal memeriksa.');
+  } catch (err) { box.replaceChildren(el('p', { class: 'muted' }, err.message)); return; }
+  if (loadedId !== 'perawatan') return;
+  const pageLink = (p) => el('a', { href: pageHref(p.id) }, p.title);
+  const editLink = (p) => el('a', { class: 'small', href: `/wiki-edit#${encodeURIComponent(p.id)}` }, ic('pencil', 'Edit'));
+  const section = (title, hint, items, row) => [
+    el('h2', {}, title, ' ', el('span', { class: 'chip' }, String(items.length))),
+    el('p', { class: 'muted small' }, hint),
+    items.length ? el('ul', { class: 'maint-list' }, ...items.map((p) => el('li', {}, ...row(p)))) : el('p', { class: 'small ok-text' }, ic('check', 'Tidak ada.')),
+  ];
+  box.replaceChildren(
+    el('p', { class: 'muted' }, `${d.total} catatan diperiksa (versi DM: semua blok terlihat).`),
+    ...section('Link & penanda rusak', 'Link [[…]] ke halaman yang tidak ada, atau penanda {{…}} yang tidak dikenal. Link merah di halaman bisa diklik untuk membuat halamannya.',
+      d.broken, (p) => [pageLink(p), ' ', editLink(p), el('div', { class: 'maint-items' }, ...p.items.map((x) => el('code', {}, x)))]),
+    ...section('Catatan tanpa tautan masuk', 'Tidak ditautkan dari catatan lain (Home/Beranda tidak dihitung). Bukan kesalahan, tapi mungkin sulit ditemukan pemain selain lewat menu.',
+      d.orphans, (p) => [pageLink(p)]),
+    ...section('Masih dibaca dari HackMD', 'Isinya belum dipindah ke tracker (tombol "Pindahkan ke tracker" di catatan itu).', d.hackmd, (p) => [pageLink(p)]),
+    ...(d.errors.length ? section('Gagal dibaca', 'Catatan yang tidak bisa diambil saat ini.', d.errors, (p) => [pageLink(p), el('span', { class: 'muted small' }, ` — ${p.error}`)]) : []),
+  );
 }
 
 /** Pindah sesuai alamat: catatan lain → muat; catatan yang sama → cukup lompat ke bagiannya. */
@@ -424,7 +513,7 @@ const post = async (url, body) => {
   return { ok: r.ok, data: await r.json().catch(() => ({})) };
 };
 function renderEditorTools() {
-  const dm = list.role === 'DM' || list.role === 'Admin';
+  const dm = (list.role === 'DM' && !list.viewAs) || list.role === 'Admin';
   $('editorTools').hidden = !dm;
   if (!dm) return;
   const n = allPages().filter((p) => p.hackmd).length;
@@ -467,11 +556,31 @@ function startPage() {
   return notes.find((p) => /\b(home|beranda)\b/i.test(p.title)) || notes[0] || allPages().find((p) => p.id === 'panduan') || allPages()[0];
 }
 
+// ===== DM: "Lihat sebagai" karakter (wiki versi pemain itu, hanya baca; cookie sesi dari /wiki?sebagai=K1) =====
+function renderViewAs() {
+  if (list.role !== 'DM' || !list.chars) return;
+  const go = (id) => { location.href = `/wiki?sebagai=${encodeURIComponent(id)}${location.hash}`; };
+  const sel = el('select', { class: 'view-as', 'aria-label': 'Lihat wiki sebagai', title: 'Lihat wiki persis seperti yang dilihat pemain ini (cek spoiler & kunci)' },
+    el('option', { value: '' }, 'Tampilan DM'),
+    ...list.chars.map((c) => el('option', { value: c.id, selected: list.viewAs && list.viewAs.id === c.id ? true : null }, `Lihat sebagai ${c.name}`)));
+  sel.addEventListener('change', () => go(sel.value));
+  document.querySelector('.top-actions').prepend(sel);
+  if (list.viewAs) {
+    document.body.classList.add('viewing-as');
+    const back = el('button', { type: 'button', class: 'small' }, ic('eye-off', 'Kembali ke tampilan DM'));
+    back.addEventListener('click', () => go(''));
+    document.querySelector('.wiki-main').prepend(el('div', { class: 'view-as-bar', role: 'status' },
+      ic('eye', ''), el('span', {}, 'Melihat wiki sebagai ', el('strong', {}, list.viewAs.name), ' — persis seperti yang dilihat pemain ini. Hanya baca.'), back));
+  }
+}
+
 async function init() {
   const r = await fetch('/api/wiki');
   if (r.status === 401) { location.replace('/'); return; }
   list = await r.json();
+  initSeen();
   renderEditorTools();
+  renderViewAs();
   $('back').href = list.role === 'DM' ? '/dm' : list.role === 'Admin' ? '/admin' : '/pemain';
   if (list.role === 'Admin') { // Admin: wiki satu dunia (dipilih di /admin)
     campName = list.world ? `dunia ${list.world}` : '';
@@ -681,6 +790,7 @@ function syncPanel() {
 }
 function setPanel(on) {
   document.body.classList.toggle('panel-on', on);
+  if (on) setTimeout(seeReplies, 0);
   if (isPinned() && !narrow()) { try { localStorage.setItem('wiki.panel', on ? '1' : '0'); } catch { /* abaikan */ } }
   syncPanel();
 }
@@ -762,6 +872,43 @@ const when = (iso) => {
 const isFav = (page, section = '') => panel.favs.some((b) => b.page === page && b.section === section);
 const isPin = (page, section = '') => panel.pins.some((b) => b.page === page && b.section === section);
 
+// ===== Balasan untukmu: tanda titik di tab panel & tab Komentar sampai tab Komentar dibuka =====
+// Terakhir dilihat = id balasan terbesar, di localStorage wiki.replySeen:<me>. Diperbarui saat pindah halaman (paling sering tiap 30 detik).
+let replies = [];
+let repliesAt = 0;
+const replyKey = () => `wiki.replySeen:${list.me || list.role || ''}`;
+const replySeen = () => { try { return Number(localStorage.getItem(replyKey())) || 0; } catch { return 0; } };
+async function loadReplies(force = false) {
+  if (!force && Date.now() - repliesAt < 30000) return;
+  repliesAt = Date.now();
+  try {
+    const r = await fetch('/api/wiki-replies');
+    if (!r.ok) return;
+    replies = (await r.json()).replies || [];
+  } catch { return; }
+  renderReplies();
+}
+function renderReplies() {
+  const seenId = replySeen();
+  const unread = replies.some((r) => r.id > seenId);
+  $('wpTabDot').hidden = !unread;
+  $('panelDot').hidden = !unread;
+  $('wpRepliesBox').hidden = !replies.length;
+  $('wpReplies').replaceChildren(...replies.slice(0, 8).map((r) => el('li', { class: r.id > seenId ? 'new' : null },
+    el('a', { href: pageHref(r.page, r.section) },
+      el('span', {}, el('strong', {}, r.author), ` di ${r.title}${r.sectionTitle ? ` › ${r.sectionTitle}` : ''}`),
+      el('span', { class: 'muted small wp-reply-body' }, r.body)))));
+}
+function seeReplies() {
+  if (!isOpen() || $('wpComments').hidden || !replies.length) return;
+  const max = Math.max(...replies.map((r) => r.id));
+  if (max <= replySeen()) return;
+  try { localStorage.setItem(replyKey(), String(max)); } catch { /* abaikan */ }
+  // Daftar tetap menandai yang baru sampai panel digambar ulang berikutnya; titik di tab langsung hilang.
+  $('wpTabDot').hidden = true;
+  $('panelDot').hidden = true;
+}
+
 async function loadPanel() {
   try {
     const r = await fetch(`/api/wiki-panel?page=${encodeURIComponent(loadedId || '')}`);
@@ -770,6 +917,7 @@ async function loadPanel() {
   } catch { return; }
   renderPanel();
   decorateHeadings();
+  loadReplies();
 }
 
 function markItem(b, kind) {
@@ -791,6 +939,7 @@ function setPanelTab(tab) {
   $('wpMarks').hidden = t !== 'marks';
   $('wpComments').hidden = t !== 'comments';
   try { localStorage.setItem('wiki.panelTab', t); } catch { /* abaikan */ }
+  if (t === 'comments') setTimeout(seeReplies, 0);
 }
 for (const b of document.querySelectorAll('.wp-tab')) b.addEventListener('click', () => setPanelTab(b.dataset.tab));
 setPanelTab(localStorage.getItem('wiki.panelTab'));
@@ -983,7 +1132,7 @@ function selSection(range) {
 function hideSelPop() { selPop.hidden = true; }
 function showSelPop() {
   const s = window.getSelection();
-  if (!loadedId || !s || s.isCollapsed || !s.rangeCount) { hideSelPop(); return; }
+  if (!loadedId || list.viewAs || !s || s.isCollapsed || !s.rangeCount) { hideSelPop(); return; }
   const range = s.getRangeAt(0);
   if (!$('content').contains(range.commonAncestorContainer)) { hideSelPop(); return; }
   const text = s.toString().replace(/\s+/g, ' ').trim();

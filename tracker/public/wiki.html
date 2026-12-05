@@ -46,6 +46,7 @@
         <div class="wiki-editor-tools" id="editorTools" hidden>
           <button type="button" class="ghost small" id="newPage">+ Halaman baru</button>
           <button type="button" class="ghost small" id="moveAll" hidden></button>
+          <a class="button ghost small" id="maintBtn" href="#perawatan"><i data-ic="alert-triangle"></i> Perawatan wiki</a>
         </div>
       </nav>
       <article class="card wiki-page">
@@ -81,7 +82,7 @@
       <aside class="wiki-panel" id="wikiPanel" aria-label="Bookmark & komentar">
         <div class="wp-resize" id="panelResize" role="separator" aria-orientation="vertical" aria-label="Ubah lebar panel (tarik, atau panah kiri/kanan)" tabindex="0" title="Tarik untuk mengubah lebar panel (klik dua kali = lebar bawaan)"></div>
         <button type="button" class="wp-handle" id="panelBtn" aria-controls="wikiPanel" aria-expanded="false" title="Bookmark & komentar (buka / tutup)">
-          <i class="wp-chev" data-ic="chevron-left"></i><span class="wp-badge" id="panelBadge" hidden></span>
+          <i class="wp-chev" data-ic="chevron-left"></i><span class="wp-badge" id="panelBadge" hidden></span><span class="wp-unread" id="panelDot" title="Ada balasan baru untukmu" hidden></span>
         </button>
         <div class="wp-inner">
         <div class="wp-head">
@@ -93,7 +94,7 @@
         </div>
         <div class="wp-tabs" role="tablist" aria-label="Isi panel">
           <button type="button" role="tab" class="wp-tab on" id="wpTabMarks" data-tab="marks" aria-selected="true" aria-controls="wpMarks"><i data-ic="bookmarks"></i> Bookmark</button>
-          <button type="button" role="tab" class="wp-tab" id="wpTabComments" data-tab="comments" aria-selected="false" aria-controls="wpComments"><i data-ic="message-circle"></i> Komentar <span class="wp-tab-n" id="wpTabCount"></span></button>
+          <button type="button" role="tab" class="wp-tab" id="wpTabComments" data-tab="comments" aria-selected="false" aria-controls="wpComments"><i data-ic="message-circle"></i> Komentar <span class="wp-tab-n" id="wpTabCount"></span><span class="wp-unread" id="wpTabDot" title="Ada balasan baru untukmu" hidden></span></button>
         </div>
         <div class="wp-pane" id="wpMarks" role="tabpanel" aria-labelledby="wpTabMarks">
         <div class="wp-page" id="wpPage"></div>
@@ -111,6 +112,10 @@
         </details>
         </div>
         <section class="wp-comments wp-pane" id="wpComments" role="tabpanel" aria-labelledby="wpTabComments" hidden>
+          <details class="wp-box wp-replies" id="wpRepliesBox" open hidden>
+            <summary class="section-title"><i data-ic="message-circle"></i> Balasan untukmu</summary>
+            <ul class="wp-list" id="wpReplies"></ul>
+          </details>
           <div class="section-title">Komentar halaman ini</div>
           <div class="wp-filter" id="wpFilter" role="group" aria-label="Saring komentar">
             <button type="button" class="ghost small on" data-f="all">Semua</button>

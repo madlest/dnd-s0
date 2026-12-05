@@ -770,10 +770,43 @@ async function backlinks(id, viewer) {
   return hits.filter(Boolean);
 }
 
+/**
+ * Perawatan wiki (DM/Admin): link & penanda yang rusak per catatan, catatan yang tidak ditautkan dari mana pun,
+ * dan catatan yang isinya masih dibaca dari HackMD. Versi DM (semua blok terlihat).
+ * @returns {Promise<{ broken: {id, title, items: string[]}[], orphans: {id, title}[], hackmd: {id, title}[], errors: {id, title, error}[], total: number }>}
+ */
+async function maintenance(viewer) {
+  const { pages, ex, guide } = viewOf(viewer);
+  const view = renderView(viewer);
+  const map = new Map();
+  for (const p of pages) for (const a of p.aliases || []) map.set(a, p.noteId);
+  const all = [guide, ...pages, ...(ex ? [ex] : [])];
+  const linkedTo = new Set();
+  const broken = [];
+  const errors = [];
+  await Promise.all(all.map(async (meta) => {
+    const id = meta.noteId || meta.id;
+    try {
+      const { text } = await sourceOf(meta);
+      const r = render(text, { map, self: id }, view);
+      for (const l of r.linked) if (l !== id) linkedTo.add(l);
+      if (r.unresolved.length) broken.push({ id, title: meta.title, items: [...new Set(r.unresolved)] });
+    } catch (err) { errors.push({ id, title: meta.title, error: errMsg(err) }); }
+  }));
+  const order = (a, b) => a.title.localeCompare(b.title, 'id');
+  return {
+    broken: broken.sort(order),
+    orphans: pages.filter((p) => !linkedTo.has(p.noteId) && !/\b(home|beranda)\b/i.test(p.title)).map((p) => ({ id: p.noteId, title: p.title })).sort(order),
+    hackmd: pages.filter((p) => !p.stored && p.src && !(isClassListNote(p) && classList.owned())).map((p) => ({ id: p.noteId, title: p.title })).sort(order),
+    errors: errors.sort(order),
+    total: pages.length,
+  };
+}
+
 /** Tujuan satu [[ref]] untuk penonton ini: alamat (tanpa /wiki#) atau null. */
 function resolveLink(ref, viewer) {
   const hit = findLink(linkTargets(viewer), String(ref || '').replace(/\|.*$/, '').trim());
   return hit ? hit.href : null;
 }
 
-module.exports = { backlinks, resolveLink, render, page, tree, resolve, clearCache, index, parseTags, LOCKED_HTML, linkTargets, renderView, fetchFresh, viewOf, setClassList, isClassListNote };
+module.exports = { backlinks, maintenance, resolveLink, render, page, tree, resolve, clearCache, index, parseTags, LOCKED_HTML, linkTargets, renderView, fetchFresh, viewOf, setClassList, isClassListNote };
