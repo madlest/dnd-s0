@@ -208,16 +208,71 @@ function create(parent, opts = {}) {
     }),
   });
 
-  /** Bungkus teks terpilih (kosong = contoh teks yang langsung terpilih). Satu langkah Undo. */
+  /**
+   * Tombol format nyala/mati: bungkus teks terpilih (kosong = contoh teks yang langsung terpilih).
+   * Kalau teks itu SUDAH berformat (tanda di dalam/di luar sorotan, atau kursor di dalam **…** tanpa sorotan)
+   * → tandanya dibuang. Untuk "*" (miring) dihitung deret bintang: **x** = tebal saja, ***x*** = tebal + miring.
+   * Satu langkah Undo.
+   */
   function wrap(before, after, sample = '') {
-    const tr = view.state.changeByRange((r) => {
-      const text = view.state.sliceDoc(r.from, r.to) || sample;
+    const { state } = view;
+    const sym = before === after && /^(.)\1?$/.test(before) ? before[0] : null; // "*", "**", "~~", "++", "=="
+    const k = before.length;
+    const has = (L, R) => {
+      if (L < k || R < k) return false;
+      if (sym === '*' && k === 1) return L % 2 === 1 && R % 2 === 1; // miring: deret ganjil (*x* / ***x***)
+      return true;
+    };
+    const runBack = (pos, min) => { let n = 0; while (pos - n > min && state.sliceDoc(pos - n - 1, pos - n) === sym) n++; return n; };
+    const runFwd = (pos, max) => { let n = 0; while (pos + n < max && state.sliceDoc(pos + n, pos + n + 1) === sym) n++; return n; };
+    const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const tr = state.changeByRange((r) => {
+      if (sym) {
+        // 1) Sorotan (atau kursor) diapit tanda: hitung deret tanda di dalam + di luar sorotan.
+        const line = state.doc.lineAt(r.from);
+        const endLine = state.doc.lineAt(r.to);
+        const li = r.empty ? 0 : runFwd(r.from, r.to);
+        const ri = r.empty || li === r.to - r.from ? 0 : runBack(r.to, r.from + li);
+        const cs = r.from + li, ce = r.to - ri; // isi tanpa tanda
+        const L = li + runBack(r.from, line.from), R = ri + runFwd(r.to, endLine.to);
+        if (!(r.empty) && has(L, R)) {
+          return {
+            changes: [{ from: cs - k, to: cs, insert: '' }, { from: ce, to: ce + k, insert: '' }],
+            range: EditorSelection.range(cs - k, ce - k),
+          };
+        }
+        // 2) Tanpa sorotan, kursor di dalam **…** pada baris yang sama → buang tandanya.
+        if (r.empty) {
+          const m0 = esc(before);
+          const c = esc(sym);
+          const re = new RegExp(`(?<!${c})${m0}(?![${c}\\s])(.+?)(?<![${c}\\s])${m0}(?!${c})`, 'g');
+          for (const m of line.text.matchAll(re)) {
+            const s = line.from + m.index, e = s + m[0].length;
+            if (r.from > s && r.from < e) {
+              const pos = Math.min(Math.max(r.from - k, s), e - 2 * k);
+              return {
+                changes: [{ from: s, to: s + k, insert: '' }, { from: e - k, to: e, insert: '' }],
+                range: EditorSelection.cursor(pos),
+              };
+            }
+          }
+        }
+        if (!r.empty && (li || ri)) {
+          // Sorotan memuat tanda lain (mis. *x* lalu Tebal) → bungkus isinya, bukan tandanya: ***x***.
+          const text = state.sliceDoc(cs, ce);
+          return {
+            changes: [{ from: cs, insert: before }, { from: ce, insert: after }],
+            range: EditorSelection.range(cs + k, cs + k + text.length),
+          };
+        }
+      }
+      const text = state.sliceDoc(r.from, r.to) || sample;
       return {
         changes: { from: r.from, to: r.to, insert: before + text + after },
         range: EditorSelection.range(r.from + before.length, r.from + before.length + text.length),
       };
     });
-    view.dispatch(view.state.update(tr, { scrollIntoView: true, userEvent: 'input' }));
+    view.dispatch(state.update(tr, { scrollIntoView: true, userEvent: 'input' }));
     view.focus();
   }
   /** Awali tiap baris terpilih (mis. "## ", "* "). prefix = fungsi(nomor urut) untuk daftar bernomor ("1. ", "2. ", …). */
