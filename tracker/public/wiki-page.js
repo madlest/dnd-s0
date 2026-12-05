@@ -582,7 +582,7 @@ function startPage() {
 function renderViewAs() {
   // Admin: pindah dunia langsung dari wiki (sama dengan tombol Wiki per dunia di /admin).
   if (list.role === 'Admin' && list.worlds && list.worlds.length) {
-    const sel = el('select', { class: 'view-as', 'aria-label': 'Dunia wiki', title: 'Pindah ke wiki dunia lain' },
+    const sel = el('select', { class: 'view-as-sel', 'aria-label': 'Dunia wiki', title: 'Pindah ke wiki dunia lain' },
       ...(list.worldId == null ? [el('option', { value: '' }, 'Pilih dunia…')] : []),
       ...list.worlds.map((w) => el('option', { value: w.id, selected: w.id === list.worldId ? true : null }, `Dunia: ${w.name}`)));
     sel.addEventListener('change', () => { if (sel.value) location.href = `/wiki?dunia=${encodeURIComponent(sel.value)}`; });
@@ -591,7 +591,7 @@ function renderViewAs() {
   }
   if (list.role !== 'DM' || !list.chars) return;
   const go = (id) => { location.href = `/wiki?sebagai=${encodeURIComponent(id)}${location.hash}`; };
-  const sel = el('select', { class: 'view-as', 'aria-label': 'Lihat wiki sebagai', title: 'Lihat wiki persis seperti yang dilihat pemain ini (cek spoiler & kunci)' },
+  const sel = el('select', { class: 'view-as-sel', 'aria-label': 'Lihat wiki sebagai', title: 'Lihat wiki persis seperti yang dilihat pemain ini (cek spoiler & kunci)' },
     el('option', { value: '' }, 'Tampilan DM'),
     ...list.chars.map((c) => el('option', { value: c.id, selected: list.viewAs && list.viewAs.id === c.id ? true : null }, `Lihat sebagai ${c.name}`)));
   sel.addEventListener('change', () => go(sel.value));

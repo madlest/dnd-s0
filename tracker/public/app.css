@@ -943,6 +943,7 @@ label.check { display: inline-flex; flex-direction: row; align-items: center; ga
 .tc-play:hover { color: var(--accent); }
 /* Halaman pemain yang dimainkan DM */
 .dm-play-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-left: 3px solid var(--mp); }
+.dm-play-banner > .grow { flex: 1 1 220px; }
 
 /* Navigasi sesi */
 .work-nav, .player-links {
@@ -1592,10 +1593,10 @@ body.wp-noanim .wiki-panel, body.wp-noanim main.wiki-main, body.wp-noanim .wp-ch
 .wp-replies { margin-bottom: 14px; }
 
 /* DM: lihat wiki sebagai pemain */
-.view-as { max-width: 220px; min-height: 36px; padding: 4px 8px; font-size: 14px; }
+.view-as-sel { max-width: 220px; min-height: 36px; padding: 4px 8px; font-size: 14px; }
 .view-as-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 8px 14px; border: 1px solid var(--accent); border-radius: 10px; background: var(--panel); color: var(--text); font-size: 14px; }
 .view-as-bar > span { flex: 1; min-width: 200px; }
-@media (max-width: 720px) { .view-as { max-width: 150px; } }
+@media (max-width: 720px) { .view-as-sel { max-width: 150px; } }
 /* Lihat sebagai: hanya baca → tombol komentar/favorit & formulir komentar disembunyikan */
 .viewing-as .h-acts, .viewing-as .wp-form, .viewing-as .wp-page { display: none !important; }
 .maint-list { margin: 0 0 18px; padding-left: 20px; }
