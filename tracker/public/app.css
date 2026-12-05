@@ -841,7 +841,12 @@ header.top > div:first-child { display: flex; align-items: center; gap: 10px; fl
 
 /* Daftar isi catatan (H1–H3, bisa dilipat): di menu kiri & di tempat [TOC] */
 .wiki-toc-box { margin: 10px 0 4px; border-bottom: 1px solid var(--border); padding-bottom: 8px; } /* di atas Kompendium supaya terlihat */
-.wiki-toc-box > summary { cursor: pointer; margin: 0 0 4px; }
+/* Judul lipatan "Di halaman ini" = sama persis dengan "Tag" di atasnya (panah ▸/▾ lebar tetap, jarak sama). */
+.wiki-toc-box > summary.section-title { display: flex; align-items: center; gap: 6px; cursor: pointer; margin: 0 0 4px; padding: 2px; list-style: none; }
+.wiki-toc-box > summary::-webkit-details-marker { display: none; }
+.wiki-toc-box > summary::before { content: '▸'; font-size: 11px; width: 10px; }
+.wiki-toc-box[open] > summary::before { content: '▾'; }
+.wiki-toc-box > summary:hover { color: var(--text); }
 .wiki-toc, .wiki-toc ul { list-style: none; margin: 0; padding: 0; }
 .wiki-toc ul { padding-left: 10px; border-left: 1px solid var(--border); margin-left: 8px; }
 .wiki-toc a { display: block; padding: 3px 6px; border-radius: 6px; color: inherit; text-decoration: none; font-size: 14px; overflow-wrap: anywhere; }
