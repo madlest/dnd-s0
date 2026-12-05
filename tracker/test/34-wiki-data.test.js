@@ -31,6 +31,7 @@ module.exports = async (t) => {
   check('karakter class ini tertaut (Aldric)', w.html.includes('href="#karakter-K1"'));
   check('nama status → link ke halaman Status + keterangan', /<a class="stl st-debuff" href="#status\/Stun" data-tip="Stun · Debuff[^"]*">Stun<\/a>/.test(w.html));
   check('pemain tidak mendapat tombol Edit', !w.editUrl);
+  check('keterangan status tanpa <br> di dalam data-tip (teks polos)', !/data-tip="[^"]*&lt;br|data-tip="[^"]*<br/.test(w.html + (await get('/api/wiki/item')).html));
 
   const sk = await get('/api/wiki/skill');
   check('halaman Skill: semua skill + link ke class#skill', sk.html.includes('href="#class-warrior/Shield-Slam"') && sk.html.includes('Etheric Expansion'));

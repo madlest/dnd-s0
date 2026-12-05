@@ -366,7 +366,7 @@ function render(source, links = {}, view = {}) {
         return `<span class="ph bad${canNew ? ' wl-new' : ''}"${canNew ? ` data-new="${esc(title)}"` : ''} title="Link tidak ditemukan: [[${esc(w.ref)}]]${canNew ? ' — klik untuk membuat halaman ini' : ''}">${icon('alert-triangle')}${text}</span>`;
       }
       linked.add(pageOf(hit.href));
-      return `<a class="wl${hit.cls ? ` ${esc(hit.cls)}` : ''}" href="/wiki#${hit.href}"${hit.tip ? ` data-tip="${esc(hit.tip)}"` : ''}>${text}</a>`;
+      return `<a class="wl${hit.cls ? ` ${esc(hit.cls)}` : ''}" href="/wiki#${hit.href}"${hit.tip ? ` data-tip="${esc(hit.tip).replace(/\r?\n/g, '&#10;')}"` : ''}>${text}</a>`;
     });
   }
   // Link ke note lain yang ada di daftar (HackMD dll.) → buka di tracker, termasuk #Bagian

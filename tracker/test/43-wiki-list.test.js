@@ -31,7 +31,7 @@ module.exports = async (t) => {
   check('halaman tersimpan: status ditandai untuk pemain', /class="(wl )?stl st-/.test(first));
   check('pemain melihat daftar; daftar di blok :::dm tidak terkirim', sv.ok && first.includes('Keterangan awal') && !first.includes('Barang Daftar'));
   const marks = await preview('## Status Daftar\n\nKena Status Daftar. `Status Daftar`');
-  check('catatan: nama status ditandai + keterangan', (marks.match(/class="stl st-debuff"/g) || []).length === 1 && marks.includes('data-tip="Status Daftar · Debuff\nKeterangan awal"'), marks);
+  check('catatan: nama status ditandai + keterangan', (marks.match(/class="stl st-debuff"/g) || []).length === 1 && marks.includes('data-tip="Status Daftar · Debuff&#10;Keterangan awal"'), marks);
   check('catatan: judul & kode tidak ditandai', /<h2[^>]*>Status Daftar<\/h2>/.test(marks) && marks.includes('<code>Status Daftar</code>'));
 
   const row = dm.last().rules.statuses.find((s) => s.name === 'Status Daftar');

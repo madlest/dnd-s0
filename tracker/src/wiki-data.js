@@ -151,7 +151,7 @@ function linkStatuses(html, statuses) {
     return part.replace(re, (all, pre, name) => {
       const s = byName.get(name);
       const tip = [s.category ? `${s.name} · ${s.category}` : s.name, s.desc].filter(Boolean).join('\n');
-      return `${pre}<a class="stl ${s.groupCls}" href="#status/${encodeURIComponent(hid(s.name))}" data-tip="${esc(tip)}">${name}</a>`;
+      return `${pre}<a class="stl ${s.groupCls}" href="#status/${encodeURIComponent(hid(s.name))}" data-tip="${esc(tip).replace(/\r?\n/g, '&#10;')}">${name}</a>`; // &#10;: baris baru di atribut tidak ikut jadi <br> (md.plain)
     });
   }).join('');
 }
