@@ -828,7 +828,7 @@ header.top > div:first-child { display: flex; align-items: center; gap: 10px; fl
 }
 
 /* Daftar isi catatan (H1–H3, bisa dilipat): di menu kiri & di tempat [TOC] */
-.wiki-toc-box { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 8px; }
+.wiki-toc-box { margin: 10px 0 4px; border-bottom: 1px solid var(--border); padding-bottom: 8px; } /* di atas Kompendium supaya terlihat */
 .wiki-toc-box > summary { cursor: pointer; margin: 0 0 4px; }
 .wiki-toc, .wiki-toc ul { list-style: none; margin: 0; padding: 0; }
 .wiki-toc ul { padding-left: 10px; border-left: 1px solid var(--border); margin-left: 8px; }
