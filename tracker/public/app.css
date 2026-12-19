@@ -1644,3 +1644,17 @@ body.wp-noanim .wiki-panel, body.wp-noanim main.wiki-main, body.wp-noanim .wp-ch
 .notes-grid .note-text { min-height: 360px; }
 .notes-grid h3 { margin: 0 0 4px; font-size: 16px; display: flex; align-items: center; gap: 6px; }
 .notes-grid .card > p.muted { margin: 0 0 8px; }
+
+/* ===== Tab / halaman yang sedang aktif: bingkai warna aksen di sekeliling tombol (semua halaman, kedua tema) ===== */
+.work-nav button[aria-pressed="true"], .log-filters button[aria-pressed="true"],
+.wiki-nav a.active, .wp-tab.on, .we-tabs button.on {
+  color: var(--accent);
+  background: var(--panel-2); /* cadangan tanpa color-mix() */
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: inset 0 0 0 2px var(--accent); /* ke dalam: ukuran tombol tidak berubah, tidak terpotong */
+  font-weight: 600;
+}
+.work-nav button[aria-pressed="true"], .log-filters button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.wp-tab.on, .wp-tab.on:hover:not(:disabled) { color: var(--accent); border-bottom-color: var(--accent); }
+.we-tabs button.on:first-child { border-radius: 7px 0 0 7px; }
+.we-tabs button.on:last-child { border-radius: 0 7px 7px 0; }
