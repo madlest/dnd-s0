@@ -7,7 +7,7 @@ Keadaan terakhir: **2026-11-30** — sesudah v0.4 (tag **v0.4 dipindah** ke comm
 
 ## Tentang proyek
 
-Web app tracker karakter untuk campaign D&D homebrew **DnD S0**. Sistemnya memakai **MP**, bukan spell slot.
+Web app tracker karakter untuk campaign D&D homebrew **DnD S0**. Sistemnya memakai **Spell Charge** (T1 5, T2 3, T3 3) sejak 2026-12-21, bukan MP lagi (kode MP tetap ada untuk dunia yang Class Lists-nya masih format MP).
 
 - **Pemain**: data karakter sendiri (HP, MP, status, item), tombol **Cast** mengurangi MP sesuai biaya skill, melihat urutan giliran encounter, melaporkan hasil aksi ke DM.
 - **DM**: dashboard semua pemain + musuh + encounter/turn, realtime.
@@ -33,7 +33,7 @@ Workspace tim HackMD "Rajelas DnD", folder `DnD S0`. Aturan di sini sumber keben
 | Note | URL (permalink / alamat ID) |
 |---|---|
 | Home | <https://hackmd.io/@rajelasdnd/dnd-s0-home> |
-| Class Lists | <https://hackmd.io/@rajelasdnd/ClassLists> · <https://hackmd.io/Gk3XscMkRGypYf2z0Lwu5Q> |
+| Class Lists | <https://hackmd.io/71l3JkbRQqO53Vb3GBw5-Q> (yang berlaku, juga sumber impor Unlockable Skill). Usang: `@rajelasdnd/ClassLists`, `Gk3XscMkRGypYf2z0Lwu5Q` |
 | Status Effects & Istilah | <https://hackmd.io/@rajelasdnd/dnd-s0-status-effects> · <https://hackmd.io/2O7pEcOMQ9K0ioqkarcjmw> |
 | Aturan Dasar | <https://hackmd.io/@rajelasdnd/dnd-s0-aturan-dasar> · <https://hackmd.io/ZS2S-XhuQO68xnpxCz177g> |
 | Item List | <https://hackmd.io/@rajelasdnd/dnd-s0-item-list> · <https://hackmd.io/cvzw0XYLQ-mjpw4MHMScFA> |
@@ -204,10 +204,13 @@ ssh -i ~/.ssh/oracle_vm_key -o IdentitiesOnly=yes ubuntu@129.225.0.217 'cd ~/dnd
 Untuk pemilik repo:
 
 - Hapus bagian **Extra Skill** dari note Class Lists di HackMD (note bisa dibaca publik; tracker sudah membuangnya dari tampilan). Caranya: tab Data → Skill → Ekspor Class Lists → "Note asli tanpa Extra Skill" → Salin → tempel menggantikan isi note.
-- Isi **Biaya MP** di tab ExtraSkill (angkanya tidak ada di HackMD; butuh mastersheet / keputusan DM). Record DNS `wiki` sudah dihapus.
+- Note HackMD Aturan Dasar & Status Effects masih versi lama (Status Effects menyebut 9 nama Unlockable Skill): hapus / tandai sudah pindah ke tracker.
+- **Menunggu jawaban Vnan** (daftar pertanyaan sudah dibuatkan pesannya 2026-12-21): Jrangkong Palm Monk Level 6 Tier 2 = upgrade atau skill terpisah (sementara dilewati); "2 Charge" di Bullseye Run (Archer) & Double or Nothing (Jester) tier berapa (sementara 1 Charge T2); Rest +1 Charge ke tier mana (sementara bebas pilih); Feat Key A/B satu atau dua & boleh diganti? (sementara satu, diatur DM); perolehan & harga skill point; batas +1 Charge per encounter dari efek pasif dan tier Charge dari item Herb (masih NOTE di note Vnan).
+- **DM Project:S0** (2026-12-21): Madlest (kode lama), Vnan, Reekan, Mashur; nama di kolom `access.name` (muncul di riwayat & komentar wiki; log dashboard masih "DM"). Belum ada tombol di Admin untuk memberi nama kode DM.
 
 Ide/teknis berikutnya (tanya dulu sebelum dikerjakan):
 
+- Label "Extra" / "Extra Skill" di kartu & log → "Unlockable"; musuh memakai Charge (sekarang MP); Uptier terbuka per karakter; beri nama kode DM dari /admin.
 - Note **Bestiary** di HackMD: isi dari tombol "Ekspor markdown" (tab Data → Bestiary); tracker TIDAK membacanya (sumber = tracker). Boost untuk skill musuh belum ada.
 - Encounter & laporan belum disinkron ke Sheet (hanya kolom Encounter di tab Musuh).
 - Bersihkan image Docker lama (outline, hedgedoc, redis; cek dulu apakah postgres dipakai aplikasi lain) & rahasia lama di `.env` VM.
@@ -215,8 +218,6 @@ Ide/teknis berikutnya (tanya dulu sebelum dikerjakan):
 
 ## Pertanyaan terbuka (aturan)
 
-- **MP mungkin diganti spell slot** (belum fix; MP = "konversi"). Biaya cast terkumpul di `castCost`/`payCost` (`TODO(rules)`).
-- Extra Skill terbuka di level berapa? Aturan Dasar: Level 3 & 6; Class Lists: 3, 6, 9, 12.
 - Healing Herb +15 atau +25 HP untuk class tertentu ("perlu diseragamkan").
 - Sisa Turn, pemulihan MP, rest, aksi per turn, overheal/Temp HP: belum ada aturan resmi.
 - Batas stack Crest & Katalis belum ditulis (sementara 999).

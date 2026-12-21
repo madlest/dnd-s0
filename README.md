@@ -1,6 +1,6 @@
 # DnD S0 Tracker
 
-Tracker karakter realtime untuk campaign D&D homebrew **DnD S0**, yang memakai sistem **MP** (bukan spell slot).
+Tracker karakter realtime untuk campaign D&D homebrew **DnD S0**, yang memakai sistem **Spell Charge** (Charge per tier; bukan MP lagi).
 
 Produksi: <https://dnd.madlest.my.id> · Rilis terbaru: lihat tab *Releases* di GitHub.
 
@@ -8,8 +8,8 @@ Produksi: <https://dnd.madlest.my.id> · Rilis terbaru: lihat tab *Releases* di 
 
 **Untuk pemain** (login dengan kode dari DM):
 
-- HP, MP, stat, status, inventori (tombol **Pakai** langsung menerapkan efek item), dan **Dompet** (bayar / kirim ke teman, disetujui DM).
-- Skill milik karakter: tombol **Cast** mengurangi MP/HP sesuai biaya (dengan Boost), syarat level, skill point, dan **Pelajari skill**.
+- HP, Spell Charge, stat, status, inventori (tombol **Pakai** langsung menerapkan efek item), dan **Dompet** (bayar / kirim ke teman, disetujui DM).
+- Skill milik karakter: tombol **Cast** mengurangi Charge/HP sesuai biaya (dengan Uptier), syarat level, skill point, dan **Pelajari skill**.
 - Penghitung mekanik class: Tenet (Paladin), Crest (Magician), Katalis (Alchemist).
 - Urutan giliran encounter ("Giliranmu!"), tombol **Aksi** (Serang / Bantu / Interaksi + angka dadu) yang dilaporkan ke DM.
 - Tab **Party**, riwayat karakter, tema terang/gelap, dan **Panduan penggunaan tracker** di wiki.
@@ -23,7 +23,7 @@ Produksi: <https://dnd.madlest.my.id> · Rilis terbaru: lihat tab *Releases* di 
 
 **Untuk DM**:
 
-- Semua kartu pemain dalam satu layar: HP/MP, item, status, stat, dompet, skill, kode login, tambah/arsip karakter.
+- Semua kartu pemain dalam satu layar: HP/Spell Charge, item, status, stat, dompet, skill, kode login, tambah/arsip karakter.
 - **Encounter** dan **Penjelajahan** (giliran di luar combat), musuh dari **Bestiary**, aksi cepat, status massal (AoE).
 - **Efek status per turn** (mis. Regen +5 HP): muncul di panel Giliran untuk **Terapkan / Lewati**.
 - Persetujuan laporan aksi & pengajuan uang/skill, **Batalkan** aksi DM terakhir, **Ringkasan sesi**, log.
