@@ -303,7 +303,7 @@ const TOOLS = [
   ['link', 'Link', 'Link ke halaman / status / skill / item ([[)', () => ed.insertLink()],
   null,
   ['caret-down', 'Spoiler', 'Bagian yang bisa dibuka-tutup', () => ed.block(':::spoiler Judul', ':::', 'isi yang disembunyikan')],
-  ['bolt', 'Boost', 'Kotak Boost skill', () => ed.block(':::spoiler Boost', ':::', '* (+10 MP) efek boost\n* (Per 5 MP) efek yang bisa diulang')],
+  ['bolt', 'Uptier', 'Kotak Uptier skill', () => ed.block(':::spoiler Uptier (pilih satu)', ':::', '* (Tier 2) efek uptier\n* (Tier 2) efek lain')],
   ['info-circle', 'Info', 'Kotak info berwarna', () => ed.block(':::info', ':::', 'catatan penting')],
   ['eye-off', 'Rahasia DM', 'Hanya DM yang melihat bagian ini', () => ed.block(':::dm', ':::', 'rahasia DM')],
   ['lock', 'Terkunci', 'Pemain melihat "???" sampai DM membuka', () => {

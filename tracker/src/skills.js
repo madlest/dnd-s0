@@ -78,6 +78,7 @@ addCol('class_defs', 'intro_md', "TEXT NOT NULL DEFAULT ''");
 addCol('class_defs', 'more_md', "TEXT NOT NULL DEFAULT ''");
 addCol('skill_defs', 'descr_md', "TEXT NOT NULL DEFAULT ''");
 addCol('boost_defs', 'effect_md', "TEXT NOT NULL DEFAULT ''");
+addCol('boost_defs', 'tier', 'INTEGER'); // Uptier (Spell Charge): tier Charge yang dipakai; kosong = Boost lama ber-MP
 addCol('feat_defs', 'effect_md', "TEXT NOT NULL DEFAULT ''");
 
 const q = {
@@ -101,7 +102,7 @@ const q = {
   boosts: db.prepare('SELECT b.* FROM boost_defs b JOIN skill_defs s ON s.id = b.skill_id WHERE s.world_id = ? ORDER BY b.skill_id, b.ord, b.id'),
   boostsOf: db.prepare('SELECT * FROM boost_defs WHERE skill_id = ? ORDER BY ord, id'),
   boost: db.prepare('SELECT * FROM boost_defs WHERE id = ?'),
-  boostInsert: db.prepare('INSERT INTO boost_defs (skill_id, ord, mp, repeatable, effect, effect_md) VALUES (?, ?, ?, ?, ?, ?)'),
+  boostInsert: db.prepare('INSERT INTO boost_defs (skill_id, ord, mp, repeatable, effect, effect_md, tier) VALUES (?, ?, ?, ?, ?, ?, ?)'),
   boostClear: db.prepare('DELETE FROM boost_defs WHERE skill_id = ?'),
   feats: db.prepare('SELECT f.* FROM feat_defs f JOIN skill_defs s ON s.id = f.skill_id WHERE s.world_id = ? ORDER BY f.skill_id, f.ord, f.id'),
   featsOf: db.prepare('SELECT * FROM feat_defs WHERE skill_id = ? ORDER BY ord, id'),
@@ -122,13 +123,32 @@ function classOut(r) {
   };
 }
 function skillOut(r) {
-  return { id: r.id, cls: r.cls, slot: r.slot, name: r.name, mp: r.mp, hp: r.hp, desc: r.descr, source: r.source };
+  return { tier: null, id: r.id, cls: r.cls, slot: r.slot, name: r.name, mp: r.mp, hp: r.hp, desc: r.descr, source: r.source };
 }
 function extraOut(r) {
   return { id: r.id, cls: r.cls, level: r.level_req ?? r.level, name: r.name, mp: r.mp, desc: r.descr };
 }
-const boostOut = (b) => ({ id: b.id, skill: b.skill_id, mp: b.mp, repeatable: !!b.repeatable, effect: b.effect });
+const boostOut = (b) => ({ id: b.id, skill: b.skill_id, tier: b.tier, mp: b.mp, repeatable: !!b.repeatable, effect: b.effect });
 const featOut = (f) => ({ skill: f.skill_id, level: f.level, effect: f.effect });
+
+// ===== Spell Charge (pengganti MP) =====
+
+/** Dunia ini memakai Spell Charge? = Class Lists-nya format baru: tidak ada class yang punya MP. */
+function usesCharge(worldId) {
+  const rows = q.classes.all(ruleWorld(worldId) ?? -1).filter((c) => !c.missing);
+  return rows.length > 0 && rows.every((c) => !c.mp_max);
+}
+/**
+ * Tier Charge yang dipakai skill, dari slot-nya: Passive/Cantrip = 0 (gratis), "Spell Tier N" = N, lainnya = 1 ("Default").
+ * TODO(rules): menunggu Vnan — apakah spell "Tier 2" memakai Charge Tier 2, dan tier 26 spell yang belum ditulis.
+ */
+function tierOf(slot) {
+  if (/^\s*(passive|cantrip)/i.test(slot || '')) return 0;
+  const m = /^\s*spell\s*tier\s*([1-3])\b/i.exec(slot || '');
+  return m ? Number(m[1]) : 1;
+}
+/** Tier Charge yang dipakai Uptier. Boost lama tanpa tier = satu tier di atas skill-nya. */
+const upTierOf = (boost, skillTier) => boost.tier ?? Math.min(3, (skillTier || 0) + 1);
 
 // ===== Baca (dengan cache per dunia; dikosongkan setiap kali isi berubah) =====
 
@@ -169,6 +189,13 @@ function bundle(worldId) {
     feats: feats.filter((x) => live.has(x.skill_id)).map(featOut),
     extraSkills: rows.filter((s) => s.source === 'extra').map(extraOut), // DM-ONLY
   };
+  b.charge = usesCharge(w);
+  if (b.charge) { // tier terisi = tampilan & Cast memakai Charge; MP lama tidak dipakai
+    const tiers = new Map(b.skills.map((s) => [s.id, tierOf(s.slot)]));
+    b.skills = b.skills.map((s) => ({ ...s, tier: tiers.get(s.id), mp: 0 }));
+    b.boosts = b.boosts.map((x) => ({ ...x, tier: upTierOf(x, tiers.get(x.skill)), mp: 0, repeatable: false }));
+    b.extraSkills = b.extraSkills.map((x) => ({ ...x, tier: 1, mp: 0 })); // TODO(rules): tier Unlockable Skill belum dibaca dari note
+  }
   cache.set(own, b);
   return b;
 }
@@ -279,7 +306,7 @@ function importClassList(worldId, data, { actor = 'Class Lists' } = {}) {
       seen.add(key);
       const row = { world_id: worldId, source: 'classlist', cls: s.cls, slot: s.slot || '', name: s.name, mp: s.mp || 0, hp: s.hp || 0, descr: s.desc || '', level: null, ord,
         descr_md: s.descMd || '' };
-      const bs = (boostsBy.get(key) || []).map((b) => ({ mp: b.mp, repeatable: b.repeatable ? 1 : 0, effect: b.effect || '', effect_md: b.effectMd || '' }));
+      const bs = (boostsBy.get(key) || []).map((b) => ({ mp: b.mp, repeatable: b.repeatable ? 1 : 0, effect: b.effect || '', effect_md: b.effectMd || '', tier: b.tier ?? null }));
       const fs = (featsBy.get(key) || []).map((f) => ({ level: numOrNull(f.level), effect: f.effect || '', effect_md: f.effectMd || '' }));
       let cur = oldSk.get(key);
       if (!cur) {
@@ -297,13 +324,13 @@ function importClassList(worldId, data, { actor = 'Class Lists' } = {}) {
       }
       if (cur.missing || cur.cls !== row.cls || cur.name !== row.name || cur.slot !== row.slot || cur.mp !== row.mp || cur.hp !== row.hp ||
         cur.descr !== row.descr || cur.ord !== row.ord || cur.descr_md !== row.descr_md) q.skillContent.run({ ...row, id: cur.id });
-      const oldB = q.boostsOf.all(cur.id).map((b) => ({ mp: b.mp, repeatable: b.repeatable, effect: b.effect, effect_md: b.effect_md }));
+      const oldB = q.boostsOf.all(cur.id).map((b) => ({ mp: b.mp, repeatable: b.repeatable, effect: b.effect, effect_md: b.effect_md, tier: b.tier }));
       const oldF = q.featsOf.all(cur.id).map((f) => ({ level: f.level, effect: f.effect, effect_md: f.effect_md }));
       const bChanged = JSON.stringify(oldB) !== JSON.stringify(bs);
       const fChanged = JSON.stringify(oldF) !== JSON.stringify(fs);
       if (bChanged || fChanged) {
         // Boost diganti hanya kalau berubah, supaya id Boost tetap sama selama isi note tidak berubah.
-        if (bChanged) { q.boostClear.run(cur.id); bs.forEach((b, i) => q.boostInsert.run(cur.id, i, b.mp, b.repeatable, b.effect, b.effect_md)); }
+        if (bChanged) { q.boostClear.run(cur.id); bs.forEach((b, i) => q.boostInsert.run(cur.id, i, b.mp, b.repeatable, b.effect, b.effect_md, b.tier)); }
         if (fChanged) { q.featClear.run(cur.id); fs.forEach((f, i) => q.featInsert.run(cur.id, i, f.level, f.effect, f.effect_md)); }
         // Hanya format (markdown) yang berubah → tidak dicatat di log DM.
         const plainSame = (a, b) => JSON.stringify(a.map(({ effect_md: _, ...x }) => x)) === JSON.stringify(b.map(({ effect_md: _, ...x }) => x));
@@ -349,7 +376,7 @@ function importExtra(worldId, list) {
 }
 
 function writeBoostsFeats(skillId, bs, fs) {
-  bs.forEach((b, i) => q.boostInsert.run(skillId, i, b.mp, b.repeatable, b.effect, b.effect_md || ''));
+  bs.forEach((b, i) => q.boostInsert.run(skillId, i, b.mp, b.repeatable, b.effect, b.effect_md || '', b.tier ?? null));
   fs.forEach((f, i) => q.featInsert.run(skillId, i, f.level, f.effect, f.effect_md || ''));
 }
 
@@ -377,7 +404,7 @@ function hasClassData(worldId) {
   return worldId != null && (q.classCount.get(worldId).n > 0 || q.skillCount.get(worldId).n > 0);
 }
 
-module.exports = {
+module.exports = { usesCharge, tierOf, upTierOf,
   q, rowsFor, skillInWorld, lc, metaOf,
   bundle, getSkill, getBoost, findSkill, ruleWorld, firstWorldId, hasClassData,
   importClassList, importExtra, clearCache, publicExtras,

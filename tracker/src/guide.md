@@ -13,7 +13,8 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 
 ## Kartu karakter
 
-- **HP & MP** di atas kartu. Kalau DM mengubahnya, angkanya langsung berubah di layarmu juga.
+- **HP & Spell Charge** di atas kartu. Kalau DM mengubahnya, angkanya langsung berubah di layarmu juga.
+- **Spell Charge** (pengganti MP): Tier 1, 2, dan 3, titik terisi = sisa. **Long Rest** (klik dua kali) mengisi semuanya; **Rest** memberi +1 Charge ke tier yang kamu pilih.
 - **Stat** (STR, DEX, …) di kanan atas kartu. Hanya DM yang bisa mengubahnya.
 - **Status** (Stun, Regen, …) tampil satu per baris, dengan garis warna sesuai kelompoknya: "2 turn" = sisa turn (− / + untuk mengubah), :ic-x: = lepas. Status bertumpuk punya baris **stack** ("×3"). Di laptop, arahkan kursor ke chip untuk membaca keterangannya; daftar lengkap ada di note Status Effects.
 - Klik **nama status** untuk membaca keterangannya di wiki (tab baru).
@@ -22,9 +23,9 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 ## Skill & Cast
 
 - Tiap baris skill: slot (C1 = Cantrip 1, T2 = Spell Tier 2, Pasif), nama, biaya, dan tombol **Cast**.
-- Klik nama skill untuk membaca deskripsi, **Boost**, dan **Feat**. **:ic-book: Lihat di wiki** membuka halaman class-nya.
-- **Cast** langsung mengurangi MP (dan HP kalau skill itu memakai HP). Kalau MP tidak cukup, Cast ditolak.
-- **Boost**: pilih paling banyak **satu** Boost per Cast. Boost "Per N MP" bisa diulang (isi jumlahnya).
+- Klik nama skill untuk membaca deskripsi, **Uptier**, dan **Feat**. **:ic-book: Lihat di wiki** membuka halaman class-nya.
+- **Cast** memakai 1 Spell Charge sesuai tier skill (dan HP kalau skill itu memakai HP). Cantrip gratis. Kalau Charge tier itu habis, Cast ditolak.
+- **Uptier**: pilih paling banyak **satu** per Cast. Charge yang dipakai mengikuti tier Uptier itu.
 - Skill yang belum terbuka bertanda :ic-lock: (mis. ":ic-lock: Lv 3" = terbuka di Level 3).
 - **Pelajari skill**: kalau punya skill point, pilih skill lalu tekan **Ajukan ke DM**. Poin baru terpakai setelah DM menyetujui.
 - **Mekanik class** (Tenet, Crest, Katalis): ada penghitung di kartu. Tekan **+ / −** sesuai hasil di meja; tracker tidak menghitungnya sendiri.
@@ -57,7 +58,7 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 
 ## Party, riwayat & wiki
 
-- Tab **Party**: HP, MP, status, dan deskripsi teman se-party. Inventori, stat, dan dompet teman tidak terlihat.
+- Tab **Party**: HP, Charge, status, dan deskripsi teman se-party. Inventori, stat, dan dompet teman tidak terlihat.
 - **Riwayat**: semua yang terjadi pada karaktermu. Tekan **Tampilkan lebih lama** untuk melihat yang lama.
 - **Wiki**: aturan, class, item, dan halaman tiap karakter. Kotak cari mencari di semua catatan (tekan `/` untuk langsung mengetik). `tag:rules` = hanya catatan bertag *rules*.
 - Menu **Kompendium** di wiki: **Class** (stats awal, semua skill, Boost, Feat) dan **Skill** (daftar semua skill). Nama status yang bergaris titik-titik bisa disorot atau diketuk untuk melihat artinya. Di HP, menu wiki ada di tombol **:ic-menu-2: Menu**.

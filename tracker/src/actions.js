@@ -59,9 +59,11 @@ function canEdit(user, charId) {
 
 /**
  * Hitung biaya cast. SATU-SATUNYA tempat aturan biaya.
- * TODO(rules): kalau sistem pindah ke spell slot, ganti fungsi ini (dan payCost).
+ * Spell Charge (skill.tier terisi): 1 Charge dari tier skill; dengan Uptier 1 Charge dari tier Uptier SAJA. Cantrip gratis.
+ * TODO(rules): menunggu Vnan — apakah Uptier juga memakai Charge tier asal. MP = Class Lists format lama.
  */
 function castCost(skill, boost, times) {
+  if (skill.tier != null) return { mp: 0, hp: skill.hp || 0, tier: boost ? skills.upTierOf(boost, skill.tier) : skill.tier };
   let mp = skill.mp || 0;
   if (boost) mp += boost.mp * (boost.repeatable ? times : 1);
   return { mp, hp: skill.hp || 0 };
@@ -72,6 +74,7 @@ function castCost(skill, boost, times) {
  * TODO(rules): bila HP habis karena biaya HP, apa yang terjadi? Untuk sekarang ditolak kalau HP kurang.
  */
 function payCost(ch, cost) {
+  if (cost.tier && ch[`charge${cost.tier}`] < 1) throw new ActionError(`Charge Tier ${cost.tier} habis.`);
   if (ch.mp < cost.mp) throw new ActionError(`MP tidak cukup (butuh ${cost.mp}, sisa ${ch.mp}).`);
   if (ch.hp < cost.hp) throw new ActionError(`HP tidak cukup untuk biaya HP (butuh ${cost.hp}, sisa ${ch.hp}).`);
   return { hp: ch.hp - cost.hp, mp: ch.mp - cost.mp };
@@ -96,7 +99,7 @@ function cast(user, p) {
   if (p.boostId) {
     boost = skills.getBoost(p.boostId);
     if (!boost || boost.skill !== skill.id) throw new ActionError('Boost tidak valid untuk skill ini.');
-    if (boost.repeatable) {
+    if (boost.repeatable && skill.tier == null) {
       times = Number.parseInt(p.times, 10);
       if (!Number.isInteger(times) || times < 1 || times > 20) throw new ActionError('Jumlah Boost tidak valid.');
     }
@@ -108,11 +111,41 @@ function cast(user, p) {
     const fresh = stmt.getChar.get(ch.id); // baca ulang di dalam transaksi
     const next = payCost(fresh, cost);
     stmt.setHpMp.run({ id: ch.id, ...next });
+    const left = cost.tier ? fresh[`charge${cost.tier}`] - 1 : null;
+    if (cost.tier) setCharges(fresh, { [cost.tier]: left });
 
     let action = `Cast ${skill.name}`;
-    if (boost) action += ` + Boost (${boost.effect})${boost.repeatable ? ` x${times}` : ''}`;
-    const change = [cost.mp && `-${cost.mp} MP`, cost.hp && `-${cost.hp} HP`].filter(Boolean).join(', ');
+    if (boost) action += skill.tier != null ? ` + Uptier Tier ${cost.tier} (${boost.effect})` : ` + Boost (${boost.effect})${boost.repeatable ? ` x${times}` : ''}`;
+    const change = [cost.tier && `-1 Charge T${cost.tier} (${left + 1} → ${left})`, cost.mp && `-${cost.mp} MP`, cost.hp && `-${cost.hp} HP`].filter(Boolean).join(', ');
     stmt.insertLog.run(cid(user), ch.id, actorName(user), action, change);
+    return ch.id;
+  })();
+}
+
+/** Simpan sisa Charge karakter. next = { tier: sisa }; dibatasi 0..maks. Mengembalikan sisa ketiga tier. */
+function setCharges(ch, next) {
+  const row = { id: ch.id };
+  for (const t of [1, 2, 3]) row[`charge${t}`] = Math.max(0, Math.min(ch[`charge${t}_max`], next[t] ?? ch[`charge${t}`]));
+  stmt.setCharges.run(row);
+  return row;
+}
+
+/**
+ * Istirahat (Spell Charge). p = { charId, kind: 'long' } = semua Charge penuh; { charId, kind: 'rest', tier } = +1 Charge tier itu.
+ * TODO(rules): tier untuk Rest biasa (sementara dipilih pemakai) dan pemulihan HP belum ada aturannya — HP tidak diubah.
+ */
+function rest(user, p) {
+  const ch = charIn(user, p.charId);
+  if (!canEdit(user, ch.id)) throw new ActionError('Tidak boleh mengubah karakter ini.');
+  if (!skills.usesCharge(wid(user))) throw new ActionError('Campaign ini belum memakai Spell Charge.');
+  if (p.kind !== 'long' && p.kind !== 'rest') throw new ActionError('Jenis istirahat tidak valid.');
+  const tier = p.kind === 'rest' ? parseIntIn(p.tier, 1, 3, 'Tier') : null;
+  return db.transaction(() => {
+    const c = stmt.getChar.get(ch.id);
+    if (tier && c[`charge${tier}`] >= c[`charge${tier}_max`]) throw new ActionError(`Charge Tier ${tier} sudah penuh.`);
+    const after = setCharges(c, tier ? { [tier]: c[`charge${tier}`] + 1 } : { 1: c.charge1_max, 2: c.charge2_max, 3: c.charge3_max });
+    const parts = [1, 2, 3].filter((t) => after[`charge${t}`] !== c[`charge${t}`]).map((t) => `Charge T${t} ${c[`charge${t}`]} → ${after[`charge${t}`]}`);
+    stmt.insertLog.run(cid(user), ch.id, actorName(user), tier ? 'Rest' : 'Long Rest', parts.join(', ') || 'Charge sudah penuh');
     return ch.id;
   })();
 }
@@ -125,7 +158,8 @@ function cast(user, p) {
 function adjust(user, p) {
   const ch = charIn(user, p.charId);
   if (!canEdit(user, ch.id)) throw new ActionError('Tidak boleh mengubah karakter ini.');
-  if (p.stat !== 'hp' && p.stat !== 'mp') throw new ActionError('Stat tidak valid.');
+  const tier = /^charge([1-3])$/.exec(p.stat)?.[1];
+  if (p.stat !== 'hp' && p.stat !== 'mp' && !tier) throw new ActionError('Stat tidak valid.');
   const value = Number.parseInt(p.value, 10);
   if (!Number.isInteger(value) || Math.abs(value) > 9999) throw new ActionError('Angka tidak valid.');
 
@@ -137,9 +171,10 @@ function adjust(user, p) {
     after = Math.max(0, Math.min(max, after));
     if (after === before) return ch.id;
 
-    stmt.setHpMp.run({ id: ch.id, hp: fresh.hp, mp: fresh.mp, [p.stat]: after });
+    if (tier) setCharges(fresh, { [tier]: after });
+    else stmt.setHpMp.run({ id: ch.id, hp: fresh.hp, mp: fresh.mp, [p.stat]: after });
     const diff = after - before;
-    const label = p.stat.toUpperCase();
+    const label = tier ? `Charge T${tier}` : p.stat.toUpperCase();
     stmt.insertLog.run(cid(user), ch.id, actorName(user), `Ubah ${label}`, `${diff > 0 ? '+' : ''}${diff} ${label} (${before} → ${after})`);
     return ch.id;
   })();
@@ -204,6 +239,11 @@ function useItem(user, p) {
         stmt.setHpMp.run({ id: ch.id, hp: fresh.hp, mp: fresh.mp, [e.type]: after });
         const label = e.type.toUpperCase();
         parts.push(`${after - before >= 0 ? '+' : ''}${after - before} ${label} (${before} → ${after})`);
+      } else if (e.type === 'charge') {
+        const fresh = stmt.getChar.get(ch.id);
+        const k = `charge${e.tier}`;
+        const after = setCharges(fresh, { [e.tier]: fresh[k] + e.amount })[k];
+        parts.push(`${after - fresh[k] >= 0 ? '+' : ''}${after - fresh[k]} Charge T${e.tier} (${fresh[k]} → ${after})`);
       } else if (e.type === 'money') {
         const fresh = stmt.getChar.get(ch.id);
         sheet.q.setWallet.run(fresh.wallet + e.amount, ch.id);
@@ -1586,7 +1626,8 @@ function classPlan(user, p) {
     ch, cls, learned, statuses,
     summary: {
       from: ch.class, to: cls.name,
-      hp: Math.min(ch.hp, cls.hpMax), hpMax: cls.hpMax, mp: Math.min(ch.mp, cls.mpMax), mpMax: cls.mpMax,
+      hp: Math.min(ch.hp, cls.hpMax), hpMax: cls.hpMax, // Spell Charge: MP lama dibiarkan (tidak tampil), Charge tidak berubah.
+      ...(skills.usesCharge(world) ? { charge: true, mp: ch.mp, mpMax: ch.mp_max } : { mp: Math.min(ch.mp, cls.mpMax), mpMax: cls.mpMax }),
       old: { hp: ch.hp, hpMax: ch.hp_max, mp: ch.mp, mpMax: ch.mp_max },
       lost: nameIn(before, after), gained: nameIn(after, before),
       statuses: statuses.map((r) => r.status),
@@ -1606,7 +1647,7 @@ function charClass(user, p) {
     for (const r of statuses) stmt.statusDelete.run(r.id);
     const pending = charSkills.q.reqPendingOf.get(ch.id);
     if (pending) charSkills.q.reqResolve.run('rejected', 'Class diganti. Ajukan lagi kalau masih mau.', pending.id);
-    const parts = [`${summary.from} → ${summary.to}`, `HP max ${summary.hpMax}`, `MP max ${summary.mpMax}`];
+    const parts = [`${summary.from} → ${summary.to}`, `HP max ${summary.hpMax}`, ...(summary.charge ? [] : [`MP max ${summary.mpMax}`])];
     if (summary.refund) parts.push(`+${summary.refund} skill point kembali`);
     if (statuses.length) parts.push(`status dilepas: ${summary.statuses.join(', ')}`);
     stmt.insertLog.run(cid(user), ch.id, actorName(user), 'Ganti class', parts.join(' · '));
@@ -1816,7 +1857,7 @@ module.exports = {
   encCreate, encEdit, encDelete, encAddChar, encAddEnemy, enemyMove, encRemovePart, encSetInitiative, encStart, encNext, encPrev, encEnd, encAction,
   turnEffectResolve,
   actionReport, reportResolve,
-  cast, adjust, useItem, setItemQty,
+  cast, adjust, rest, useItem, setItemQty,
   enemyAdd, enemyAdjust, enemyEdit, enemyHide, enemyRemove, enemyStatSet, enemySkillUse, enemyDescUnlock, wikiUnlock,
   statusAdd, statusUpdate, statusRemove, statusBulk,
   campaignCreate, campaignEdit, dmCodeAdd, dmCodeRemove, worldGuest,

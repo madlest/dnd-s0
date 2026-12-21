@@ -107,9 +107,58 @@ async function logout() {
 
 // Biaya cast di tampilan (hanya petunjuk; server tetap yang menentukan).
 function costOf(skill, boost, times) {
+  if (skill.tier != null) return { mp: 0, hp: skill.hp || 0, tier: boost ? boost.tier : skill.tier }; // Spell Charge
   let mp = skill.mp || 0;
   if (boost) mp += boost.mp * (boost.repeatable ? times : 1);
   return { mp, hp: skill.hp || 0 };
+}
+
+/** Biaya sebagai teks: "1 Charge T2 + 15 HP", "Gratis" (cantrip), atau "20 MP" (Class Lists format lama). */
+function costLabel(c) {
+  const main = c.tier != null ? (c.tier ? `1 Charge T${c.tier}` : '') : c.mp ? `${c.mp} MP` : '';
+  return [main, c.hp && `${c.hp} HP`].filter(Boolean).join(' + ') || (c.tier != null ? 'Gratis' : '0 MP');
+}
+
+/**
+ * Spell Charge di kartu (pengganti meter MP): satu baris per tier (titik terisi = sisa), − / +, Long Rest & Rest.
+ * TODO(rules): Rest biasa = +1 Charge, tier dipilih sendiri (menunggu Vnan).
+ */
+function createCharges(getChar, send) {
+  const rows = [1, 2, 3].map((tier) => {
+    const btn = (d) => el('button', { type: 'button', class: 'charge-btn', 'aria-label': `${d > 0 ? 'Tambah' : 'Kurangi'} Charge Tier ${tier}`,
+      onclick: () => send('adjust', { charId: getChar().id, stat: `charge${tier}`, value: d, mode: 'delta' }) }, d > 0 ? '+' : '−');
+    const pips = el('span', { class: 'charge-pips', 'aria-hidden': 'true' });
+    const num = el('span', { class: 'charge-num' });
+    const minus = btn(-1);
+    const plus = btn(1);
+    return { tier, pips, num, minus, plus, node: el('div', { class: 'charge-row' }, el('span', { class: 'charge-tier' }, `Tier ${tier}`), pips, num, minus, plus) };
+  });
+  const long = el('button', { type: 'button', class: 'ghost small' }, 'Long Rest');
+  let armed = null;
+  long.title = 'Semua Charge penuh (klik dua kali)';
+  long.addEventListener('click', () => {
+    if (!armed) { long.textContent = 'Yakin? Klik lagi'; armed = setTimeout(() => { armed = null; long.textContent = 'Long Rest'; }, 3000); return; }
+    clearTimeout(armed); armed = null; long.textContent = 'Long Rest';
+    send('rest', { charId: getChar().id, kind: 'long' });
+  });
+  const picks = [1, 2, 3].map((tier) => el('button', { type: 'button', class: 'small', title: `+1 Charge Tier ${tier}`,
+    onclick: async () => { if (await send('rest', { charId: getChar().id, kind: 'rest', tier })) toggle(false); } }, `+1 T${tier}`));
+  const pickBox = el('span', { class: 'rest-pick', hidden: true }, picks);
+  const short = el('button', { type: 'button', class: 'ghost small', 'aria-expanded': 'false', title: '+1 Charge, pilih tier-nya', onclick: () => toggle(pickBox.hidden) }, 'Rest');
+  const toggle = (on) => { pickBox.hidden = !on; short.setAttribute('aria-expanded', String(on)); };
+  const node = el('div', { class: 'stat charges' }, el('div', { class: 'label' }, el('span', { class: 'name', text: 'SPELL CHARGE' })),
+    rows.map((r) => r.node), el('div', { class: 'charge-rest' }, long, short, pickBox));
+  return {
+    node,
+    set(ch) {
+      rows.forEach((r, i) => {
+        const v = ch[`charge${r.tier}`]; const max = ch[`charge${r.tier}_max`];
+        r.pips.replaceChildren(...Array.from({ length: max }, (_, k) => el('i', { class: k < v ? 'on' : '' })));
+        r.num.textContent = `${v}/${max}`;
+        r.minus.disabled = v <= 0; r.plus.disabled = picks[i].disabled = v >= max;
+      });
+    },
+  };
 }
 
 const SLOT_ORDER = ['Passive', 'Cantrip 1', 'Cantrip 2', 'Spell Tier 1', 'Spell Tier 2', 'Spell Tier 3'];
@@ -275,7 +324,7 @@ function createClassBox(getChar, ruleset, send, ask) {
     const line = (label, text) => el('div', {}, el('strong', {}, `${label}: `), text);
     info.replaceChildren(...[
       line('HP', `${d.old.hp}/${d.old.hpMax} → ${d.hp}/${d.hpMax}`),
-      line('MP', `${d.old.mp}/${d.old.mpMax} → ${d.mp}/${d.mpMax}`),
+      d.charge ? null : line('MP', `${d.old.mp}/${d.old.mpMax} → ${d.mp}/${d.mpMax}`),
       line('Skill hilang', d.lost.join(', ') || 'tidak ada'),
       line('Skill didapat', d.gained.join(', ') || 'tidak ada'),
       d.statuses.length ? line('Status dilepas', d.statuses.join(', ')) : null,
@@ -445,6 +494,8 @@ function createCharCard(initial, ruleset, send, opts = {}) {
       (value, mode) => send('adjust', { charId: ch.id, stat, value, mode }), { slider: opts.dm });
     statCard.append(meters[stat].node);
   }
+  const charges = createCharges(() => ch, send); // tampil menggantikan MP kalau Class Lists memakai Spell Charge
+  statCard.append(charges.node);
 
   // --- Deskripsi (pemain & DM; terlihat teman di tab Party) + catatan DM (DM saja) ---
   const descBlock = createTextBlock('Deskripsi', {
@@ -721,7 +772,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
         return el('div', { class: 'skill extra' },
           el('div', { class: 'head' },
             el('span', { class: 'title' }, el('span', { class: 'name', text: x.name }), x.level != null ? el('span', { class: 'tag', text: `Lv ${x.level}` }) : ''),
-            el('span', { class: 'cost', text: `${x.mp} MP` }),
+            el('span', { class: 'cost', text: costLabel(x) }),
             has ? el('span', { class: 'tag owned', text: 'Dimiliki' })
               : el('button', { type: 'button', class: 'small', disabled: short || null, title: short ? `Butuh Level ${x.level}` : 'Berikan ke karakter ini',
                 onclick: () => send('skillGrant', { charId: ch.id, skillId: x.id }) }, 'Beri')),
@@ -751,7 +802,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     const boostBox = boosts.length ? el('div', { class: 'boosts' },
       el('label', { class: 'boost' },
         el('input', { type: 'radio', name, checked: true, onchange: () => { pick.boostId = ''; refresh(); } }),
-        el('span', { class: 'muted', text: 'Tanpa Boost' })),
+        el('span', { class: 'muted', text: skill.tier != null ? 'Tanpa Uptier' : 'Tanpa Boost' })),
       boosts.map((b) => {
         const times = b.repeatable ? el('input', {
           type: 'number', min: 1, max: 20, value: 1, inputmode: 'numeric', 'aria-label': 'Jumlah',
@@ -759,7 +810,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
         }) : null;
         return el('label', { class: 'boost' },
           el('input', { type: 'radio', name, onchange: () => { pick.boostId = b.id; refresh(); } }),
-          el('span', { class: 'bcost', text: `+${b.mp}${b.repeatable ? '/x' : ''}` }),
+          el('span', { class: 'bcost', text: skill.tier != null ? `Tier ${b.tier}` : `+${b.mp}${b.repeatable ? '/x' : ''}` }),
           el('span', { text: b.effect }),
           times);
       }),
@@ -796,7 +847,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
         el('span', { class: 'title' },
           el('span', { class: 'slot', text: shortSlot(skill.slot), title: skill.slot }),
           el('span', { class: 'name' }, skill.name, originTag ? ' ' : '', originTag || ''), // tanda asal ikut turun baris bersama nama
-          boosts.length ? el('span', { class: 'has-boost', title: 'Punya Boost', text: '+B' }) : null),
+          boosts.length ? el('span', { class: 'has-boost', title: skill.tier != null ? 'Punya Uptier' : 'Punya Boost', text: skill.tier != null ? '+U' : '+B' }) : null),
         costEl,
         ordering ? el('span', { class: 'move-box' },
           el('button', { type: 'button', class: 'ghost small', 'aria-label': `Naikkan ${skill.name}`, disabled: mine[0]?.id === skill.id || null,
@@ -817,11 +868,12 @@ function createCharCard(initial, ruleset, send, opts = {}) {
       if (isPassive) { costEl.textContent = 'Passive'; return; }
       const boost = boosts.find((b) => b.id === pick.boostId);
       const cost = costOf(skill, boost, pick.times);
-      costEl.replaceChildren(`${cost.mp} MP`, cost.hp ? el('span', { class: 'hpc', text: ` + ${cost.hp} HP` }) : '');
-      const lackMp = ch.mp < cost.mp;
+      costEl.title = costLabel(cost); // baris sempit di HP: "−1 T2", lengkapnya saat disorot
+      costEl.replaceChildren(cost.tier ? `−1 T${cost.tier}` : costLabel({ ...cost, hp: 0 }), cost.hp ? el('span', { class: 'hpc', text: ` + ${cost.hp} HP` }) : '');
+      const lackMp = cost.tier ? ch[`charge${cost.tier}`] < 1 : ch.mp < cost.mp;
       const lackHp = ch.hp < cost.hp;
       btn.disabled = lackMp || lackHp;
-      btn.textContent = lackMp ? 'MP kurang' : lackHp ? 'HP kurang' : 'Cast';
+      btn.textContent = lackMp ? (cost.tier ? 'Charge habis' : 'MP kurang') : lackHp ? 'HP kurang' : 'Cast';
     }
     skillRows.push(refresh);
     return row;
@@ -898,6 +950,10 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     );
     meters.hp.set(ch.hp, ch.hp_max);
     meters.mp.set(ch.mp, ch.mp_max);
+    const useCharge = !!(view.charge ?? ruleset.charge);
+    meters.mp.node.hidden = useCharge;
+    charges.node.hidden = !useCharge;
+    charges.set(ch);
     if (inv) renderInv(inv);
     renderSkills();
     skillRows.forEach((r) => r());
@@ -962,11 +1018,11 @@ function createLearnBox(send) {
         el('details', { class: 'learn-skill' },
           el('summary', {},
             el('span', { class: 'name' }, s.name, el('span', { class: 'muted small' }, ` · ${s.cls || 'Umum'} · ${s.slot}`)),
-            el('span', { class: 'cost' }, [s.mp && `${s.mp} MP`, s.hp && `${s.hp} HP`].filter(Boolean).join(' + ') || ''),
+            el('span', { class: 'cost' }, costLabel(s)),
             el('span', { class: `learn-cost${s.levelOk ? '' : ' muted'}`, title: s.levelOk ? 'Harga skill point' : `Butuh Level ${s.levelReq}` },
               s.levelOk ? `${s.cost} poin` : ic('lock', `Lv ${s.levelReq}`))),
           s.desc ? el('p', { class: 'small' }, s.desc) : '',
-          s.boosts.length ? el('p', { class: 'small' }, el('strong', {}, 'Boost: '), s.boosts.join(' · ')) : '',
+          s.boosts.length ? el('p', { class: 'small' }, el('strong', {}, s.tier != null ? 'Uptier: ' : 'Boost: '), s.boosts.join(' · ')) : '',
           s.feats.length ? el('p', { class: 'small' }, el('strong', {}, 'Feat: '), s.feats.join(' · ')) : ''));
     });
     box.replaceChildren(last,

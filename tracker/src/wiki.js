@@ -473,7 +473,7 @@ function extraMarkdown(list) {
   for (const [cls, arr] of byCls) {
     out.push(`## ${cls || 'Umum'}`, '');
     for (const x of arr) {
-      out.push(`**${x.name.replace(/([*_`[\]\\<>])/g, '\\$1')}** — ${x.mp} MP${x.level ? ` · terbuka di Level ${x.level}` : ''}`, '', x.desc || '', '');
+      out.push(`**${x.name.replace(/([*_`[\]\\<>])/g, '\\$1')}**${x.mp ? ` — ${x.mp} MP` : ''}${x.level ? ` · terbuka di Level ${x.level}` : ''}`, '', x.desc || '', '');
     }
   }
   return out.join('\n');

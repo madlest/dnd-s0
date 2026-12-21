@@ -1658,3 +1658,17 @@ body.wp-noanim .wiki-panel, body.wp-noanim main.wiki-main, body.wp-noanim .wp-ch
 .wp-tab.on, .wp-tab.on:hover:not(:disabled) { color: var(--accent); border-bottom-color: var(--accent); }
 .we-tabs button.on:first-child { border-radius: 7px 0 0 7px; }
 .we-tabs button.on:last-child { border-radius: 0 7px 7px 0; }
+
+/* ===== Spell Charge (pengganti MP): satu baris per tier ===== */
+.charge-row { display: grid; grid-template-columns: 48px 1fr auto 44px 44px; align-items: center; gap: 8px; margin-top: 6px; }
+.charge-tier { font-size: 13px; font-weight: 600; color: var(--muted); }
+.charge-pips { display: flex; flex-wrap: wrap; gap: 6px; }
+.charge-pips i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--mp); box-sizing: border-box; opacity: .45; }
+.charge-pips i.on { background: var(--mp); opacity: 1; }
+.charge-num { font-weight: 700; font-variant-numeric: tabular-nums; }
+.charge-btn { min-width: 44px; font-size: 18px; font-weight: 700; padding: 2px 0; line-height: 1; }
+.charge-rest { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.rest-pick { display: inline-flex; gap: 6px; }
+.rest-pick[hidden], .charges[hidden], .stat[hidden] { display: none; }
+.mini-charges { display: flex; gap: 14px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.mini-charges b { color: var(--text); }

@@ -25,7 +25,7 @@ const COLS = {
 
 // ===== Boost & Feat sebagai teks (satu per baris, format seperti note Class Lists) =====
 
-const boostLine = (b) => `(${b.repeatable ? 'Per' : '+'}${b.repeatable ? ' ' : ''}${b.mp} MP) ${b.effect}`;
+const boostLine = (b) => (b.tier ? `(Tier ${b.tier}) ${b.effect}` : `(${b.repeatable ? 'Per' : '+'}${b.repeatable ? ' ' : ''}${b.mp} MP) ${b.effect}`);
 const featLine = (f) => `${f.level ? `Level ${f.level}: ` : ''}${f.effect}`;
 
 /** "(+10 MP) Stun" / "+10 MP Stun" / "(Per 10 MP) +1 hit" → boost. */
@@ -34,8 +34,10 @@ function parseBoosts(text) {
   for (const raw of String(text ?? '').split(/\r?\n/)) {
     const line = raw.replace(/^[*-]\s*/, '').trim();
     if (!line) continue;
+    const u = /^\(?\s*tier\s*([1-3])\s*\)?\s*[:-]?\s*(.+)$/i.exec(line); // Uptier (Spell Charge)
+    if (u) { out.push({ mp: 0, repeatable: 0, tier: Number(u[1]), effect: txt(u[2], 300, 'Efek Uptier', true) }); continue; }
     const m = /^\(?\s*(\+|per)\s*(\d+)\s*MP\s*\)?\s*[:-]?\s*(.+)$/i.exec(line);
-    if (!m) throw new DefError(`Boost tidak terbaca: "${line.slice(0, 60)}". Contoh: (+10 MP) Target Stun · (Per 10 MP) +1 pukulan`);
+    if (!m) throw new DefError(`Boost tidak terbaca: "${line.slice(0, 60)}". Contoh: (Tier 2) Target Stun · (+10 MP) Target Stun · (Per 10 MP) +1 pukulan`);
     const mp = Number(m[2]);
     if (mp < 1 || mp > 999) throw new DefError('Biaya Boost harus 1–999 MP.');
     out.push({ mp, repeatable: /per/i.test(m[1]) ? 1 : 0, effect: txt(m[3], 300, 'Efek Boost', true) });
@@ -74,7 +76,8 @@ function dataOut(r) {
 
 /** Semua skill dunia ini untuk tab Data. */
 function list(worldId) {
-  return skills.rowsFor(worldId).map(dataOut);
+  const charge = skills.usesCharge(worldId); // Spell Charge: biaya = tier dari slot (Extra Skill: 1)
+  return skills.rowsFor(worldId).map(dataOut).map((s) => (charge ? { ...s, tier: skills.tierOf(s.slot) } : s));
 }
 
 // ===== Simpan =====
@@ -157,7 +160,7 @@ function save(worldId, values, id) {
     if (cur) setManual.run({ ...content, id: cur.id });
     else sid = q.skillInsert.run({ world_id: own, source: 'manual', ...content, level: null, ord: maxOrd.get(own).n + 1, descr_md: '' }).lastInsertRowid;
     setTracker.run({ ...tracker, id: sid });
-    if (boosts) { q.boostClear.run(sid); boosts.forEach((b, i) => q.boostInsert.run(sid, i, b.mp, b.repeatable, b.effect, b.effect_md || '')); }
+    if (boosts) { q.boostClear.run(sid); boosts.forEach((b, i) => q.boostInsert.run(sid, i, b.mp, b.repeatable, b.effect, b.effect_md || '', b.tier ?? null)); }
     if (feats) { q.featClear.run(sid); feats.forEach((f, i) => q.featInsert.run(sid, i, f.level, f.effect, f.effect_md || '')); }
     skills.clearCache();
     return { id: Number(sid), created: !cur, name: content.name };
@@ -220,7 +223,7 @@ function copy(worldId, id) {
       level: null, ord: maxOrd.get(own).n + 1, descr_md: r.descr_md || '',
     }).lastInsertRowid;
     setTracker.run({ id: sid, level_req: r.level_req ?? r.level, learnable: 0, learn_classes: r.cls || r.learn_classes, learn_cost: r.learn_cost, tags: r.tags, wiki_public: 0 });
-    boosts.forEach((b, i) => q.boostInsert.run(sid, i, b.mp, b.repeatable, b.effect, b.effect_md || ''));
+    boosts.forEach((b, i) => q.boostInsert.run(sid, i, b.mp, b.repeatable, b.effect, b.effect_md || '', b.tier ?? null));
     feats.forEach((f, i) => q.featInsert.run(sid, i, f.level, f.effect, f.effect_md || ''));
     skills.clearCache();
     return { id: Number(sid), name };

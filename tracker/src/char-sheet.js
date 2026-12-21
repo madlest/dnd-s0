@@ -248,7 +248,7 @@ function partyOf(ch) {
   return stmt.activeChars.all(ch.campaign_id).filter((c) => c.id !== ch.id).map((c) => ({
     id: c.id, name: c.char_name || c.id, player: c.dm_played ? '' : c.player_name, dmPlayed: !!c.dm_played, class: c.class, level: c.level, descr: c.descr,
     wiki: !c.wiki_hidden, // punya halaman di wiki dunia (kalau campaign ini punya wiki)
-    hp: c.hp, hpMax: c.hp_max, mp: c.mp, mpMax: c.mp_max,
+    hp: c.hp, hpMax: c.hp_max, mp: c.mp, mpMax: c.mp_max, charges: [1, 2, 3].map((t) => [c[`charge${t}`], c[`charge${t}_max`]]),
     statuses: stmt.statusFor.all('char', c.id).map((s) => ({ status: s.status, stack: s.stack, turns: s.turns })),
   }));
 }
@@ -266,7 +266,7 @@ function wikiCharacters(worldId) {
     id: c.id, name: c.char_name || c.id, class: c.class, level: c.level, campaign: c.campaign_name,
     player: c.dm_played ? '' : c.player_name, dmPlayed: !!c.dm_played, descr: c.descr,
     skills: charSkills.viewFor(c).skills.filter((s) => !s.locked && (s.source !== 'extra' || publicExtra.has(s.id)))
-      .map((s) => ({ id: s.id, source: s.source, name: s.name, slot: s.source === 'extra' ? 'Extra Skill' : s.slot, mp: s.mp, hp: s.hp, desc: s.desc })),
+      .map((s) => ({ id: s.id, source: s.source, name: s.name, slot: s.source === 'extra' ? 'Extra Skill' : s.slot, tier: s.tier, mp: s.mp, hp: s.hp, desc: s.desc })),
   }));
 }
 

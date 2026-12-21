@@ -47,6 +47,8 @@ function fromDatabase(worldId) {
   }
   const groups = [...GROUPS, ...new Set(classes.map((c) => c.grp).filter((g) => g && !GROUPS.includes(g)))];
 
+  const charge = skills.usesCharge(w); // format Spell Charge: tanpa MP, Uptier per tier
+  const title = (s) => (!charge || s.slot === 'Passive' ? ` (${costText(s)})` : skills.tierOf(s.slot) ? '' : ' (Gratis)');
   const out = ['---', 'tags: dnd-s0, rules', '---', '', '# Class Lists', '',
     '> Dibuat dari database tracker (tanpa Extra Skill & skill buatan DM). Deskripsi berupa teks polos.', ''];
   for (const g of groups) {
@@ -54,7 +56,8 @@ function fromDatabase(worldId) {
     if (!list.length) continue;
     out.push(`# ${g}`, '');
     for (const c of list) {
-      out.push(`## ${c.name}`, '', '### Stats', '| Stats | Nilai |', '| - | - |', `| HP | ${c.hp_max}/${c.hp_max} |`, `| MP | ${c.mp_max}/${c.mp_max} |`);
+      out.push(`## ${c.name}`, '', '### Stats', '| Stats | Nilai |', '| - | - |', `| HP | ${c.hp_max}/${c.hp_max} |`);
+      if (!charge) out.push(`| MP | ${c.mp_max}/${c.mp_max} |`);
       if (c.ac != null) out.push(`| AC | ${c.ac} |`);
       if (c.init != null) out.push(`| INIT | ${signed(c.init)} |`);
       const atk = [c.atk_melee != null && `${signed(c.atk_melee)} (*Melee*)`, c.atk_ranged != null && `${signed(c.atk_ranged)} (*Ranged*)`].filter(Boolean);
@@ -69,12 +72,12 @@ function fromDatabase(worldId) {
       sk.forEach((s, i) => {
         if (i) out.push('---', '');
         const slot = s.slot && s.slot !== 'Passive' ? `${s.slot}: ` : '';
-        out.push(`#### ${slot}${s.name} (${costText(s)})`);
+        out.push(`#### ${slot}${s.name}${title(s)}`);
         if (s.descr) out.push(s.descr);
         out.push('');
         const boosts = skills.q.boostsOf.all(s.id);
         if (boosts.length) {
-          out.push(':::spoiler Boost (pilih satu)', ...boosts.map((b) => `* (${b.repeatable ? 'Per' : '+'}${b.repeatable ? ' ' : ''}${b.mp} MP) ${b.effect}`), ':::', '');
+          out.push(`:::spoiler ${charge ? 'Uptier' : 'Boost'} (pilih satu)`, ...boosts.map((b) => (charge ? `* (Tier ${skills.upTierOf(b, skills.tierOf(s.slot))}) ${b.effect}` : `* (${b.repeatable ? 'Per' : '+'}${b.repeatable ? ' ' : ''}${b.mp} MP) ${b.effect}`)), ':::', '');
         }
         for (const f of skills.q.featsOf.all(s.id)) {
           out.push(`:::spoiler Feat${f.level != null ? ` (buka di Level ${f.level})` : ''}`, f.effect, ':::', '');

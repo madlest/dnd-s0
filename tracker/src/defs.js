@@ -120,11 +120,13 @@ class DefError extends Error {}
 // ===== Efek Pakai =====
 // Bagian dipisah ";" (atau baris baru). Bentuk yang dikenal:
 //   +15 HP / -5 HP / +10 MP / -3 MP   → ubah HP/MP pemakai (dibatasi 0..maks)
+//   +1 Charge T1 / -1 Charge T2       → Spell Charge pemakai (tier wajib)
 //   +Regen 2t / +Regen                → pasang status (turn opsional; status harus ada di daftar dunia)
 //   -Racun                            → lepas status
 //   +5 Gold / -3 G / +5 uang          → dompet pemakai (mata uang campaign; nama/singkatan mata uang campaign dunia ini, atau "uang")
 // TODO(rules): dadu (mis. "+1d6 HP") belum dihitung otomatis — tulis di Deskripsi, ubah HP manual.
 const RES_RE = /^([+-])\s*(\d{1,4})\s*(HP|MP)$/i;
+const CHARGE_RE = /^([+-])\s*(\d{1,2})\s*(?:spell\s*)?charge\s*(?:t|tier)?\s*([1-3])$/i; // +1 Charge T1
 const ST_ADD_RE = /^\+\s*(.+?)(?:\s+(\d{1,2})\s*t(?:urn)?)?$/i;
 const ST_DEL_RE = /^-\s*(.+)$/;
 const MONEY_RE = /^([+-])\s*(\d{1,7})\s*([A-Za-z\u00C0-\u024F]+)$/;
@@ -137,6 +139,8 @@ function parseEffects(text) {
     if (!part) continue;
     let m = RES_RE.exec(part);
     if (m) { out.push({ type: m[3].toLowerCase(), amount: Number(m[2]) * (m[1] === '-' ? -1 : 1) }); continue; }
+    m = CHARGE_RE.exec(part);
+    if (m) { out.push({ type: 'charge', tier: Number(m[3]), amount: Number(m[2]) * (m[1] === '-' ? -1 : 1) }); continue; }
     // Angka + satu kata lain = mata uang (diperiksa saat disimpan: cleanUseEffect). Dadu ("+1d6 HP") belum didukung.
     m = MONEY_RE.exec(part);
     if (m) { out.push({ type: 'money', amount: Number(m[2]) * (m[1] === '-' ? -1 : 1), unit: m[3] }); continue; }
@@ -188,6 +192,7 @@ function cleanTiming(v) {
 /** Teks rapi dari efek: "+15 HP; +Regen 2t". */
 function effectsText(list) {
   return list.map((e) => (e.type === 'hp' || e.type === 'mp' ? `${e.amount > 0 ? '+' : ''}${e.amount} ${e.type.toUpperCase()}`
+    : e.type === 'charge' ? `${e.amount > 0 ? '+' : ''}${e.amount} Charge T${e.tier}`
     : e.type === 'money' ? `${e.amount > 0 ? '+' : ''}${e.amount} ${e.unit}`
     : e.type === 'status+' ? `+${e.status}${e.turns ? ` ${e.turns}t` : ''}` : `-${e.status}`)).join('; ');
 }
@@ -196,11 +201,12 @@ function effectsText(list) {
 function cleanUseEffect(worldId, text) {
   const list = parseEffects(txt(text, 300, 'Efek pakai'));
   for (const e of list) {
-    if (e.type === 'bad') throw new DefError(`Efek pakai "${e.text}" tidak dikenal (dadu belum didukung). Contoh: +15 HP; +10 MP; +5 Gold; +Regen 2t; -Racun`);
+    if (e.type === 'bad') throw new DefError(`Efek pakai "${e.text}" tidak dikenal (dadu belum didukung). Contoh: +15 HP; +1 Charge T1; +5 Gold; +Regen 2t; -Racun`);
+    if (e.type === 'money' && /^charge$/i.test(e.unit)) throw new DefError('Tulis tier Charge-nya, mis. +1 Charge T1.');
     if (e.type === 'money') {
       const words = currencyWords(worldId);
       const hit = words.find((w) => w.toLowerCase() === e.unit.toLowerCase());
-      if (!hit) throw new DefError(`Efek pakai "${e.amount > 0 ? '+' : ''}${e.amount} ${e.unit}": satuan tidak dikenal. Pakai HP, MP, atau mata uang (${words.join(' / ')}).`);
+      if (!hit) throw new DefError(`Efek pakai "${e.amount > 0 ? '+' : ''}${e.amount} ${e.unit}": satuan tidak dikenal. Pakai HP, MP, Charge T1–T3, atau mata uang (${words.join(' / ')}).`);
       e.unit = hit;
     }
     if (e.type === 'status+' || e.type === 'status-') {

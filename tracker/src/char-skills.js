@@ -104,7 +104,7 @@ function viewFor(ch) {
     const byLevel = levelReq != null && ch.level < levelReq;
     const locked = override === 'locked' || (override !== 'open' && byLevel);
     return {
-      id: s.id, cls: s.cls, slot: s.slot, name: s.name, mp: s.mp, hp: s.hp || 0, desc: s.desc, source: s.source, origin,
+      id: s.id, cls: s.cls, slot: s.slot, name: s.name, tier: s.tier ?? null, mp: s.mp, hp: s.hp || 0, desc: s.desc, source: s.source, origin,
       costPaid, levelReq, locked, lockBy: !locked ? null : override === 'locked' ? 'dm' : 'level', lockOverride: override,
     };
   }).sort((a, c) => (a.origin === 'class' ? 0 : 1) - (c.origin === 'class' ? 0 : 1) || slotRank(a.slot) - slotRank(c.slot));
@@ -118,6 +118,7 @@ function viewFor(ch) {
   }
   const ids = new Set(list.map((s) => s.id));
   return {
+    charge: !!b.charge, // Spell Charge (true) atau MP lama
     cls: b.classes[ch.class] || null,
     skills: list,
     boosts: b.boosts.filter((x) => ids.has(x.skill)),
@@ -142,9 +143,9 @@ function learnableFor(ch) {
   return list.map((s) => {
     const m = meta.get(s.id);
     return {
-      id: s.id, cls: s.cls, slot: s.slot, name: s.name, mp: s.mp, hp: s.hp, desc: s.desc, cost: m.learnCost, levelReq: m.levelReq,
+      id: s.id, cls: s.cls, slot: s.slot, name: s.name, tier: s.tier ?? null, mp: s.mp, hp: s.hp, desc: s.desc, cost: m.learnCost, levelReq: m.levelReq,
       levelOk: m.levelReq == null || ch.level >= m.levelReq,
-      boosts: b.boosts.filter((x) => x.skill === s.id).map((x) => `(${x.repeatable ? 'Per ' : '+'}${x.mp} MP) ${x.effect}`),
+      boosts: b.boosts.filter((x) => x.skill === s.id).map((x) => (x.tier ? `(Tier ${x.tier}) ${x.effect}` : `(${x.repeatable ? 'Per ' : '+'}${x.mp} MP) ${x.effect}`)),
       feats: b.feats.filter((x) => x.skill === s.id).map((x) => `${x.level ? `Level ${x.level}: ` : ''}${x.effect}`),
     };
   });

@@ -94,6 +94,12 @@ addColumnIfMissing('enemies', 'mp_max', 'INTEGER');
 // dm_played = 1: karakter dimainkan DM (anggota party tanpa pemain; tidak punya kode login sendiri).
 addColumnIfMissing('characters', 'archived', 'INTEGER NOT NULL DEFAULT 0');
 addColumnIfMissing('characters', 'dm_played', 'INTEGER NOT NULL DEFAULT 0');
+// Spell Charge (2026-12-21, pengganti MP): sisa & maks per tier. Angka awal dari note Class Lists "Aturan Spell Charge".
+// Kolom mp/mp_max dibiarkan (dipakai selama Class Lists dunia itu masih format MP; lihat skills.usesCharge).
+for (const [tier, max] of [[1, 5], [2, 3], [3, 3]]) {
+  addColumnIfMissing('characters', `charge${tier}`, `INTEGER NOT NULL DEFAULT ${max}`);
+  addColumnIfMissing('characters', `charge${tier}_max`, `INTEGER NOT NULL DEFAULT ${max}`);
+}
 
 // ===== Encounter (DM-ONLY, kecuali urutan giliran yang sedang berjalan) =====
 // state: 'persiapan' (belum mulai) | 'berjalan' | 'selesai'.
@@ -274,6 +280,7 @@ const stmt = {
   setNames: db.prepare(`UPDATE characters SET char_name = ?, player_name = ?, updated_at = datetime('now') WHERE id = ?`),
   setDmPlayed: db.prepare(`UPDATE characters SET dm_played = ?, updated_at = datetime('now') WHERE id = ?`),
   setHpMp: db.prepare(`UPDATE characters SET hp = @hp, mp = @mp, updated_at = datetime('now') WHERE id = @id`),
+  setCharges: db.prepare(`UPDATE characters SET charge1 = @charge1, charge2 = @charge2, charge3 = @charge3, updated_at = datetime('now') WHERE id = @id`),
   insertChar: db.prepare(`INSERT INTO characters (id, campaign_id, player_name, char_name, class, level, hp, hp_max, mp, mp_max, dm_played)
                           VALUES (@id, @campaign_id, @player_name, @char_name, @class, @level, @hp, @hp_max, @mp, @mp_max, @dm_played)`),
   getAccess: db.prepare('SELECT * FROM access WHERE code = ?'),

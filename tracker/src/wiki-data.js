@@ -46,7 +46,7 @@ function slotShort(slot) {
   if (t) return `T${t[1]}`;
   return s.toUpperCase();
 }
-const costOf = (s) => [s.mp && `${s.mp} MP`, s.hp && `${s.hp} HP`].filter(Boolean).join(' + ');
+const costOf = (s) => [s.tier && `1 Charge T${s.tier}`, s.mp && `${s.mp} MP`, s.hp && `${s.hp} HP`].filter(Boolean).join(' + ');
 
 /** Data class & skill dunia ini (hanya yang boleh dilihat semua orang). */
 function load(worldId) {
@@ -60,6 +60,11 @@ function load(worldId) {
     for (const r of rows) if (ids.has(r.skill_id)) { if (!m.has(r.skill_id)) m.set(r.skill_id, []); m.get(r.skill_id).push(r); }
     return m;
   };
+  if (skills.usesCharge(w)) { // Spell Charge: biaya = tier, MP tidak ditampilkan
+    const tiers = new Map(list.map((s) => [s.id, skills.tierOf(s.slot)]));
+    const boosts = by(skills.q.boosts.all(w).map((b) => ({ ...b, tier: skills.upTierOf(b, tiers.get(b.skill_id)) })));
+    return { charge: true, classes: classes.map((c) => ({ ...c, mp_max: null })), skills: list.map((s) => ({ ...s, tier: tiers.get(s.id), mp: 0 })), boosts, feats: by(skills.q.feats.all(w)) };
+  }
   return { classes, skills: list, boosts: by(skills.q.boosts.all(w)), feats: by(skills.q.feats.all(w)) };
 }
 
@@ -216,7 +221,7 @@ function classIndex(d) {
     for (const c of list) {
       const n = d.skills.filter((s) => s.cls === c.name).length;
       out.push(`<a class="ent-card" href="#${CLASS_PREFIX}${slugOf(c.name)}"><strong>${esc(c.name)}</strong>${c.alias ? ` <span class="ent-alias">// ${esc(c.alias)}</span>` : ''}`
-        + `<span class="ent-card-stats"><span>HP <b>${c.hp_max}</b></span><span>MP <b>${c.mp_max}</b></span>${c.ac != null ? `<span>AC <b>${c.ac}</b></span>` : ''}</span>`
+        + `<span class="ent-card-stats"><span>HP <b>${c.hp_max}</b></span>${c.mp_max != null ? `<span>MP <b>${c.mp_max}</b></span>` : ''}${c.ac != null ? `<span>AC <b>${c.ac}</b></span>` : ''}</span>`
         + `<span class="ent-card-n">${n} skill</span></a>`);
     }
     out.push('</div>');
@@ -262,9 +267,9 @@ function classPage(c, d, md, ctx) {
       `<div class="ent-skill-h"><span class="slot">${esc(slotShort(s.slot))}</span><h3 id="h-${esc(hid(s.name))}">${esc(s.name)}</h3>${cost ? `<span class="cost">${esc(cost)}</span>` : ''}</div>`,
       `<div class="ent-skill-body">${body}</div>`];
     if (boosts.length) {
-      const pick = boosts.filter((b) => !b.repeatable).length > 1 ? 'Boost (pilih satu)' : 'Boost';
+      const pick = boosts.filter((b) => !b.repeatable).length > 1 ? `${d.charge ? 'Uptier' : 'Boost'} (pilih satu)` : d.charge ? 'Uptier' : 'Boost';
       parts.push(`<details class="ent-fold"><summary>${pick}</summary><ul>${boosts.map((b) => {
-        const label = b.repeatable ? `Per ${b.mp} MP` : `+${b.mp} MP`;
+        const label = d.charge ? `Tier ${b.tier}` : b.repeatable ? `Per ${b.mp} MP` : `+${b.mp} MP`;
         const text = b.effect_md ? md(b.effect_md).replace(/^<p>([\s\S]*)<\/p>\s*$/, '$1') : md.plain(b.effect);
         return `<li><span class="mp">${label}</span> ${text}</li>`;
       }).join('')}</ul></details>`);

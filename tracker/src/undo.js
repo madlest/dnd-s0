@@ -30,7 +30,7 @@ const UNDOABLE = new Set([
   'charArchive', 'charRename', 'charClass', 'reportResolve',
   'encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encAddEnemy', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction', 'turnEffectResolve',
   'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillPoints', 'skillRequestResolve', 'skillRespec',
-  'loreUnlock', 'itemEvolve', 'statSet', 'walletAdjust', 'walletRequestResolve',
+  'loreUnlock', 'itemEvolve', 'statSet', 'rest', 'walletAdjust', 'walletRequestResolve',
 ]);
 
 /** Nama aksi kalau aksi itu tidak menulis log. */
@@ -43,7 +43,7 @@ const LABEL = {
   skillLock: 'Kunci/buka skill', skillGrant: 'Beri skill', skillRevoke: 'Cabut skill', charLevel: 'Ubah level', skillPoints: 'Ubah skill point',
   skillRequestResolve: 'Permintaan skill', skillRespec: 'Respec skill', statSet: 'Ubah stat', walletAdjust: 'Ubah dompet',
   walletRequestResolve: 'Pengajuan uang', setItemQty: 'Ubah inventori', loreUnlock: 'Buka/kunci lore', itemEvolve: 'Evolusi item',
-  charArchive: 'Arsip karakter', charRename: 'Ubah nama', charClass: 'Ganti class', adjust: 'Ubah HP/MP', cast: 'Cast', useItem: 'Pakai item', enemySkillUse: 'Skill musuh', enemyDescUnlock: 'Info musuh',
+  charArchive: 'Arsip karakter', charRename: 'Ubah nama', charClass: 'Ganti class', adjust: 'Ubah HP/MP/Charge', rest: 'Istirahat', cast: 'Cast', useItem: 'Pakai item', enemySkillUse: 'Skill musuh', enemyDescUnlock: 'Info musuh',
 };
 
 const CHARS = 'SELECT id FROM characters WHERE campaign_id = ?';

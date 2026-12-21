@@ -185,7 +185,7 @@ function renderParty(state) {
       el('span', { class: 'chip' }, m.class), el('span', { class: 'chip' }, `Level ${m.level}`),
       m.dmPlayed ? el('span', { class: 'chip chip-dm' }, ic('dice-5', 'DM')) : m.player ? el('span', { class: 'chip' }, m.player) : ''),
     miniMeter('HP', 'hp', m.hp, m.hpMax),
-    miniMeter('MP', 'mp', m.mp, m.mpMax),
+    state.rules.charge ? el('div', { class: 'mini-charges' }, 'Charge', m.charges.map(([v, max], i) => el('span', {}, `T${i + 1} `, el('b', {}, `${v}/${max}`)))) : miniMeter('MP', 'mp', m.mp, m.mpMax),
     m.statuses.length ? el('div', { class: 'st-list' }, m.statuses.map((r) => {
       const d = defs.get(r.status);
       const g = statusGroupOf(d);

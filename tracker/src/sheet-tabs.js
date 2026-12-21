@@ -44,7 +44,7 @@ const yaKosong = (v) => (v ? 'Ya' : '');
 
 // Karakter: kolom dasar + satu kolom per stat dunia (singkatan, mis. STR) + dompet, skill point, deskripsi, catatan DM.
 const KARAKTER_BASE = ['ID', 'Nama Pemain', 'Nama Karakter', 'Class', 'Level', 'HP', 'HP Max', 'MP', 'MP Max', 'Arsip', 'Dimainkan DM'];
-const KARAKTER_TAIL = ['Dompet', 'Skill Point', 'Deskripsi', 'Catatan DM'];
+const KARAKTER_TAIL = ['Dompet', 'Skill Point', 'Charge T1', 'Charge T2', 'Charge T3', 'Deskripsi', 'Catatan DM'];
 const statCols = () => {
   const seen = new Set(KARAKTER_BASE.concat(KARAKTER_TAIL));
   return charSheet.stats(defs.worldOfCampaign(SC())).map((s) => {
@@ -62,7 +62,7 @@ const karakter = {
     return stmt.allChars.all(SC()).map((c) => {
       const vals = new Map(charSheet.statsOf(c).map((s) => [s.id, s.value]));
       return [c.id, c.player_name, c.char_name, c.class, c.level, c.hp, c.hp_max, c.mp, c.mp_max, yaKosong(c.archived), yaKosong(c.dm_played),
-        ...cols.map((col) => vals.get(col.id)), c.wallet, c.skill_points, c.descr, c.dm_notes];
+        ...cols.map((col) => vals.get(col.id)), c.wallet, c.skill_points, c.charge1, c.charge2, c.charge3, c.descr, c.dm_notes];
     });
   },
 };
