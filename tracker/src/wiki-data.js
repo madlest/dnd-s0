@@ -17,6 +17,7 @@
 // Teks berformat diubah ke HTML lewat ctx.md (render wiki.js: aman, tanpa HTML mentah; :::dm dll. tetap berlaku).
 // Semua teks lain di-escape di sini.
 const skills = require('./skills');
+const { isSpoilerHead } = require('./spoiler-head');
 const defs = require('./defs');
 const bestiary = require('./bestiary');
 const spoiler = require('./extra-spoiler');
@@ -289,7 +290,7 @@ function classPage(c, d, md, ctx) {
     const nl = sec.indexOf('\n');
     const title = nl < 0 ? sec : sec.slice(0, nl);
     const body = nl < 0 ? '' : sec.slice(nl + 1);
-    if (/^extra\s*skills?\b/i.test(title)) continue; // pengaman ganda: Extra Skill tidak pernah tampil
+    if (isSpoilerHead(title)) continue; // pengaman ganda: Extra Skill tidak pernah tampil
     info.push(`<div class="ent-rel"><small>${esc(title)}${/^(senjata|item)$/i.test(title.trim()) ? ' awal' : ''}</small>${md(body)}</div>`);
   }
   const chars = (ctx.chars || []).filter((p) => p.char && p.char.class === c.name);

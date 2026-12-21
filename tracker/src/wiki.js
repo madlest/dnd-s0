@@ -22,6 +22,7 @@
 // Extra Skill TIDAK PERNAH dipakai di sini (spoiler; tidak boleh ditulis di HackMD), KECUALI halaman buatan tracker
 // "Extra Skill terbuka" yang hanya berisi Extra Skill yang DM tandai "Tampilkan di wiki" (lihat extraPage).
 const crypto = require('crypto');
+const { isSpoilerHead } = require('./spoiler-head');
 const MarkdownIt = require('markdown-it');
 const { icon, has: hasIcon } = require('./icons');
 const wikiStyle = require('./wiki-style');
@@ -176,7 +177,7 @@ function preprocess(text, nonce, view = {}, locks = new Set(), wikiLinks = []) {
     if (h && !hideDepth) {
       if (skipLevel && h[1].length <= skipLevel) skipLevel = 0;
       // DM-ONLY: Extra Skill = spoiler. Bagian ini SELALU dibuang, walau ada yang menulisnya di note.
-      if (!skipLevel && /^extra\s*skills?\b/i.test(h[2].trim())) skipLevel = h[1].length;
+      if (!skipLevel && isSpoilerHead(h[2])) skipLevel = h[1].length;
     }
     if (skipLevel) continue;
     // Blok tersembunyi: buang sampai ":::" penutupnya (blok ::: lain di dalamnya ikut dihitung).

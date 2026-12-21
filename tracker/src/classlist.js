@@ -18,9 +18,18 @@
 //   :::spoiler Feat (buka di Level 3)
 //   efek feat                     ("To be cooked" dilewati)
 //   :::
-//   ### Extra Skill               → DILEWATI SELURUHNYA (spoiler, hanya di Sheet)
+//   ### Extra Skill               → DILEWATI SELURUHNYA (spoiler, hanya di Sheet); judul baru "Unlockable Skill" juga
+//
+// Format Spell Charge (2026-12-21, MP dihapus) — boleh bercampur dengan format lama selama masa pindah:
+//   #### Cantrip 1: Shove [(Gratis)]              → gratis (tier 0)
+//   #### Spell Tier 2: Echo Blade [(1 Charge)]    → tier 2
+//   #### Spell: Deadeye                           → tier belum ditulis: dianggap Tier 1 ("Default") + peringatan
+//   :::spoiler Uptier (pilih satu)  * (Tier 2) efek → Boost ber-tier (memakai Charge tier itu)
+//   "Mengorbankan / Korbankan 15 HP" di deskripsi  → biaya HP (di format ini tidak ditulis di judul)
+// Syarat buka Uptier di judulnya ("buka di level 5", "buka pakai item") SENGAJA diabaikan: belum lengkap (Vnan, 2026-12-21).
 //
 // Baris yang tidak sesuai format menghasilkan peringatan (untuk DM), bukan error.
+const { isSpoilerHead } = require('./spoiler-head');
 
 /** Teks markdown → teks biasa (untuk deskripsi singkat). */
 function plain(s) {
@@ -70,6 +79,28 @@ function readCost(s) {
 }
 
 /**
+ * Judul skill → { slot, name, tier, mp, hp, charge, noTier } atau null.
+ * tier: 0 = tidak memakai Charge (Passive/Cantrip), 1–3 = tier Charge. charge = judul memakai format baru (tanpa MP).
+ * TODO(rules): spell "Tier 2" dianggap memakai Charge Tier 2; spell tanpa tier = Tier 1 (menunggu Vnan).
+ */
+function readSkillTitle(title) {
+  const m = /^(?:(cantrip\s*\d+|spell(?:\s*tier\s*\d+)?)\s*:\s*)?(.+?)\s*(?:\(([^()]*)\))?\s*$/i.exec(title);
+  if (!m) return null;
+  const note = (m[3] ?? '').trim();
+  const charge = note === '' || /^gratis$/i.test(note) || /^1\s*charge$/i.test(note);
+  const cost = charge ? { passive: false, mp: 0, hp: 0 } : readCost(note);
+  if (!cost) return null;
+  if (charge && !m[1]) return null; // tanpa slot dan tanpa biaya = bukan judul skill
+  const name = m[2].trim();
+  if (cost.passive) return { slot: 'Passive', name, tier: 0, mp: 0, hp: 0, charge: false, noTier: false };
+  const slot = (m[1] || '').replace(/\s+/g, ' ').replace(/^cantrip/i, 'Cantrip').replace(/^spell/i, 'Spell').replace(/^Spell tier/i, 'Spell Tier');
+  const t = /^Spell Tier (\d+)$/.exec(slot);
+  const free = /^Cantrip/.test(slot) || /^gratis$/i.test(note);
+  if (t && !(Number(t[1]) >= 1 && Number(t[1]) <= 3)) return null;
+  return { slot, name, tier: free ? 0 : t ? Number(t[1]) : 1, mp: cost.mp, hp: cost.hp, charge, noTier: !free && slot === 'Spell' };
+}
+
+/**
  * @param {string} markdown isi note Class Lists
  * @returns {{ classes, skills, boosts, feats, warnings: string[] }}
  *   bentuk sama dengan data mentah rules.setRules (classes/skills/boosts/feats)
@@ -97,6 +128,12 @@ function parseClassList(markdown) {
   const mdOf = (arr) => arr.join('\n').replace(/^\s*\n+/, '').replace(/\s+$/, '');
   const finishSkill = () => {
     if (skill) skill.desc = plain(skill.descLines.join(' ')).slice(0, 600);
+    // Format Spell Charge: biaya HP tetap ditulis di kalimat ("Mengorbankan 15 HP, …"). Hanya angka pasti, bukan persen.
+    if (skill && skill.charge) {
+      const hp = /\b(?:meng|k)orbankan\s+(\d{1,3})\s*HP\b/i.exec(skill.desc);
+      if (hp) skill.hp = Number(hp[1]);
+    }
+    if (skill) delete skill.charge;
     if (skill && !skill.passiveSkip) skill.descMd = mdOf(skill.mdLines).slice(0, 4000);
     if (skill) { delete skill.descLines; delete skill.mdLines; }
     skill = null;
@@ -111,8 +148,9 @@ function parseClassList(markdown) {
     finishClassOld();
   };
   const finishClassOld = () => {
-    if (cls.hpMax == null || cls.mpMax == null) warn(cls.line, `${cls.name}: tabel Stats tidak lengkap (HP/MP), class dilewati`);
-    else { delete cls.line; classes.push(cls); }
+    if (cls.hpMax == null) warn(cls.line, `${cls.name}: tabel Stats tidak lengkap (HP), class dilewati`);
+    else { cls.mpMax ??= 0; delete cls.line; // tanpa baris MP = format Spell Charge
+      classes.push(cls); }
     cls = null;
   };
 
@@ -128,7 +166,7 @@ function parseClassList(markdown) {
     if (sp) {
       const title = sp[1];
       const lvl = /level\s*(\d+)/i.exec(title);
-      spoiler = { kind: /^boost/i.test(title) ? 'boost' : /^feat/i.test(title) ? 'feat' : 'other', level: lvl ? Number(lvl[1]) : null, lines: [], start: n, raw: [] };
+      spoiler = { kind: /^(boost|uptier)/i.test(title) ? 'boost' : /^feat/i.test(title) ? 'feat' : 'other', level: lvl ? Number(lvl[1]) : null, lines: [], start: n, raw: [] };
       if (cls && section === 'other') cls.moreLines.push(line.trimEnd());
       else if (cls && section === null) cls.introLines.push(line.trimEnd());
       else if (section === 'skills' && skill && !skill.passiveSkip && spoiler.kind === 'other') skill.mdLines.push(line.trimEnd());
@@ -138,8 +176,10 @@ function parseClassList(markdown) {
       if (section === 'skills' && skill && !skill.passiveSkip) {
         if (spoiler.kind === 'boost') {
           for (const { text, at } of spoiler.lines) {
+            const u = /^[*-]\s*\(\s*tier\s*([1-3])\s*\)\s*(.+)$/i.exec(text);
+            if (u) { boosts.push({ skill: `${skill.cls}/${skill.name}`, tier: Number(u[1]), mp: 0, repeatable: false, effect: plain(u[2]), effectMd: u[2].trim().slice(0, 1000) }); continue; }
             const b = /^[*-]\s*\(\s*(\+|per)\s*(\d+)\s*MP\s*\)\s*(.+)$/i.exec(text);
-            if (!b) { if (text) warn(at, `${skill.cls}/${skill.name}: Boost tidak terbaca "${text.slice(0, 60)}"`); continue; }
+            if (!b) { if (text) warn(at, `${skill.cls}/${skill.name}: Boost/Uptier tidak terbaca "${text.slice(0, 60)}"`); continue; }
             boosts.push({ skill: `${skill.cls}/${skill.name}`, mp: Number(b[2]), repeatable: /per/i.test(b[1]), effect: plain(b[3]), effectMd: b[3].trim().slice(0, 1000) });
           }
         } else if (spoiler.kind === 'feat') {
@@ -184,18 +224,17 @@ function parseClassList(markdown) {
       } else if (level === 3 && cls) {
         finishSkill();
         const t = title.trim().toLowerCase();
-        section = t === 'stats' ? 'stats' : t === 'skills' ? 'skills' : t.startsWith('extra skill') ? 'extra' : 'other';
+        section = t === 'stats' ? 'stats' : /^(default )?skills$/.test(t) ? 'skills' : isSpoilerHead(t) ? 'extra' : 'other';
         if (section === 'other') cls.moreLines.push('', line.trimEnd()); // mis. ### Senjata, ### Item (judulnya ikut)
       } else if (level === 4 && cls && section === 'skills') {
         finishSkill();
-        const m = /^(?:(cantrip\s*\d+|spell\s*tier\s*\d+)\s*:\s*)?(.+?)\s*\(([^()]*)\)\s*$/i.exec(title);
-        const cost = m && readCost(m[3]);
-        if (!m || !cost) { warn(n, `${cls.name}: judul skill tidak terbaca "${title}"`); skill = { passiveSkip: true, descLines: [] }; continue; }
-        const slot = cost.passive ? 'Passive' : m[1].replace(/\s+/g, ' ').replace(/^cantrip/i, 'Cantrip').replace(/^spell tier/i, 'Spell Tier');
-        if (!cost.passive && !m[1]) { warn(n, `${cls.name}: skill "${m[2]}" tanpa slot (Cantrip/Spell Tier)`); }
-        const name = m[2].trim();
+        const t = readSkillTitle(title);
+        if (!t) { warn(n, `${cls.name}: judul skill tidak terbaca "${title}"`); skill = { passiveSkip: true, descLines: [] }; continue; }
+        const { slot, name } = t;
+        if (!slot) warn(n, `${cls.name}: skill "${name}" tanpa slot (Cantrip/Spell Tier)`);
+        if (t.noTier) warn(n, `${cls.name}: spell "${name}" belum punya tier, sementara dianggap Tier 1`);
         if (skills.some((s) => s.cls === cls.name && s.name === name)) { warn(n, `${cls.name}/${name} dobel, dilewati`); skill = { passiveSkip: true, descLines: [] }; continue; }
-        skill = { cls: cls.name, slot, name, mp: cost.mp, hp: cost.hp, descLines: [], mdLines: [] };
+        skill = { cls: cls.name, slot, name, tier: t.tier, mp: t.mp, hp: t.hp, charge: t.charge, descLines: [], mdLines: [] };
         skills.push(skill);
       } else if (level <= 4) {
         finishSkill();

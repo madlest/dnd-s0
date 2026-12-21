@@ -8,6 +8,7 @@
 const { db } = require('./db');
 const rules = require('./rules');
 const { parseClassList } = require('./classlist');
+const { hasSpoilerHead } = require('./spoiler-head');
 
 db.exec('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
 const kvGet = db.prepare('SELECT value FROM kv WHERE key = ?');
@@ -103,8 +104,8 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
 
   /** Hasil baca teks Class Lists + pemeriksaan yang sama dengan saat mengambil dari HackMD. */
   function check(text, { force = false } = {}) {
-    if (/^\s{0,3}#{1,6}\s+extra\s*skills?\b/im.test(text)) {
-      throw new ClassListError('Bagian "Extra Skill" tidak boleh ditulis di Class Lists (spoiler). Isi Extra Skill di tab ExtraSkill Sheet.');
+    if (hasSpoilerHead(text)) {
+      throw new ClassListError('Bagian "Extra Skill" / "Unlockable Skill" tidak boleh ditulis di Class Lists (spoiler). Isi Extra Skill di tab ExtraSkill Sheet.');
     }
     const parsed = parseClassList(text);
     const data = { classes: parsed.classes, skills: parsed.skills, boosts: parsed.boosts, feats: parsed.feats };

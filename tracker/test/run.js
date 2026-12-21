@@ -145,7 +145,10 @@ async function as(code) {
   let pass = 0;
   let fail = 0;
   // Urut berdasarkan angka di depan nama (2 sebelum 10).
-  const files = fs.readdirSync(__dirname).filter((f) => f.endsWith('.test.js')).sort((a, b) => parseInt(a, 10) - parseInt(b, 10) || a.localeCompare(b));
+  // TEST_ONLY="1-24" / "25-41,98" = hanya nomor berkas itu (menjalankan beberapa bagian bersamaan dengan PORT berbeda).
+  const only = (process.env.TEST_ONLY || '').split(',').filter(Boolean).map((r) => r.split('-').map(Number));
+  const picked = (f) => !only.length || only.some(([lo, hi = lo]) => parseInt(f, 10) >= lo && parseInt(f, 10) <= hi);
+  const files = fs.readdirSync(__dirname).filter((f) => f.endsWith('.test.js') && picked(f)).sort((a, b) => parseInt(a, 10) - parseInt(b, 10) || a.localeCompare(b));
   try {
     for (const f of files) {
       console.log(`\n# ${f}`);

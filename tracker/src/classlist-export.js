@@ -9,7 +9,7 @@
 // Extra Skill = spoiler: tidak pernah ada di hasil mana pun.
 const skills = require('./skills');
 
-const EXTRA_HEAD = /^extra\s*skills?\b/i;
+const { isSpoilerHead } = require('./spoiler-head');
 
 /** Buang setiap bagian berjudul "Extra Skill" (sampai heading setingkat/lebih tinggi). Isi blok kode tidak dianggap heading. */
 function noteWithoutExtra(text) {
@@ -21,7 +21,7 @@ function noteWithoutExtra(text) {
     const h = !inFence && /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
     if (h) {
       if (skip && h[1].length <= skip) skip = 0;
-      if (!skip && EXTRA_HEAD.test(h[2].trim())) skip = h[1].length;
+      if (!skip && isSpoilerHead(h[2])) skip = h[1].length;
     }
     if (!skip) out.push(line);
   }
