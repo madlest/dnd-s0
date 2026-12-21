@@ -94,7 +94,7 @@ const DATA_KINDS = {
       ['learnCost', 'Harga skill point', 'number', { min: 0, max: 99 }],
       ['tags', 'Tag (pisah koma)', 'text', { maxlength: 200 }],
       ['learnClasses', 'Class pelajar (pisah koma)', 'text', { maxlength: 300, placeholder: 'kosong = semua class' }],
-      ['learnable', 'Bisa dipelajari (muncul di "Pelajari skill")', 'check', { notExtra: true }],
+      ['learnable', 'Bisa dipelajari (muncul di "Pelajari skill")', 'check', {}],
       ['wikiPublic', 'Tampilkan di wiki untuk semua pemain', 'check', { onlyExtra: true }],
       ['desc', 'Deskripsi', 'textarea', { maxlength: 2000, rows: 3, content: true }],
       ['boosts', 'Uptier / Boost (satu per baris)', 'textarea', { rows: 2, content: true, placeholder: '(Tier 2) Target terkena Stun' }],
@@ -355,10 +355,37 @@ function createDataTab(host, send) {
   const mdBtn = el('button', { type: 'button', hidden: true, onclick: toggleMd }, 'Ekspor markdown');
   toolbar.insertBefore(mdBtn, worldBox);
   const mdHost = el('div');
+  // Impor Unlockable Skill dari note (tab Skill): Periksa dulu (ringkasan), baru Terapkan.
+  const unHost = el('div', { hidden: true });
+  const unBtn = el('button', { type: 'button', hidden: true, onclick: () => { unHost.hidden = !unHost.hidden; } }, 'Impor Unlockable Skill');
+  toolbar.insertBefore(unBtn, worldBox);
+  {
+    const link = el('input', { type: 'url', class: 'grow', placeholder: 'https://hackmd.io/…', 'aria-label': 'Link note Class Lists' });
+    const out = el('div', { class: 'small', 'aria-live': 'polite' });
+    const apply = el('button', { type: 'button', class: 'primary', disabled: true }, 'Terapkan');
+    const check = el('button', { type: 'button' }, 'Periksa');
+    const run = async (go) => {
+      check.disabled = apply.disabled = true;
+      const res = await send('unlockableImport', { link: link.value, apply: go });
+      check.disabled = false;
+      if (!res || !res.data) { out.replaceChildren(); return; }
+      const r = res.data;
+      const line = (label, arr) => (arr.length ? el('p', {}, el('b', {}, `${label} (${arr.length}): `), arr.join(', ')) : '');
+      out.replaceChildren(el('p', {}, go ? `${r.total} Unlockable Skill disimpan. Nama & isinya tetap hanya terlihat DM sampai diberikan atau dibuka.` : `${r.total} Unlockable Skill terbaca.`),
+        line('Baru', r.added), line('Tidak ada lagi di note', r.gone), line('Dilewati (versi Ex)', r.skipped), line('Perlu dicek', r.warnings));
+      apply.disabled = go;
+    };
+    link.addEventListener('input', () => { apply.disabled = true; });
+    check.addEventListener('click', () => run(false));
+    apply.addEventListener('click', () => run(true));
+    unHost.append(el('div', { class: 'card data-import' }, el('h3', {}, 'Impor Unlockable Skill'),
+      el('p', { class: 'small muted' }, 'Membaca bagian "Unlockable Skill" dari note Class Lists di HackMD. Setelah diterapkan, tab ExtraSkill di Sheet tidak dipakai lagi.'),
+      el('div', { class: 'un-row' }, link, check, apply), out));
+  }
   let mdOpen = false;
   const table = el('table', { class: 'data-table' });
   const more = el('button', { type: 'button', class: 'ghost', hidden: true, onclick: () => { shown += PAGE; draw(true); } }, 'Tampilkan lebih banyak');
-  host.replaceChildren(worldNote, toolbar, mdHost, importHost, formHost, el('div', { class: 'data-scroll' }, table), more);
+  host.replaceChildren(worldNote, toolbar, mdHost, unHost, importHost, formHost, el('div', { class: 'data-scroll' }, table), more);
 
   q.addEventListener('input', () => { shown = PAGE; draw(true); });
   filter.addEventListener('change', () => { shown = PAGE; draw(true); });
@@ -384,6 +411,9 @@ function createDataTab(host, send) {
   };
   const catOf = (x) => (DATA_KINDS[kind].cat ? DATA_KINDS[kind].cat(x) : x.category || '');
   const keyOf = (x) => (DATA_KINDS[kind].keyOf ? DATA_KINDS[kind].keyOf(x) : String(x.name ?? x.Nama ?? '').toLowerCase());
+
+  // Tempat mengubah isi skill yang di sini hanya dibaca
+  const editAt = (s) => (s.source === 'extra' ? 'note HackMD, lalu "Impor Unlockable Skill"' : state.classlist && state.classlist.owner === 'tracker' ? 'editor Class Lists (wiki → Class → Edit)' : 'note Class Lists (HackMD)');
 
   function exportCsv() {
     const d = DATA_KINDS[kind];
@@ -486,7 +516,7 @@ function createDataTab(host, send) {
     const cur = row ? (d.prep ? d.prep(row) : row) : d.blank;
     const readOnly = kind === 'skill' && cur.source !== 'manual'; // isi skill Class Lists / Extra Skill hanya dibaca
     const inputs = {};
-    const fields = fieldsOf(d).filter(([key, , , o = {}]) => !(readOnly && ['boosts', 'feats'].includes(key))
+    const fields = fieldsOf(d).filter(([key, , , o = {}]) => !(key === 'mp' && kind === 'skill' && state.rules.charge) && !(readOnly && ['boosts', 'feats'].includes(key))
       && !(o.onlyExtra && cur.source !== 'extra') && !(o.notExtra && cur.source === 'extra')).map(([key, label, type, opt = {}]) => {
       let input;
       const v = cur[key];
@@ -502,7 +532,7 @@ function createDataTab(host, send) {
           value: Array.isArray(v) ? v.join(', ') : v ?? '' });
       }
       inputs[key] = input;
-      if (readOnly && opt.content) { input.disabled = true; input.title = `Ubah di ${cur.source === 'extra' ? 'tab ExtraSkill Sheet' : state.classlist && state.classlist.owner === 'tracker' ? 'editor Class Lists (wiki → Class → Edit)' : 'note Class Lists (HackMD)'}`; }
+      if (readOnly && opt.content) { input.disabled = true; input.title = `Ubah di ${editAt(cur)}`; }
       if (opt.list && !input.disabled) {
         const wrapBox = el('span', { class: 'st-name grow' }, input);
         attachPicker(input, () => (typeof opt.list === 'function' ? opt.list(state) : opt.list).map((n) => ({ name: n }))); // dari common.js
@@ -581,7 +611,7 @@ function createDataTab(host, send) {
       kind === 'lore' ? el('span', { class: 'muted small' }, `Tulis {{lore:${row ? row.name : 'Nama'}}} di baris sendiri di note HackMD. Buka per karakter dari halaman wiki.`) : '',
       row && kind === 'item' ? el('span', { class: 'muted small' }, 'Ganti nama → inventori semua campaign di dunia ini ikut berganti.') : '',
       kind === 'skill' ? el('span', { class: 'muted small' }, readOnly
-        ? `Dari ${cur.sourceLabel}: isi skill diubah di ${cur.source === 'extra' ? 'tab ExtraSkill Sheet' : state.classlist && state.classlist.owner === 'tracker' ? 'editor Class Lists (wiki → Class → Edit)' : 'note Class Lists (HackMD)'}. Di sini hanya ${cur.source === 'extra' ? 'syarat level, tag & tampil di wiki' : 'syarat level, harga poin, bisa dipelajari & tag'}.${cur.missing ? ' Perhatian: skill ini sudah tidak ada di sumbernya.' : ''}`
+        ? `Dari ${cur.sourceLabel}: isi skill diubah di ${editAt(cur)}. Di sini hanya syarat level, harga poin, bisa dipelajari, tag${cur.source === 'extra' ? ' & tampil di wiki' : ''}.${cur.missing ? ' Perhatian: skill ini sudah tidak ada di sumbernya.' : ''}`
         : 'Class diisi = otomatis dimiliki semua karakter class itu. Kosong = skill umum (diberikan DM / dipelajari).') : ''),
     readOnly && (cur.boosts || cur.feats) ? el('div', { class: 'small muted data-ro' },
       cur.boosts ? el('p', {}, el('strong', {}, 'Boost: '), cur.boosts.split('\n').join(' · ')) : '',
@@ -618,7 +648,7 @@ function createDataTab(host, send) {
     const d = DATA_KINDS[kind];
     const w = state.campaign && state.campaign.world;
     worldNote.textContent = kind === 'skill'
-      ? `Skill dunia "${w ? w.name : '?'}". Skill Class Lists dibaca dari HackMD (tiap 30 menit); Extra Skill dari tab ExtraSkill Sheet (hanya DM).`
+      ? `Skill dunia "${w ? w.name : '?'}". Skill Class Lists ${state.classlist && state.classlist.owner === 'tracker' ? 'diedit di wiki → Class → Edit' : 'dibaca dari HackMD (tiap 30 menit)'}; Unlockable/Extra Skill lewat "Impor Unlockable Skill" (hanya DM).`
       : kind === 'wiki'
         ? `Wiki dunia "${w ? w.name : '?'}" — note HackMD yang tampil di menu Wiki semua campaign dunia ini (atau satu campaign saja). Isi note dibaca dari HackMD; note harus bisa dibaca lewat link.`
         : kind === 'lore'
@@ -632,6 +662,8 @@ function createDataTab(host, send) {
     const worlds = state.otherWorlds || [];
     worldBox.hidden = kind !== 'stat' || !worlds.length;
     mdBtn.hidden = kind !== 'bestiary' && kind !== 'skill';
+    unBtn.hidden = kind !== 'skill';
+    if (kind !== 'skill') unHost.hidden = true;
     mdBtn.textContent = kind === 'skill' ? 'Ekspor Class Lists' : 'Ekspor markdown';
     if (mdOpen) drawMd();
     const wsig = JSON.stringify(worlds);

@@ -66,7 +66,7 @@ function parseFeats(text) {
 function dataOut(r) {
   return {
     id: r.id, source: r.source, sourceLabel: SOURCE_LABEL[r.source], cls: r.cls, slot: r.slot, name: r.name, mp: r.mp, hp: r.hp,
-    desc: r.descr, level: r.level, missing: !!r.missing,
+    desc: r.descr, level: r.level, missing: !!r.missing, rawTier: r.tier, hpPct: r.hp_pct, hpMin: r.hp_min,
     boosts: q.boostsOf.all(r.id).map(boostLine).join('\n'),
     feats: q.featsOf.all(r.id).map(featLine).join('\n'),
     levelReq: r.level_req, learnable: !!r.learnable, learnClasses: splitList(r.learn_classes), learnCost: r.learn_cost,
@@ -77,7 +77,7 @@ function dataOut(r) {
 /** Semua skill dunia ini untuk tab Data. */
 function list(worldId) {
   const charge = skills.usesCharge(worldId); // Spell Charge: biaya = tier dari slot (Extra Skill: 1)
-  return skills.rowsFor(worldId).map(dataOut).map((s) => (charge ? { ...s, tier: skills.tierOf(s.slot) } : s));
+  return skills.rowsFor(worldId).map(dataOut).map((s) => (charge ? { ...s, tier: s.rawTier ?? skills.tierOf(s.slot) } : s));
 }
 
 // ===== Simpan =====
@@ -102,8 +102,8 @@ function trackerCols(worldId, v, cur) {
   }
   return {
     level_req: has('levelReq') ? int(v.levelReq, 1, 99, 'Syarat level', null) : cur?.level_req ?? null,
-    // Extra Skill tidak pernah bisa dipelajari (hanya diberikan DM).
-    learnable: cur?.source !== 'extra' && (has('learnable') ? bool(v.learnable, 'Bisa dipelajari', false) : !!cur?.learnable) ? 1 : 0,
+    // Extra/Unlockable Skill boleh juga (note: "Beli Pakai Point"); namanya baru terlihat pemain class itu setelah DM mencentangnya.
+    learnable: (has('learnable') ? bool(v.learnable, 'Bisa dipelajari', false) : !!cur?.learnable) ? 1 : 0,
     learn_classes: learnClasses,
     learn_cost: has('learnCost') ? int(v.learnCost, 0, 99, 'Harga poin', 1) : cur?.learn_cost ?? 1,
     tags: has('tags') ? cleanTags(Array.isArray(v.tags) ? v.tags.join(', ') : v.tags) : cur?.tags ?? '',
@@ -178,7 +178,7 @@ function slotIn(v) {
 function remove(worldId, id) {
   const r = rowIn(worldId, id);
   if (r.source !== 'manual' && !r.missing) {
-    throw new DefError(`Skill dari ${SOURCE_LABEL[r.source]} tidak bisa dihapus di sini; hapus di ${r.source === 'extra' ? 'tab ExtraSkill Sheet' : 'note Class Lists (HackMD)'}.`);
+    throw new DefError(`Skill dari ${SOURCE_LABEL[r.source]} tidak bisa dihapus di sini; hapus di ${r.source === 'extra' ? 'note Class Lists (Unlockable Skill) / tab ExtraSkill Sheet' : 'note Class Lists (HackMD)'}.`);
   }
   delSkill.run(r.id); // boost & feat ikut terhapus (ON DELETE CASCADE)
   skills.clearCache();

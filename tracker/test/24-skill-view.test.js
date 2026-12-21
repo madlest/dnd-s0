@@ -23,7 +23,9 @@ module.exports = async (t) => {
   const get = async (u) => (await fetch(`${BASE}${u}`, { headers: { cookie: pc } })).json();
   const treeHas = (tr) => JSON.stringify(tr).includes('extra-skill-terbuka');
   check('awal: tidak ada halaman Extra Skill di wiki', !treeHas(await get('/api/wiki')) && !(await get('/api/wiki-index')).pages.some((p) => p.id === 'extra-skill-terbuka'));
-  check('Extra Skill tidak bisa ditandai "bisa dipelajari"', (await dm.emit2('defSave', { kind: 'skill', id: ex.id, values: { learnable: true } })).ok && !D().skillDefs.find((s) => s.id === ex.id).learnable);
+  // Sejak "Unlockable Skill (Beli Pakai Point)": DM boleh menandainya; pemain class itu baru melihatnya setelah ditandai.
+  check('Extra Skill bisa ditandai "bisa dipelajari"', (await dm.emit2('defSave', { kind: 'skill', id: ex.id, values: { learnable: true } })).ok && D().skillDefs.find((s) => s.id === ex.id).learnable === true);
+  await dm.emit2('defSave', { kind: 'skill', id: ex.id, values: { learnable: false } });
   await dm.emit2('defSave', { kind: 'skill', id: ex.id, values: { wikiPublic: true } });
   check('DM menandai Tampilkan di wiki', D().skillDefs.find((s) => s.id === ex.id).wikiPublic === true);
   const tree = await get('/api/wiki');

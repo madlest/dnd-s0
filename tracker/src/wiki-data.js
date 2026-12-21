@@ -46,7 +46,7 @@ function slotShort(slot) {
   if (t) return `T${t[1]}`;
   return s.toUpperCase();
 }
-const costOf = (s) => [s.tier && `1 Charge T${s.tier}`, s.mp && `${s.mp} MP`, s.hp && `${s.hp} HP`].filter(Boolean).join(' + ');
+const costOf = (s) => [s.tier && `1 Charge T${s.tier}`, s.mp && `${s.mp} MP`, s.hp && `${s.hp} HP`, s.hpPct && `${s.hpPct}% HP`].filter(Boolean).join(' + ');
 
 /** Data class & skill dunia ini (hanya yang boleh dilihat semua orang). */
 function load(worldId) {

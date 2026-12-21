@@ -6,6 +6,7 @@ const { db, stmt, newUniqueCode, nextCharId, ensureDefaultEncounter, worldOf } =
 const skills = require('./skills');
 const skillEdit = require('./skill-edit');
 const charSkills = require('./char-skills');
+const charUpgrades = require('./char-upgrades');
 const sheet = require('./char-sheet');
 const bestiary = require('./bestiary');
 const wikiDb = require('./wiki-db');
@@ -62,7 +63,9 @@ function canEdit(user, charId) {
  * Spell Charge (skill.tier terisi): 1 Charge dari tier skill; dengan Uptier 1 Charge dari tier Uptier SAJA. Cantrip gratis.
  * TODO(rules): menunggu Vnan — apakah Uptier juga memakai Charge tier asal. MP = Class Lists format lama.
  */
-function castCost(skill, boost, times) {
+function castCost(skill, boost, times, ch) {
+  // Biaya % HP maksimum (Unlockable Skill): tanpa Charge. TODO(rules): dibulatkan ke atas.
+  if (skill.hpPct) return { mp: 0, tier: 0, hp: Math.max(skill.hpMin || 0, Math.ceil((ch.hp_max * skill.hpPct) / 100)), keepAlive: true };
   if (skill.tier != null) return { mp: 0, hp: skill.hp || 0, tier: boost ? skills.upTierOf(boost, skill.tier) : skill.tier };
   let mp = skill.mp || 0;
   if (boost) mp += boost.mp * (boost.repeatable ? times : 1);
@@ -77,6 +80,7 @@ function payCost(ch, cost) {
   if (cost.tier && ch[`charge${cost.tier}`] < 1) throw new ActionError(`Charge Tier ${cost.tier} habis.`);
   if (ch.mp < cost.mp) throw new ActionError(`MP tidak cukup (butuh ${cost.mp}, sisa ${ch.mp}).`);
   if (ch.hp < cost.hp) throw new ActionError(`HP tidak cukup untuk biaya HP (butuh ${cost.hp}, sisa ${ch.hp}).`);
+  if (cost.keepAlive && ch.hp <= cost.hp) throw new ActionError('Tidak bisa dipakai: HP akan menjadi 0.');
   return { hp: ch.hp - cost.hp, mp: ch.mp - cost.mp };
 }
 
@@ -105,7 +109,7 @@ function cast(user, p) {
     }
   }
 
-  const cost = castCost(skill, boost, times);
+  const cost = castCost(skill, boost, times, ch);
 
   return db.transaction(() => {
     const fresh = stmt.getChar.get(ch.id); // baca ulang di dalam transaksi
@@ -1346,6 +1350,42 @@ function skillLock(user, p) {
 }
 
 /**
+ * Upgrade skill satu karakter (char-upgrades.js). p = { charId, skillId, featKey: 'A'|'B'|null } · { charId, skillId, text } = tambah
+ * upgrade bebas · { charId, skillId, removeId } = hapus upgrade bebas.
+ */
+function skillUpgrade(user, p) {
+  requireDM(user);
+  const ch = charIn(user, p.charId);
+  const s = charSkills.ownedSkill(ch, p.skillId);
+  if (!s) throw new ActionError('Karakter ini tidak punya skill itu.');
+  let action; let text;
+  return db.transaction(() => {
+    if (p.removeId != null) {
+      const r = charUpgrades.q.one.get(Number(p.removeId), ch.id);
+      if (!r || r.kind !== 'custom' || r.skill_id !== s.id) throw new ActionError('Upgrade tidak ditemukan.');
+      charUpgrades.q.del.run(r.id);
+      action = 'Upgrade dilepas'; text = r.text;
+    } else if (p.text !== undefined) {
+      text = cleanText(p.text, 300, 'Isi upgrade');
+      if (charUpgrades.q.count.get(ch.id, s.id).n >= 10) throw new ActionError('Maksimal 10 upgrade per skill.');
+      charUpgrades.q.add.run(ch.id, s.id, 'custom', '', text);
+      action = 'Upgrade skill';
+    } else {
+      const key = p.featKey || null;
+      if (key === s.featKey) return ch.id;
+      const keys = charSkills.viewFor(ch).feats.filter((f) => f.skill === s.id).flatMap((f) => f.keys);
+      const hit = key && keys.find((k) => k.key === key);
+      if (key && !hit) throw new ActionError('Feat Key itu tidak ada di skill ini.');
+      charUpgrades.q.delFeat.run(ch.id, s.id);
+      if (key) charUpgrades.q.add.run(ch.id, s.id, 'feat', key, '');
+      action = key ? 'Feat aktif' : 'Feat dilepas'; text = key ? `Key ${key} ${hit.text}`.slice(0, 200) : `Key ${s.featKey}`;
+    }
+    stmt.insertLog.run(cid(user), ch.id, actorName(user), action, `${s.name}: ${text}`);
+    return ch.id;
+  })();
+}
+
+/**
  * DM mengubah level karakter. TODO(rules): HP/MP max tidak berubah otomatis (aturan naik level belum ada).
  * p = { charId, level } atau { charId, delta }
  */
@@ -1857,7 +1897,7 @@ module.exports = {
   encCreate, encEdit, encDelete, encAddChar, encAddEnemy, enemyMove, encRemovePart, encSetInitiative, encStart, encNext, encPrev, encEnd, encAction,
   turnEffectResolve,
   actionReport, reportResolve,
-  cast, adjust, rest, useItem, setItemQty,
+  cast, adjust, rest, skillUpgrade, useItem, setItemQty,
   enemyAdd, enemyAdjust, enemyEdit, enemyHide, enemyRemove, enemyStatSet, enemySkillUse, enemyDescUnlock, wikiUnlock,
   statusAdd, statusUpdate, statusRemove, statusBulk,
   campaignCreate, campaignEdit, dmCodeAdd, dmCodeRemove, worldGuest,

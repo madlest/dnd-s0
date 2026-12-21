@@ -30,7 +30,7 @@ const UNDOABLE = new Set([
   'charArchive', 'charRename', 'charClass', 'reportResolve',
   'encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encAddEnemy', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction', 'turnEffectResolve',
   'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillPoints', 'skillRequestResolve', 'skillRespec',
-  'loreUnlock', 'itemEvolve', 'statSet', 'rest', 'walletAdjust', 'walletRequestResolve',
+  'loreUnlock', 'itemEvolve', 'statSet', 'rest', 'skillUpgrade', 'walletAdjust', 'walletRequestResolve',
 ]);
 
 /** Nama aksi kalau aksi itu tidak menulis log. */
@@ -43,7 +43,7 @@ const LABEL = {
   skillLock: 'Kunci/buka skill', skillGrant: 'Beri skill', skillRevoke: 'Cabut skill', charLevel: 'Ubah level', skillPoints: 'Ubah skill point',
   skillRequestResolve: 'Permintaan skill', skillRespec: 'Respec skill', statSet: 'Ubah stat', walletAdjust: 'Ubah dompet',
   walletRequestResolve: 'Pengajuan uang', setItemQty: 'Ubah inventori', loreUnlock: 'Buka/kunci lore', itemEvolve: 'Evolusi item',
-  charArchive: 'Arsip karakter', charRename: 'Ubah nama', charClass: 'Ganti class', adjust: 'Ubah HP/MP/Charge', rest: 'Istirahat', cast: 'Cast', useItem: 'Pakai item', enemySkillUse: 'Skill musuh', enemyDescUnlock: 'Info musuh',
+  charArchive: 'Arsip karakter', charRename: 'Ubah nama', charClass: 'Ganti class', adjust: 'Ubah HP/MP/Charge', rest: 'Istirahat', skillUpgrade: 'Upgrade skill', cast: 'Cast', useItem: 'Pakai item', enemySkillUse: 'Skill musuh', enemyDescUnlock: 'Info musuh',
 };
 
 const CHARS = 'SELECT id FROM characters WHERE campaign_id = ?';
@@ -54,6 +54,7 @@ const PARTS = [
   ['inventory', `SELECT * FROM inventory WHERE char_id IN (${CHARS}) ORDER BY char_id, item`, 'char_id', 'c'],
   ['char_skills', `SELECT * FROM char_skills WHERE char_id IN (${CHARS}) ORDER BY id`, 'char_id', 'c'],
   ['char_skill_locks', `SELECT * FROM char_skill_locks WHERE char_id IN (${CHARS}) ORDER BY char_id, skill_id`, 'char_id', 'c'],
+  ['char_upgrades', `SELECT * FROM char_upgrades WHERE char_id IN (${CHARS}) ORDER BY id`, 'char_id', 'c'],
   ['skill_requests', 'SELECT * FROM skill_requests WHERE campaign_id = ? ORDER BY id', 'campaign_id', '#'],
   ['wallet_requests', 'SELECT * FROM wallet_requests WHERE campaign_id = ? ORDER BY id', 'campaign_id', '#'],
   ['unlocks', 'SELECT * FROM unlocks WHERE campaign_id = ? ORDER BY id', 'campaign_id', '#'],

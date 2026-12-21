@@ -7,6 +7,7 @@
 const { db, stmt, worldOf } = require('./db');
 const skills = require('./skills');
 const skillEdit = require('./skill-edit');
+const upgrades = require('./char-upgrades');
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS char_skills (
@@ -89,7 +90,8 @@ function viewFor(ch) {
   const b = skills.bundle(w);
   const meta = skills.metaOf(w); // id → { levelReq, learnable }
   const locks = new Map(q.locks.all(ch.id).map((r) => [r.skill_id, r.state]));
-  const byId = new Map([...b.skills, ...b.extraSkills.map((x) => ({ ...x, slot: 'Extra Skill', hp: 0, source: 'extra' }))].map((s) => [s.id, s]));
+  const byId = new Map([...b.skills, ...b.extraSkills.map((x) => ({ ...x, slot: x.passive ? 'Passive' : 'Extra Skill', hp: 0, source: 'extra' }))].map((s) => [s.id, s]));
+  const ups = upgrades.forChar(ch.id); // upgrade milik karakter ini saja
   const out = new Map();
   for (const s of b.skills) {
     if (s.cls === ch.class && !meta.get(s.id)?.learnable) out.set(s.id, { s, origin: 'class', costPaid: 0 });
@@ -106,6 +108,7 @@ function viewFor(ch) {
     return {
       id: s.id, cls: s.cls, slot: s.slot, name: s.name, tier: s.tier ?? null, mp: s.mp, hp: s.hp || 0, desc: s.desc, source: s.source, origin,
       costPaid, levelReq, locked, lockBy: !locked ? null : override === 'locked' ? 'dm' : 'level', lockOverride: override,
+      hpPct: s.hpPct ?? null, hpMin: s.hpMin ?? null, featKey: ups.get(s.id)?.featKey ?? null, upgrades: ups.get(s.id)?.custom ?? [],
     };
   }).sort((a, c) => (a.origin === 'class' ? 0 : 1) - (c.origin === 'class' ? 0 : 1) || slotRank(a.slot) - slotRank(c.slot));
   // Urutan pilihan pemain/DM (yang tidak tercantum tetap di belakang dengan urutan bawaan).
@@ -122,13 +125,13 @@ function viewFor(ch) {
     cls: b.classes[ch.class] || null,
     skills: list,
     boosts: b.boosts.filter((x) => ids.has(x.skill)),
-    feats: b.feats.filter((x) => ids.has(x.skill)),
+    feats: b.feats.filter((x) => ids.has(x.skill)).map((x) => ({ ...x, keys: upgrades.featKeys(x.effect) })),
   };
 }
 
 /**
  * Skill yang BISA DIPELAJARI karakter ini (mode "Pelajari skill"): ditandai DM "bisa dipelajari", belum dimiliki,
- * class pelajar kosong / berisi class karakter. Extra Skill tidak pernah ada di sini.
+ * class pelajar kosong / berisi class karakter.
  * Bisa dikirim ke pemain (bukan rahasia: DM sendiri yang menandainya).
  */
 function learnableFor(ch) {
@@ -140,10 +143,15 @@ function learnableFor(ch) {
     const m = meta.get(s.id);
     return m && m.learnable && !owned.has(s.id) && (!m.learnClasses.length || m.learnClasses.includes(ch.class));
   });
+  // Extra/Unlockable Skill: hanya yang DM centang "bisa dipelajari", untuk class-nya sendiri (atau class pelajar yang diisi DM).
+  for (const x of b.extraSkills) {
+    const m = meta.get(x.id);
+    if (m && m.learnable && !owned.has(x.id) && (m.learnClasses.length ? m.learnClasses.includes(ch.class) : x.cls === ch.class)) list.push({ ...x, slot: x.passive ? 'Passive' : 'Extra Skill', hp: 0 });
+  }
   return list.map((s) => {
     const m = meta.get(s.id);
     return {
-      id: s.id, cls: s.cls, slot: s.slot, name: s.name, tier: s.tier ?? null, mp: s.mp, hp: s.hp, desc: s.desc, cost: m.learnCost, levelReq: m.levelReq,
+      id: s.id, cls: s.cls, slot: s.slot, name: s.name, tier: s.tier ?? null, mp: s.mp, hp: s.hp, hpPct: s.hpPct ?? null, hpMin: s.hpMin ?? null, desc: s.desc, cost: m.learnCost, levelReq: m.levelReq,
       levelOk: m.levelReq == null || ch.level >= m.levelReq,
       boosts: b.boosts.filter((x) => x.skill === s.id).map((x) => (x.tier ? `(Tier ${x.tier}) ${x.effect}` : `(${x.repeatable ? 'Per ' : '+'}${x.mp} MP) ${x.effect}`)),
       feats: b.feats.filter((x) => x.skill === s.id).map((x) => `${x.level ? `Level ${x.level}: ` : ''}${x.effect}`),

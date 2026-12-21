@@ -106,7 +106,8 @@ async function logout() {
 }
 
 // Biaya cast di tampilan (hanya petunjuk; server tetap yang menentukan).
-function costOf(skill, boost, times) {
+function costOf(skill, boost, times, hpMax) {
+  if (skill.hpPct) return { mp: 0, tier: 0, hp: Math.max(skill.hpMin || 0, Math.ceil((hpMax * skill.hpPct) / 100)), keepAlive: true }; // % HP: tanpa Charge
   if (skill.tier != null) return { mp: 0, hp: skill.hp || 0, tier: boost ? boost.tier : skill.tier }; // Spell Charge
   let mp = skill.mp || 0;
   if (boost) mp += boost.mp * (boost.repeatable ? times : 1);
@@ -115,6 +116,7 @@ function costOf(skill, boost, times) {
 
 /** Biaya sebagai teks: "1 Charge T2 + 15 HP", "Gratis" (cantrip), atau "20 MP" (Class Lists format lama). */
 function costLabel(c) {
+  if (c.hpPct) return `${c.hpPct}% HP${c.hpMin ? ` (min. ${c.hpMin})` : ''}`;
   const main = c.tier != null ? (c.tier ? `1 Charge T${c.tier}` : '') : c.mp ? `${c.mp} MP` : '';
   return [main, c.hp && `${c.hp} HP`].filter(Boolean).join(' + ') || (c.tier != null ? 'Gratis' : '0 MP');
 }
@@ -765,14 +767,14 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     const extras = (ruleset.extraSkills || []).filter((x) => x.cls === ch.class);
     extraFold.hidden = !extras.length;
     extraFold.replaceChildren(
-      el('summary', { text: `Extra Skill — DM only (${extras.length})` }),
+      el('summary', { text: `Unlockable Skill — DM only (${extras.length})` }),
       el('div', { class: 'skills' }, extras.map((x) => {
         const has = owned.has(x.id);
         const short = x.level != null && ch.level < x.level;
         return el('div', { class: 'skill extra' },
           el('div', { class: 'head' },
             el('span', { class: 'title' }, el('span', { class: 'name', text: x.name }), x.level != null ? el('span', { class: 'tag', text: `Lv ${x.level}` }) : ''),
-            el('span', { class: 'cost', text: costLabel(x) }),
+            el('span', { class: 'cost', text: x.passive ? 'Pasif' : costLabel(x) }),
             has ? el('span', { class: 'tag owned', text: 'Dimiliki' })
               : el('button', { type: 'button', class: 'small', disabled: short || null, title: short ? `Butuh Level ${x.level}` : 'Berikan ke karakter ini',
                 onclick: () => send('skillGrant', { charId: ch.id, skillId: x.id }) }, 'Beri')),
@@ -781,8 +783,8 @@ function createCharCard(initial, ruleset, send, opts = {}) {
   }
 
   function skillRow(skill, mine = []) {
-    const boosts = ruleset.boosts.filter((b) => b.skill === skill.id);
-    const feats = ruleset.feats.filter((f) => f.skill === skill.id);
+    const boosts = view.boosts.filter((b) => b.skill === skill.id);
+    const feats = view.feats.filter((f) => f.skill === skill.id); // view = milik karakter (dengan pilihan Key), juga di kartu DM
     const isPassive = skill.slot === 'Passive';
     const pick = { boostId: '', times: 1 };
     const costEl = el('span', { class: 'cost' });
@@ -818,8 +820,20 @@ function createCharCard(initial, ruleset, send, opts = {}) {
 
     const featBox = feats.length ? el('details', { class: 'feat' },
       el('summary', { text: 'Feat' }),
-      feats.map((f) => el('p', { class: 'small', text: `${f.level ? `Level ${f.level}: ` : ''}${f.effect}` })),
+      feats.map((f) => (f.keys && f.keys.length > 1
+        ? el('div', { class: 'feat-keys small' }, f.level ? el('p', { class: 'muted' }, `Terbuka di Level ${f.level}`) : '',
+          f.keys.map((k) => el('p', { class: k.key === skill.featKey ? 'on' : '' }, el('b', {}, `Key ${k.key} `), k.text, k.key === skill.featKey ? el('span', { class: 'chip feat-on' }, 'Aktif') : '')))
+        : el('p', { class: 'small', text: `${f.level ? `Level ${f.level}: ` : ''}${f.effect}` }))),
     ) : el('span');
+
+    // Upgrade milik karakter ini: Feat Key yang aktif + upgrade bebas dari DM (selalu terlihat, tidak dilipat).
+    const custom = skill.upgrades || [];
+    const activeKey = skill.featKey ? feats.flatMap((f) => f.keys || []).find((k) => k.key === skill.featKey) : null;
+    const upBox = activeKey || custom.length ? el('div', { class: 'upgrades' }, el('div', { class: 'up-title' }, 'Upgrade'),
+      activeKey ? el('p', {}, el('b', {}, `Key ${activeKey.key} `), activeKey.text) : null,
+      custom.map((u) => el('p', { class: 'up-row' }, el('span', { class: 'grow' }, u.text),
+        opts.dm ? el('button', { type: 'button', class: 'ghost small', title: 'Hapus upgrade ini', 'aria-label': 'Hapus upgrade ini',
+          onclick: () => send('skillUpgrade', { charId: ch.id, skillId: skill.id, removeId: u.id }) }, icon('x')) : null))) : null;
 
     // Tombol cepat mekanik class yang disebut di skill ini (pemain menekan sesuai hasil di meja).
     const text = [skill.desc, ...boosts.map((b) => b.effect)].join(' ');
@@ -845,9 +859,10 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     const row = el('details', { class: `skill${isPassive ? ' passive' : ''}${skill.locked ? ' locked' : ''}` },
       el('summary', { class: 'head' },
         el('span', { class: 'title' },
-          el('span', { class: 'slot', text: shortSlot(skill.slot), title: skill.slot }),
-          el('span', { class: 'name' }, skill.name, originTag ? ' ' : '', originTag || ''), // tanda asal ikut turun baris bersama nama
-          boosts.length ? el('span', { class: 'has-boost', title: skill.tier != null ? 'Punya Uptier' : 'Punya Boost', text: skill.tier != null ? '+U' : '+B' }) : null),
+          el('span', { class: 'slot', text: skill.slot === 'Extra Skill' && skill.tier ? `T${skill.tier}` : shortSlot(skill.slot), title: skill.slot }),
+          el('span', { class: 'name' }, skill.name, originTag ? ' ' : '', originTag || '',
+            upBox ? [' ', el('span', { class: 'origin up', title: 'Skill ini punya upgrade' }, 'Upgrade')] : '',
+            boosts.length ? [' ', el('span', { class: 'has-boost', title: skill.tier != null ? 'Punya Uptier' : 'Punya Boost', text: skill.tier != null ? '+U' : '+B' })] : '')), // tanda ikut turun baris bersama nama
         costEl,
         ordering ? el('span', { class: 'move-box' },
           el('button', { type: 'button', class: 'ghost small', 'aria-label': `Naikkan ${skill.name}`, disabled: mine[0]?.id === skill.id || null,
@@ -857,26 +872,41 @@ function createCharCard(initial, ruleset, send, opts = {}) {
           : lockTag || (!isPassive && btn)),
       el('div', { class: 'skill-body' },
         skill.desc ? el('p', { text: skill.desc }) : null,
+        upBox,
         boostBox,
         mechQuick,
         feats.length ? featBox : null,
         skill.source === 'classlist' && skill.cls ? el('p', { class: 'wiki-ref-row' }, wikiRef('skill', skill.name, skill.cls)) : null,
+        opts.dm ? dmUpgradeTools(skill, feats) : null,
         opts.dm ? dmSkillTools(skill) : null),
     );
 
     function refresh() {
       if (isPassive) { costEl.textContent = 'Passive'; return; }
       const boost = boosts.find((b) => b.id === pick.boostId);
-      const cost = costOf(skill, boost, pick.times);
+      const cost = costOf(skill, boost, pick.times, ch.hp_max);
       costEl.title = costLabel(cost); // baris sempit di HP: "−1 T2", lengkapnya saat disorot
-      costEl.replaceChildren(cost.tier ? `−1 T${cost.tier}` : costLabel({ ...cost, hp: 0 }), cost.hp ? el('span', { class: 'hpc', text: ` + ${cost.hp} HP` }) : '');
+      costEl.replaceChildren(cost.tier ? `−1 T${cost.tier}` : skill.hpPct ? '' : costLabel({ ...cost, hp: 0 }), cost.hp ? el('span', { class: 'hpc', text: `${skill.hpPct ? '−' : ' + '}${cost.hp} HP` }) : '');
       const lackMp = cost.tier ? ch[`charge${cost.tier}`] < 1 : ch.mp < cost.mp;
-      const lackHp = ch.hp < cost.hp;
+      const lackHp = ch.hp < cost.hp || (cost.keepAlive && ch.hp <= cost.hp);
       btn.disabled = lackMp || lackHp;
       btn.textContent = lackMp ? (cost.tier ? 'Charge habis' : 'MP kurang') : lackHp ? 'HP kurang' : 'Cast';
     }
     skillRows.push(refresh);
     return row;
+  }
+
+  /** DM: pilih Feat Key yang aktif & tambah upgrade bebas untuk karakter ini. */
+  function dmUpgradeTools(skill, feats) {
+    if (!skill.upgrades) return null; // bukan skill milik karakter
+    const up = (p) => send('skillUpgrade', { charId: ch.id, skillId: skill.id, ...p });
+    const keys = feats.flatMap((f) => f.keys || []);
+    const input = el('input', { type: 'text', maxlength: 300, placeholder: 'Upgrade lain, mis. +1d6 damage', 'aria-label': `Upgrade untuk ${skill.name}`, class: 'grow' });
+    return el('div', { class: 'up-tools' },
+      keys.length ? el('div', { class: 'row' }, el('span', { class: 'muted small' }, 'Feat aktif:'),
+        [null, ...keys.map((k) => k.key)].map((k) => el('button', { type: 'button', class: 'small', 'aria-pressed': String(k === (skill.featKey || null)), onclick: () => up({ featKey: k }) }, k ? `Key ${k}` : 'Tidak ada'))) : null,
+      el('form', { class: 'row', onsubmit: async (e) => { e.preventDefault(); if (input.value.trim() && await up({ text: input.value })) input.value = ''; } }, input,
+        el('button', { type: 'submit', class: 'small' }, '+ Upgrade')));
   }
 
   /** Kontrol DM di dalam skill: kunci / buka untuk karakter ini, cabut skill pemberian DM. */

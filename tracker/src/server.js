@@ -7,6 +7,7 @@ const { Server } = require('socket.io');
 const rules = require('./rules');
 const skillEdit = require('./skill-edit');
 const charSkills = require('./char-skills');
+const unlockable = require('./unlockable');
 const sheet = require('./char-sheet');
 const bestiary = require('./bestiary');
 const { DATA_DIR, db, stmt, login, whoIs, logout, pruneSessions, SESSION_DAYS, seedIfEmpty, seedInventoryIfEmpty, ensureDefaultEncounter, firstCampaignId, worldOf, adminCodeJustCreated } = require('./db');
@@ -727,7 +728,7 @@ io.on('connection', (socket) => {
     };
   }
 
-  for (const ev of ['cast', 'adjust', 'rest', 'useItem', 'setItemQty', 'enemyAdd', 'enemyAdjust', 'enemyEdit', 'enemyHide', 'enemyRemove',
+  for (const ev of ['cast', 'adjust', 'rest', 'skillUpgrade', 'useItem', 'setItemQty', 'enemyAdd', 'enemyAdjust', 'enemyEdit', 'enemyHide', 'enemyRemove',
     'statusAdd', 'statusUpdate', 'statusRemove', 'statusBulk', 'charAdd', 'charArchive', 'charDelete', 'charSetDmPlayed', 'charCodeRenew',
     'actionReport', 'reportResolve', 'enemyMove', 'logRemove',
     'campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'worldGuest', 'defSave', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillOrder', 'skillPoints', 'skillRequest', 'skillRequestCancel', 'skillRequestResolve', 'skillRespec', 'loreUnlock', 'itemEvolve',
@@ -799,6 +800,24 @@ io.on('connection', (socket) => {
     // Note asli hanya untuk dunia yang class-nya dari note Class Lists (sementara: dunia pertama).
     const raw = classList && skills.ruleWorld(worldId) === skills.firstWorldId() ? classList.rawText() : null;
     reply({ ok: true, data: { note: raw ? classListExport.noteWithoutExtra(raw) : null, db: classListExport.fromDatabase(worldId) } });
+  });
+
+  // DM: impor Unlockable Skill dari note (unlockable.js). apply = false → hanya ringkasan.
+  socket.on('unlockableImport', async (payload, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const dmNow = () => { const u = whoIs(socket.data.token); return u && u.role === 'DM' && !socket.data.viewOnly && !socket.data.as ? u : null; };
+    const current = dmNow();
+    if (!current) return reply({ error: 'Hanya DM yang boleh melakukan ini.' });
+    try {
+      const p = payload && typeof payload === 'object' ? payload : {};
+      const data = await unlockable.run(defs.worldOfCampaign(current.campaign_id), p, 'Impor Unlockable Skill');
+      reply({ ok: true, data });
+      if (data.applied) broadcastAll();
+    } catch (err) {
+      if (err instanceof unlockable.UnlockError) return reply({ error: err.message });
+      console.error(err);
+      reply({ error: 'Terjadi kesalahan di server.' });
+    }
   });
 
   // DM: ambil ulang Class Lists & isi wiki sekarang (tanpa menunggu jadwal).

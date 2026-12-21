@@ -95,6 +95,7 @@ const SAMPLE = {
 // Di sini hanya: data mentah terakhir dari Sheet (getRaw, untuk membandingkan & isi awal item/status lama),
 // daftar wiki, dan penerus ke database.
 const skills = require('./skills');
+const unlockable = require('./unlockable'); // Unlockable Skill dari note → tab ExtraSkill Sheet tidak dipakai lagi
 
 let currentRaw = { classes: CLASSES, ...SAMPLE };
 let classListActive = false; // Class Lists (HackMD) sedang dipakai → tab Class/Skill/Boost/Feat Sheet diabaikan
@@ -108,7 +109,7 @@ function setRules(raw) {
   // Hanya bagian yang berubah yang ditulis (mis. ganti daftar wiki tidak menyentuh tabel skill).
   const changed = (f) => JSON.stringify(f(raw)) !== JSON.stringify(f(prev)) || !writtenOnce;
   if (!classListActive && raw.classes && raw.classes.length && changed(classPart)) skills.importClassList(skills.firstWorldId(), classPart(raw), { actor: 'Sheet' });
-  if (raw.extraSkills && changed((r) => r.extraSkills)) skills.importExtra(skills.firstWorldId(), raw.extraSkills);
+  if (raw.extraSkills && !unlockable.owned() && changed((r) => r.extraSkills)) skills.importExtra(skills.firstWorldId(), raw.extraSkills);
   writtenOnce = true;
 }
 let writtenOnce = false; // setRules pertama selalu menulis (data mentah awal = contoh, belum tentu ada di database)
@@ -123,7 +124,7 @@ function setClassListOverride(data) {
 function seedSample() {
   const w = skills.firstWorldId();
   if (!classListActive && !skills.hasClassData(w)) skills.importClassList(w, classPart(currentRaw));
-  if (!skills.bundle(w).extraSkills.length) skills.importExtra(w, currentRaw.extraSkills || []);
+  if (!unlockable.owned() && !skills.bundle(w).extraSkills.length) skills.importExtra(w, currentRaw.extraSkills || []);
 }
 
 /** Class (nama persis) di dunia ini (kosong = dunia pertama). */

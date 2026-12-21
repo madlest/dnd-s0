@@ -83,6 +83,8 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 
 - **:ic-pencil: Ubah nama** (di samping nama di kartu karakter): ganti nama karakter dan nama pemain. Kode login, inventori, dan giliran tidak berubah. Kalau ada dua karakter bernama sama di wiki, namanya otomatis diberi nama campaign dalam kurung, dan halamannya saling menautkan.
 - **Ganti class**: klik nama class di kartu, pilih class baru, baca ringkasannya, lalu **Ganti class**. HP/MP maksimum memakai angka class baru, skill bawaan ikut berganti, status khusus class lama dilepas, skill yang dipelajari dilepas dan poinnya kembali (bisa dicentang supaya tetap dimiliki). Skill pemberian DM tetap.
+- **Upgrade skill**: buka skill di kartu, pilih **Feat aktif** (Key A / Key B) atau tulis upgrade lain lalu **+ Upgrade**. Hanya berlaku untuk karakter itu; pemain melihatnya di skill-nya.
+- **Unlockable Skill**: tab Data → Skill → **Impor Unlockable Skill** (link note). Berikan lewat kartu karakter, atau centang **Bisa dipelajari** + harga supaya pemain class itu bisa membelinya dengan skill point.
 - **Ganti kode** (kartu karakter, klik dua kali): kalau kode pemain bocor. Kode lama langsung tidak berlaku dan semua perangkat yang memakainya keluar; kode baru tampil di kartu.
 - **:ic-arrow-back-up: Batalkan** (kolom log): membatalkan aksi DM terakhir (damage, status, item, giliran, dompet, …). Hanya satu tingkat, dan tidak bisa kalau sesudahnya ada perubahan lain (mis. pemain Cast). Data tab Data, kode login, dan tambah/hapus karakter tidak termasuk.
 - **Ringkasan sesi** (kolom log): log sesi terakhir dalam bentuk markdown untuk note Session di HackMD. "Versi untuk pemain" tanpa HP & aksi musuh.
