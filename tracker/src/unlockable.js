@@ -5,11 +5,12 @@
 // note lain ke Class Lists tracker (mergeText). Setelah tersimpan, sumbernya = Class Lists (kv extra_owner = 'note'): tab
 // ExtraSkill Sheet tidak dipakai lagi supaya tidak saling menimpa. Skill dikenali dari Class + Nama → yang sudah dimiliki karakter tetap menempel.
 // Format: di bawah "### Unlockable Skill", ":::spoiler Level N", baris "* Nama (biaya) : deskripsi".
+// Versi upgrade ditulis di bagian sendiri, "### Upgraded Skill" (format sama); yang masih tercampur di Unlockable Skill tetap terbaca.
 // biaya: Tier 1–3 · Gratis · Pasif · "25% HP, min. 10 HP". Versi "… Ex" menempel di skill dasarnya (x.ex, kolom ex_json) →
 // penanda "Upgradable" di wiki, kartu, dan tab Data yang membuka isinya. Diambil per karakter lewat actions.skillUpgrade (butuh skill dasarnya).
 const { db } = require('./db');
 const { plain } = require('./classlist');
-const { isSpoilerHead, hasSpoilerHead } = require('./spoiler-head');
+const { isSpoilerHead, isUpgradeHead, hasSpoilerHead } = require('./spoiler-head');
 
 db.exec('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
 const kvGet = db.prepare("SELECT value FROM kv WHERE key = 'extra_owner'");
@@ -37,13 +38,13 @@ function readCost(text) {
 function parse(markdown) {
   const lines = String(markdown).replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, '')).split(/\r?\n/);
   const list = []; const warnings = []; const exes = [];
-  let group = false; let cls = null; let on = false; let level = null;
+  let group = false; let cls = null; let on = false; let up = false; let level = null;
   lines.forEach((line, n) => {
     const h = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
     if (h) {
       if (h[1].length === 1) { group = /^(melee|ranged|extra)$/i.test(h[2].trim()); cls = null; }
       if (h[1].length === 2) cls = group ? h[2].split('//')[0].trim() : null;
-      if (h[1].length <= 3) { on = h[1].length === 3 && !!cls && isSpoilerHead(h[2]); level = null; }
+      if (h[1].length <= 3) { on = h[1].length === 3 && !!cls && isSpoilerHead(h[2]); up = on && isUpgradeHead(h[2]); level = null; }
       return;
     }
     if (!on) return;
@@ -52,9 +53,10 @@ function parse(markdown) {
     if (!/^\s*[*-]\s+\S/.test(line)) return;
     const m = /^\s*[*-]\s+(.+?)\s*\(([^()]*)\)\s*[*_]*\s*:\s*(.*)$/.exec(line);
     // "Nama\*" / "Nama \*Ex" = tanda upgradable penulis note (2026-12-26), bukan bagian nama.
-    const name = m && plain(m[1].replace(/\\([*_])/g, ' ')).replace(/[*_\\]/g, '').replace(/\s+/g, ' ').trim();
+    let name = m && plain(m[1].replace(/\\([*_])/g, ' ')).replace(/[*_\\]/g, '').replace(/\s+/g, ' ').trim();
     const cost = m && readCost(m[2]);
     if (!cost || !name) { warnings.push(`baris ${n + 1}: ${cls}: tidak terbaca "${plain(line).slice(0, 60)}"`); return; }
+    if (up && !/\sEx$/i.test(name)) name += ' Ex'; // di bagian Upgraded Skill akhiran "Ex" boleh tidak ditulis
     const isEx = /\sEx$/i.test(name);
     if ((isEx ? exes : list).some((x) => x.cls === cls && x.name.toLowerCase() === name.toLowerCase())) { warnings.push(`baris ${n + 1}: ${cls}/${name} dobel, dilewati`); return; }
     if (cost.unsure) warnings.push(`baris ${n + 1}: ${cls}/${name}: "${m[2].trim()}" tanpa tier, dianggap Tier ${cost.tier}`);
@@ -91,14 +93,18 @@ function outline(text) {
 }
 
 /**
- * Salin bagian Unlockable Skill dari `note` ke teks Class Lists `text`: bagian lama class itu diganti, letaknya sesudah Base Skills
+ * Salin bagian Unlockable Skill & Upgraded Skill dari `note` ke teks Class Lists `text`: bagian lama class itu diganti, letaknya sesudah Base Skills
  * (sebelum ### berikutnya). Bagian lain tidak disentuh.
  */
 function mergeText(text, note) {
   const take = new Map(); // nama class (huruf kecil) → baris bagian Unlockable di note
   let on = null;
   for (const r of outline(note)) {
-    if (r.h && r.h <= 3) { on = r.h === 3 && r.cls && isSpoilerHead(r.title) ? r.cls.toLowerCase() : null; if (on) take.set(on, ['### Unlockable Skill']); else continue; continue; }
+    if (r.h && r.h <= 3) {
+      on = r.h === 3 && r.cls && isSpoilerHead(r.title) ? r.cls.toLowerCase() : null;
+      if (on) take.set(on, [...(take.has(on) ? [...take.get(on), ''] : []), isUpgradeHead(r.title) ? '### Upgraded Skill' : '### Unlockable Skill']);
+      continue;
+    }
     if (on) take.get(on).push(r.line);
   }
   const trim = (rows) => { while (rows.length && /^\s*(-{3,})?\s*$/.test(rows[rows.length - 1])) rows.pop(); return rows; };
@@ -181,7 +187,8 @@ async function run(worldId, p, actor, { classList = null, author = '' } = {}) {
   let merged = null;
   if (p.apply) {
     if (classList && classList.owned()) {
-      merged = mergeText(classList.doc().text, text);
+      const cd = require('./class-docs');
+      merged = cd.compose(cd.split(mergeText(classList.doc().text, text), classList.docs()).map((d) => ({ ...d, body: cd.upgradesApart(d.body) }))).text; // versi upgrade di note lama masih tercampur
       // Diperiksa dulu: yang terbaca dari teks gabungan harus sama banyaknya dengan yang di note.
       if (parse(merged).list.length < list.length) throw new UnlockError('Bagian Unlockable Skill tidak bisa disisipkan ke Class Lists tracker (nama class di note berbeda?).');
       classList.saveText(merged, { base: classList.version(), author, note: 'Impor Unlockable Skill', force: true });

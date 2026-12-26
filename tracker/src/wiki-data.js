@@ -307,7 +307,7 @@ function upgradeRules(d, worldId, toc) {
   const out = ['<h2 id="h-Skill-Upgradable">Aturan Skill Upgradable</h2><ul class="ex-rules">',
     '<li><b>Base Skills</b>: skill bawaan class, otomatis dimiliki.</li>',
     '<li><b>Unlockable Skill</b>: skill tambahan yang bisa diambil mulai level yang tertulis.</li>',
-    `<li><b>Upgradable</b> (${exStar()}): Unlockable Skill yang punya versi upgrade, namanya berakhiran <b>Ex</b>.</li>`,
+    `<li><b>Upgradable</b> (${exStar()}): Unlockable Skill yang punya versi upgrade. Versi upgrade-nya ada di bagian <b>Upgraded Skill</b> halaman class, namanya berakhiran <b>Ex</b>.</li>`,
     '<li>Versi Ex hanya bisa diambil kalau <b>skill dasarnya sudah dimiliki</b> dan <b>level karakter cukup</b>. Tidak mengambil skill dasarnya = tidak bisa mengambil versi Ex-nya.</li>',
     '<li>Kalau skill dasarnya dilepas, versi Ex ikut lepas.</li>',
     '<li>Versi Ex dipasang oleh DM di kartu karakter.</li></ul>'];
@@ -408,7 +408,7 @@ function classPage(c, d, md, ctx) {
     const title = nl < 0 ? sec : sec.slice(0, nl);
     const body = nl < 0 ? '' : sec.slice(nl + 1);
     if (isSpoilerHead(title)) continue; // sumbernya database (extraSection), jangan tampil dobel
-    info.push(`<div class="ent-rel"><small>${esc(title)}${/^(senjata|item)$/i.test(title.trim()) ? ' awal' : ''}</small>${md(body)}</div>`);
+    info.push(`<div class="ent-rel"><small>${esc(title.replace(/^(senjata|item)(?:\s+awal)?$/i, '$1 awal'))}</small>${md(body)}</div>`);
   }
   const chars = (ctx.chars || []).filter((p) => p.char && p.char.class === c.name);
   if (chars.length) info.push(`<div class="ent-rel"><small>Karakter</small><p>${chars.map((p) => `<a href="#${encodeURIComponent(p.id)}">${esc(p.title)}</a>`).join(' · ')}</p></div>`);
@@ -429,20 +429,28 @@ const exStar = (href) => (href
 /** Alamat skill di halaman class-nya (tanpa /wiki). */
 const skillHref = (cls, name) => `#${CLASS_PREFIX}${slugOf(cls)}/${encodeURIComponent(hid(name))}`;
 
-/** Bagian "Unlockable Skill" halaman class; versi upgrade (Ex) = kartu sendiri di urutan levelnya. */
+/** Bagian "Unlockable Skill" halaman class + bagian "Upgraded Skill" (versi Ex, urut level). */
 function extraSection(c, md, ctx, toc) {
   const list = skills.extrasOf(ctx.worldId, c.name);
   if (!list.length) return [];
   const out = ['<h2 id="h-Unlockable-Skill">Unlockable Skill</h2>'];
   toc.push({ level: 2, text: 'Unlockable Skill', id: 'Unlockable-Skill' });
-  if (list.some((x) => x.ex)) out.push(`<p class="ex-legend muted">${exStar()} = Upgradable (klik penandanya untuk melihat versi upgrade; hanya bisa diambil kalau skill dasarnya sudah dimiliki dan level cukup · <a href="#${CLASS_INDEX}/Skill-Upgradable">aturannya</a>)</p>`);
-  for (const x of withUpgrades(list)) {
+  if (list.some((x) => x.ex)) out.push(`<p class="ex-legend muted">${exStar()} = Upgradable (klik penandanya untuk melihat versi upgrade di bagian Upgraded Skill)</p>`);
+  const put = (x) => {
     toc.push({ level: 3, text: x.name, id: hid(x.name) });
     const cost = costOf(x);
     const body = x.descMd ? md(x.descMd) : x.desc ? `<p>${md.plain(x.desc)}</p>` : '';
     out.push(`<section class="ent-skill ent-extra"><div class="ent-skill-h"><span class="slot">${x.base ? 'UPGRADE' : x.passive ? 'PASIF' : 'UNLOCK'}</span><h3 id="h-${esc(hid(x.name))}">${esc(x.name)}${x.ex ? ` ${exStar(skillHref(c.name, x.ex.name))}` : ''}</h3>`
       + `${x.level ? `<span class="ent-chip">Level ${esc(x.level)}</span>` : ''}${x.base ? `<a class="ent-chip" href="${skillHref(c.name, x.base)}">butuh ${esc(x.base)}</a>` : ''}${cost ? `<span class="cost">${esc(cost)}</span>` : ''}</div>`
       + `<div class="ent-skill-body">${body}</div></section>`);
+  };
+  list.forEach(put);
+  const ups = withUpgrades(list).filter((x) => x.base);
+  if (ups.length) {
+    out.push('<h2 id="h-Upgraded-Skill">Upgraded Skill</h2>',
+      `<p class="ex-legend muted">Versi upgrade dari Unlockable Skill. Hanya bisa diambil kalau skill dasarnya sudah dimiliki dan level cukup · <a href="#${CLASS_INDEX}/Skill-Upgradable">aturannya</a></p>`);
+    toc.push({ level: 2, text: 'Upgraded Skill', id: 'Upgraded-Skill' });
+    ups.forEach(put);
   }
   return out;
 }

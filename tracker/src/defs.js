@@ -627,7 +627,7 @@ function exportRows(kind, worldId) {
 
 module.exports = {
   items, playerItems, setLoreUnlocked, unlocksOf, statuses, getItem, getStatus, worldOfCampaign, importLegacy,
-  save, remove, importRows, exportRows, parseEffects, parseTurnEffect, ITEM_HEADERS, STATUS_HEADERS, DefError, statusGroup, NO_LIMIT, DOT_MAX, STACKS, stackOf, stackTypeOf,
+  save, remove, importRows, exportRows, currencyWords, parseEffects, parseTurnEffect, ITEM_HEADERS, STATUS_HEADERS, DefError, statusGroup, NO_LIMIT, DOT_MAX, STACKS, stackOf, stackTypeOf,
   // Pemeriksa isian, dipakai juga oleh skill-edit.js
   check: { txt, int, bool, cleanTags, pickCols, splitList, visibility },
 };

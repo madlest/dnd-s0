@@ -32,18 +32,22 @@ const signed = (n) => (n >= 0 ? `+${n}` : String(n));
 const cell = (v) => String(v).replace(/\|/g, '\\|');
 const costText = (s) => (s.slot === 'Passive' ? 'Passive' : [s.mp && `${s.mp} MP`, s.hp && `${s.hp} HP`].filter(Boolean).join(' + ') || '0 MP');
 
-/** "### Unlockable Skill" satu class, format yang dibaca unlockable.js (per level; versi upgrade "… Ex" di level-nya sendiri). */
+/** "### Unlockable Skill" + "### Upgraded Skill" (versi "… Ex") satu class, format yang dibaca unlockable.js (per level). */
 function unlockableSection(w, cls, charge) {
   const rows = skills.q.skillsOf.all(w, 'extra').filter((s) => !s.missing && s.cls === cls)
     .map((s) => ({ name: s.name, level: s.level, passive: s.slot === 'Passive', tier: s.tier, mp: s.mp, hpPct: s.hp_pct, hpMin: s.hp_min, desc: s.descr_md || s.descr, ex: skills.exOf(s) }));
   if (!rows.length) return [];
-  const all = rows.flatMap((x) => [x, ...(x.ex ? [{ ...x.ex, desc: x.ex.descMd || x.ex.desc }] : [])]);
+  const ups = rows.filter((x) => x.ex).map((x) => ({ ...x.ex, desc: x.ex.descMd || x.ex.desc }));
   const cost = (x) => (x.passive ? 'Pasif' : x.hpPct ? `${x.hpPct}% HP${x.hpMin ? `, min. ${x.hpMin} HP` : ''}` : charge && (x.tier ?? 1) ? `Tier ${x.tier ?? 1}` : !charge && x.mp ? `${x.mp} MP` : 'Gratis');
-  const out = ['### Unlockable Skill', ''];
-  for (const level of [...new Set(all.map((x) => x.level ?? null))].sort((a, b) => (a ?? 0) - (b ?? 0))) {
-    out.push(`:::spoiler ${level == null ? 'Tanpa level' : `Level ${level}`}`);
-    for (const x of all.filter((y) => (y.level ?? null) === level)) out.push(`* ${x.name} (${cost(x)}) : ${String(x.desc || '').replace(/\s*\r?\n\s*/g, ' ')}`);
-    out.push(':::', '');
+  const out = [];
+  for (const [head, all] of [['Unlockable Skill', rows], ['Upgraded Skill', ups]]) {
+    if (!all.length) continue;
+    out.push(`### ${head}`, '');
+    for (const level of [...new Set(all.map((x) => x.level ?? null))].sort((a, b) => (a ?? 0) - (b ?? 0))) {
+      out.push(`:::spoiler ${level == null ? 'Tanpa level' : `Level ${level}`}`);
+      for (const x of all.filter((y) => (y.level ?? null) === level)) out.push(`* ${x.name} (${cost(x)}) : ${String(x.desc || '').replace(/\s*\r?\n\s*/g, ' ')}`);
+      out.push(':::', '');
+    }
   }
   return out;
 }

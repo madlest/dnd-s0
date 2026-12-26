@@ -3,6 +3,7 @@
 // Bentuk dokumen: { id, group, title, body }; id tetap walau judul berubah ('aturan', 'c1', 'c2', …);
 // title = "Warrior // Petarung"; body = isi di bawah judul class (### Stats, ### Base Skills, …).
 // Modul ini hanya mengolah teks; penyimpanan & pemeriksaan di classlist-source.js.
+const { isSpoilerHead, isUpgradeHead } = require('./spoiler-head');
 const RULES_ID = 'aturan';
 const GROUPS = ['Melee', 'Ranged', 'Extra'];
 const groupOf = (t) => GROUPS.find((g) => g.toLowerCase() === String(t).trim().toLowerCase()) || null;
@@ -108,6 +109,100 @@ function problem(doc) {
   return null;
 }
 
+const KIT = /^(senjata|item)(?:\s+awal)?$/i;
+/**
+ * "### Senjata" & "### Item" dipindah ke tepat di bawah Stats dan ditulis "Senjata Awal" / "Item Awal" (permintaan pemilik repo:
+ * dulu di paling bawah, sesudah semua skill, jadi sulit ditemukan editor). Isi bagian lain tidak berubah.
+ */
+function kitFirst(body) {
+  const lines = String(body ?? '').split('\n');
+  const masked = maskHidden(lines);
+  const parts = [{ title: null, rows: [] }];
+  lines.forEach((line, i) => {
+    const m = !masked[i] && /^###\s+(.+?)\s*#*\s*$/.exec(line);
+    if (m) parts.push({ title: m[1], rows: [] });
+    parts[parts.length - 1].rows.push(line);
+  });
+  const kit = parts.filter((p) => p.title && KIT.test(p.title));
+  const stats = parts.findIndex((p) => p.title && /^stats$/i.test(p.title));
+  if (!kit.length || stats < 0) return body;
+  const text = (p) => trimBody(p.rows.join('\n'));
+  const moved = kit.map((p) => text(p).replace(/^###.*/, `### ${/^senjata/i.test(p.title) ? 'Senjata' : 'Item'} Awal`));
+  const rest = parts.slice(stats + 1).filter((p) => !kit.includes(p)).map((p) => p.rows.join('\n')).join('\n');
+  const head = [...parts.slice(0, stats).filter((p) => !kit.includes(p)).map((p) => p.rows.join('\n')), text(parts[stats])].join('\n');
+  return trimBody([head, ...moved, rest.replace(/^\s*\n/, '')].join('\n\n'));
+}
+const isExLine = (line) => {
+  const m = /^\s*[*-]\s+(.+?)\s*\([^()]*\)\s*[*_]*\s*:/.exec(line);
+  return !!m && /\sEx$/i.test(m[1].replace(/\\/g, ' ').replace(/[*_=+~]/g, '').trim());
+};
+/**
+ * Versi upgrade ("… Ex") di "### Unlockable Skill" dipindah ke bagian sendiri "### Upgraded Skill" tepat di bawahnya, tetap per level.
+ * Kotak level yang jadi kosong dibuang. Sudah ada bagian Upgraded Skill = ditambahkan ke situ.
+ */
+function upgradesApart(body) {
+  const lines = String(body ?? '').split('\n');
+  const masked = maskHidden(lines);
+  const head = (i) => (masked[i] ? null : /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(lines[i]));
+  const levels = new Map(); // judul kotak → baris yang dipindah
+  const drop = new Set();
+  let on = false; let box = null; let last = -1; let upAt = -1;
+  const closeBox = (at) => { // kotak yang isinya habis dipindah ikut dibuang
+    if (box && box.moved && !lines.slice(box.at + 1, at).some((l, k) => l.trim() && !drop.has(box.at + 1 + k))) for (let n = box.at; n <= at; n++) drop.add(n);
+    box = null;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const h = head(i);
+    if (h && h[1].length <= 3) {
+      const mine = isSpoilerHead(h[2]);
+      if (mine && isUpgradeHead(h[2])) upAt = i;
+      on = mine && !isUpgradeHead(h[2]); box = null;
+      if (on) last = i;
+      continue;
+    }
+    if (!on || masked[i]) continue;
+    const open = /^:::\s*spoiler\s*(.*)$/i.exec(lines[i].trim());
+    if (open) box = { at: i, title: open[1].trim(), moved: false };
+    else if (/^:::\s*$/.test(lines[i].trim())) closeBox(i);
+    else if (isExLine(lines[i])) {
+      const t = box ? box.title : '';
+      if (!levels.has(t)) levels.set(t, []);
+      do { levels.get(t).push(lines[i]); drop.add(i); i++; } while (i < lines.length && /^\s+\S/.test(lines[i])); // + baris lanjutannya
+      i--;
+      if (box) box.moved = true;
+    }
+    if (lines[i].trim()) last = i;
+  }
+  if (!levels.size) return body;
+  const rows = [...levels].flatMap(([t, l]) => (t ? [`:::spoiler ${t}`, ...l, ':::'] : l));
+  const out = [];
+  const end = upAt >= 0 ? upAt : endOf(lines, head, last);
+  lines.forEach((line, i) => {
+    if (!drop.has(i)) out.push(line);
+    if (i !== end) return;
+    if (upAt < 0) { while (out.length && /^\s*(-{3,})?\s*$/.test(out[out.length - 1])) out.pop(); out.push('', '### Upgraded Skill'); }
+    out.push('', ...rows, '');
+  });
+  return trimBody(out.join('\n').replace(/\n{4,}/g, '\n\n\n'));
+}
+/** Baris terakhir sebuah bagian: sampai sebelum judul #–### berikutnya (termasuk komentar di ujungnya). */
+function endOf(lines, head, from) {
+  for (let i = from + 1; i < lines.length; i++) { const h = head(i); if (h && h[1].length <= 3) return i - 1; }
+  return lines.length - 1;
+}
+/** Baris di dalam blok kode atau komentar → true (judul di sana bukan judul). */
+function maskHidden(lines) {
+  let fence = false; let comment = false;
+  return lines.map((line) => {
+    if (!comment && /^\s*(```|~~~)/.test(line)) { fence = !fence; return true; }
+    if (fence) return true;
+    const was = comment;
+    const open = line.lastIndexOf('<!--'); const end = line.lastIndexOf('-->');
+    if (end > open) comment = false; else if (open >= 0) comment = true;
+    return was;
+  });
+}
+
 const TEMPLATE = `### Stats
 | Stats | Nilai |
 | - | - |
@@ -119,6 +214,19 @@ const TEMPLATE = `### Stats
 | Gerakan | +4 (*20 Feet*) |
 | Jangkauan | 3x3 area (*Melee*) |
 
+### Senjata Awal
+
+<!-- Contoh (otomatis masuk inventory karakter baru; samakan namanya dengan tab Data → Item):
+* Pedang — Melee, 1d10 damage.
+-->
+
+### Item Awal
+
+<!-- Contoh:
+* 5x Healing Herb (+15 HP)
+* 20 Gold
+-->
+
 ### Base Skills
 
 <!-- Contoh penulisan skill (hapus tanda komentar ini setelah diisi):
@@ -128,6 +236,18 @@ Keterangan skill.
 #### Spell Tier 1: Nama Skill
 Keterangan skill.
 -->
+
+<!-- Skill tambahan & versi upgrade-nya (hapus tanda komentar ini setelah diisi):
+### Unlockable Skill
+:::spoiler Level 3
+* Nama Skill (Tier 1) : efek
+:::
+
+### Upgraded Skill
+:::spoiler Level 6
+* Nama Skill Ex (Tier 2) : efek yang lebih kuat
+:::
+-->
 `;
 
-module.exports = { RULES_ID, GROUPS, groupOf, nameOf, cleanTitle, trimBody, split, compose, problem, TEMPLATE };
+module.exports = { RULES_ID, GROUPS, groupOf, nameOf, cleanTitle, trimBody, split, compose, problem, kitFirst, upgradesApart, TEMPLATE };

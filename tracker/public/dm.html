@@ -196,9 +196,11 @@
               <label>Class <select name="cls" required id="clsSelect"></select></label>
               <label>Level <input name="level" type="number" min="1" max="99" value="1" class="qty" inputmode="numeric"></label>
               <label class="check"><input type="checkbox" name="dmPlayed"> Dimainkan DM</label>
+              <label class="check"><input type="checkbox" name="kit" checked> Beri senjata &amp; item awal</label>
               <button type="submit" class="primary">Tambah</button>
             </form>
-            <p class="muted small">HP/MP awal diambil dari class. Kode login dibuatkan otomatis dan tampil di kartu pemain (juga masuk ke tab Karakter &amp; Akses di Sheet). Karakter <strong>dimainkan DM</strong> (anggota party tanpa pemain) tidak punya kode login; mainkan lewat tombol "Mainkan" di kartunya.</p>
+            <p class="small" id="kitInfo" aria-live="polite" hidden></p>
+            <p class="muted small">HP awal serta senjata &amp; item awal diambil dari halaman class di wiki. Kode login dibuatkan otomatis dan tampil di kartu pemain (juga masuk ke tab Karakter &amp; Akses di Sheet). Karakter <strong>dimainkan DM</strong> (anggota party tanpa pemain) tidak punya kode login; mainkan lewat tombol "Mainkan" di kartunya.</p>
           </details>
           <div class="dm-grid" id="chars"></div>
           <details class="card camp-panel" id="campPanel">

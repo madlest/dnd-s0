@@ -12,6 +12,7 @@ const bestiary = require('./bestiary');
 const wikiDb = require('./wiki-db');
 const turnFx = require('./turn-effects');
 const invSlots = require('./inv-slots');
+const starterKit = require('./starter-kit');
 
 class ActionError extends Error {}
 
@@ -800,14 +801,31 @@ function charAdd(user, p) {
   if (!cls) throw new ActionError('Class tidak dikenal.');
   const level = parseIntIn(p.level ?? 1, 1, 99, 'Level');
   const dmPlayed = p.dmPlayed === true;
+  const kit = p.kit === false ? { items: [], money: 0 } : starterKit.kitOf(worldOf(cid(user)), cls.name);
   return db.transaction(() => {
     const id = nextCharId();
     stmt.insertChar.run({ id, campaign_id: cid(user), player_name: playerName, char_name: charName, class: cls.name, level, hp: cls.hpMax, hp_max: cls.hpMax, mp: cls.mpMax, mp_max: cls.mpMax, dm_played: dmPlayed ? 1 : 0 });
     if (!dmPlayed) stmt.insertAccess.run(newUniqueCode('Pemain'), 'Pemain', cid(user), id); // karakter DM tidak punya kode login
     stmt.partAdd.run(ensureDefaultEncounter(cid(user)), 'char', id, null); // ikut giliran "Penjelajahan"
     stmt.insertLog.run(cid(user), id, 'DM', 'Karakter baru', `${charName} (${cls.name} Lv ${level})${dmPlayed ? ' · dimainkan DM' : ''}`);
-    return ALL;
+    // Senjata & item awal class (starter-kit.js). Yang tidak muat di item box dilewati dan disebutkan, karakternya tetap jadi.
+    const given = []; const full = [];
+    for (const it of kit.items) {
+      if (invSlots.overflow(stmt.getChar.get(id), { [it.name]: it.qty })) { full.push(it.name); continue; }
+      stmt.invSet.run(id, it.name, it.qty);
+      given.push(it.qty > 1 ? `${it.name} ×${it.qty}` : it.name);
+    }
+    if (kit.money) { sheet.q.setWallet.run(kit.money, id); given.push(`${kit.money} ${moneyShort(user)}`); }
+    if (given.length) stmt.insertLog.run(cid(user), id, 'DM', 'Senjata & item awal', given.join(', '));
+    return full.length ? { broadcast: ALL, message: `Item box penuh, belum diberikan: ${full.join(', ')}.` } : ALL;
   })();
+}
+
+/** Isi senjata & item awal sebuah class, untuk ditunjukkan sebelum menambah karakter (hanya baca). */
+function kitPlan(user, p) {
+  requireDM(user);
+  const kit = starterKit.kitOf(worldOf(cid(user)), String(p.cls || ''));
+  return { ...kit, currency: moneyShort(user), slots: invSlots.usedOf(worldOf(cid(user)), kit.items.map((i) => ({ item: i.name, qty: i.qty }))) };
 }
 
 const charLabel = (c) => c.char_name || c.id;
@@ -2073,7 +2091,7 @@ function dmCodeRemove(user, p) {
 }
 
 module.exports = {
-  charAdd, charArchive, charDelete, charSetDmPlayed, charCodeRenew, applyArchive,
+  charAdd, kitPlan, charArchive, charDelete, charSetDmPlayed, charCodeRenew, applyArchive,
   logRemove,
   encCreate, encEdit, encDelete, encAddChar, encAddEnemy, enemyMove, encRemovePart, encSetInitiative, encStart, encNext, encPrev, encEnd, encAction,
   turnEffectResolve,

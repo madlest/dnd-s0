@@ -120,14 +120,38 @@ $('refreshSources').addEventListener('click', async (e) => {
   if (ok) toast('Class Lists & wiki disegarkan.');
 });
 
+// Tambah pemain: isi senjata & item awal class yang dipilih ditunjukkan dulu (sumbernya halaman class di wiki).
+let kitSeq = 0;
+function showKit() {
+  const f = $('charForm').elements;
+  const info = $('kitInfo');
+  const mine = ++kitSeq;
+  if (!f.kit.checked || !f.cls.value) { info.hidden = true; return; }
+  socket.timeout(8000).emit('kitPreview', { cls: f.cls.value }, (err, res) => {
+    if (mine !== kitSeq) return;
+    info.hidden = !!err || !res.ok;
+    if (info.hidden) return;
+    const d = res.data;
+    const list = [...d.items.map((i) => `${i.name}${i.qty > 1 ? ` ×${i.qty}` : ''}`), ...(d.money ? [`${d.money} ${d.currency}`] : [])];
+    const unknown = d.items.filter((i) => !i.known).map((i) => i.name);
+    info.replaceChildren(el('strong', {}, `Senjata & item awal ${f.cls.value}: `),
+      list.length ? `${list.join(', ')} (${d.slots} slot).` : 'belum ditulis di halaman class ini.',
+      ...(unknown.length ? [el('span', { class: 'muted' }, ` Belum ada di tab Data → Item, jadi tanpa keterangan: ${unknown.join(', ')}.`)] : []));
+  });
+}
+$('charForm').elements.cls.addEventListener('change', showKit);
+$('charForm').elements.kit.addEventListener('change', showKit);
+$('charAddPanel').addEventListener('toggle', () => { if ($('charAddPanel').open) showKit(); });
+
 // Tambah pemain
 $('charForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
   const v = (n) => f.elements[n].value;
   const dmPlayed = f.elements.dmPlayed.checked;
-  if (await send('charAdd', { charName: v('charName'), playerName: v('playerName'), cls: v('cls'), level: v('level'), dmPlayed })) {
+  if (await send('charAdd', { charName: v('charName'), playerName: v('playerName'), cls: v('cls'), level: v('level'), dmPlayed, kit: f.elements.kit.checked })) {
     f.reset();
+    showKit();
     toast(dmPlayed ? 'Karakter DM ditambahkan. Mainkan lewat tombol "Mainkan" di kartunya.' : 'Pemain ditambahkan. Kode login ada di kartunya.');
   }
 });

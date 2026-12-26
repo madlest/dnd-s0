@@ -366,6 +366,31 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
     console.log(`[classlist] Class Lists dipecah jadi ${list.length - 1} halaman class + aturan umum.`);
   }
   try { splitDocs(); } catch (err) { console.warn('[classlist] pecah per class:', err.message); }
+  /** Sekali (2026-12-26): susunan tiap dokumen class dirapikan (Senjata & Item awal di bawah Stats, versi upgrade di bagian sendiri), jadi versi baru. */
+  function tidyLayout() {
+    if (!owned() || kvGet.get('classlist_layout')) return;
+    const had = docs();
+    if (!had.length) return;
+    const list = had.map((d) => (d.id === cd.RULES_ID ? d : { ...d, body: cd.upgradesApart(cd.kitFirst(d.body)) }));
+    const { text } = cd.compose(list);
+    const old = kvGet.get('classlist_raw')?.value ?? '';
+    // Hanya letak yang boleh berubah: stats, skill, Uptier, Feat, dan Unlockable Skill harus terbaca sama persis.
+    const read = (t) => { const p = parseClassList(t); return JSON.stringify([p.classes.map(({ moreMd, line, ...c }) => c), p.skills, p.boosts, p.feats, unlockable.parse(t).list]); };
+    const same = read(text) === read(old);
+    if (!same) console.warn('[classlist] susunan class tidak dirapikan: hasil baca berubah.');
+    db.transaction(() => {
+      if (same && text !== old) {
+        const v = version() + 1;
+        require('./wiki-db').q.revAdd.run(docKey(), v, 'Class Lists', text, 'Tracker', 'Senjata & Item awal di bawah Stats; Upgraded Skill jadi bagian sendiri');
+        kvSet.run('classlist_version', String(v));
+        kvSet.run('classlist_docs', JSON.stringify(list));
+        kvSet.run('classlist_raw', text);
+        console.log('[classlist] Susunan halaman class dirapikan (Senjata & Item awal, Upgraded Skill).');
+      }
+      kvSet.run('classlist_layout', '1');
+    })();
+  }
+  try { tidyLayout(); } catch (err) { console.warn('[classlist] rapikan susunan class:', err.message); }
   // Teks yang tersimpan dibaca ulang dengan pembaca versi sekarang (sama seperti class/skill di atas) + peringatannya untuk DM.
   if (owned()) {
     try {

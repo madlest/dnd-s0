@@ -10,7 +10,7 @@ module.exports = async (t) => {
 
   for (const [who, c] of [['pemain class itu', k1C], ['pemain class lain', k3C], ['DM', dmC], ['DM lihat sebagai pemain', `${dmC}; wikias=K1`]]) {
     const p = await get('/api/wiki/class-warrior', c);
-    check(`halaman class: Unlockable Skill terbuka untuk ${who}`, p.html.includes(ex.name) && p.html.includes('id="h-Unlockable-Skill"') && !/data-spoiler|Extra Skill<\/h2>/.test(p.html)
+    check(`halaman class: Unlockable Skill terbuka untuk ${who}`, p.html.includes(ex.name) && p.html.includes('id="h-Unlockable-Skill"') && (!ex.ex || p.html.indexOf('id="h-Upgraded-Skill"') > p.html.indexOf('id="h-Unlockable-Skill"')) && !/data-spoiler|Extra Skill<\/h2>/.test(p.html)
       && p.toc.some((h) => h.text === ex.name));
   }
   const sk = await get('/api/wiki/skill', k1C);

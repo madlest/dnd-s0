@@ -29,7 +29,7 @@ const rules = require('./rules');
 const wikiDb = require('./wiki-db');
 const wikiData = require('./wiki-data');
 const skills = require('./skills');
-const { isSpoilerHead } = require('./spoiler-head');
+const { isSpoilerHead, isUpgradeHead } = require('./spoiler-head');
 const { readSkillTitle } = require('./classlist');
 const { outline } = require('./unlockable');
 
@@ -457,8 +457,8 @@ function classListAnchors() {
     if (level === 2) { cls = `class-${wikiData.slugOf(title.split('//')[0])}`; section = null; map.set(id, cls); continue; }
     if (!cls) { map.set(id, 'class'); continue; }
     if (level === 3) {
-      section = /^(default |base )?skills?$/i.test(title) ? 'skill' : isSpoilerHead(title) ? 'unlock' : null;
-      map.set(id, section === 'skill' ? `${cls}/Skill` : section === 'unlock' ? `${cls}/Unlockable-Skill` : cls);
+      section = /^(default |base )?skills?$/i.test(title) ? 'skill' : isUpgradeHead(title) ? 'upgrade' : isSpoilerHead(title) ? 'unlock' : null;
+      map.set(id, section === 'skill' ? `${cls}/Skill` : section === 'unlock' ? `${cls}/Unlockable-Skill` : section === 'upgrade' ? `${cls}/Upgraded-Skill` : cls);
       const old = /^(?:Default-|Base-)?Skills?(-\d+)?$/.exec(id); // alamat lama sebelum "Skills" jadi "Base Skills"
       if (old && !map.has(`Skills${old[1] || ''}`)) map.set(`Skills${old[1] || ''}`, `${cls}/Skill`);
       continue;

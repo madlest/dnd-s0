@@ -118,7 +118,8 @@ module.exports = async (t) => {
   // ===== Kolaborasi realtime: ketikan di bagian Unlockable langsung dipakai, turun drastis ditahan =====
   const { editor, wait: cw } = require('./collab-client');
   const ce = await editor(BASE, dmC, 'class:Warrior');
-  ce.set(ce.text.toString().replace('dari impor', 'dari ketikan').replace(':::spoiler Level 6', ':::spoiler Level 3\n* Rahasia B (Tier 1) : b\n* Rahasia C (Tier 1) : c\n* Rahasia D (Tier 1) : d\n:::\n:::spoiler Level 6'));
+  ce.set(ce.text.toString().replace('dari impor', 'dari ketikan').replace(/### Unlockable Skill\n/, '### Unlockable Skill\n:::spoiler Level 3\n* Rahasia B (Tier 1) : b\n* Rahasia C (Tier 1) : c\n* Rahasia D (Tier 1) : d\n:::\n'));
+  check('impor: versi Ex di note lama ditulis di bagian Upgraded Skill', /### Upgraded Skill\n+:::spoiler Level 6\n\* Rahasia Satu Ex/.test(s2.body), s2.body);
   check('ketikan → Unlockable Skill berubah', await cw(() => extra('Rahasia Satu')?.desc === 'dari ketikan' && !!extra('Rahasia D')));
   ce.set(ce.text.toString().replace(/\* Rahasia [BCD] [^\n]*\n/g, ''));
   check('Unlockable turun drastis: ditahan', await cw(() => ce.saved.some((x) => x.drastic)) && !!extra('Rahasia D'));

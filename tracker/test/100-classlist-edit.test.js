@@ -137,7 +137,32 @@ module.exports = async (t) => {
     check('hapus class', (await req('/api/class-remove', dmC, { id: nw.id })).ok && await waitState(() => !dm.last().rules.classes['Druid Baru']));
     const again = await req('/api/class-new', dmC, { title: 'Druid Baru // Hutan', group: 'Extra' });
     check('dibuat lagi → isinya kembali dari riwayat, id baru', again.ok && again.id !== nw.id && (await req(`/api/wiki-src/${again.id}`, dmC)).body.includes('Akar'), JSON.stringify(again));
-    await req('/api/class-remove', dmC, { id: again.id });
+
+    // Senjata & item awal: ditulis di dokumen class → langsung masuk inventory karakter baru.
+    await dm.emit2('defSave', { kind: 'item', values: { name: 'Pedang Kit', category: 'Senjata', consumable: false } });
+    const cur1 = await req(`/api/wiki-src/${again.id}`, dmC);
+    const kitMd = '### Senjata Awal\n* pedang kit — Melee, 1d10.\n* Busur Tak Terdaftar — Ranged.\n\n### Item Awal\n* 7x Healing Herb (+15 HP)\n* 0x Herb\n* 20 Gold\n\n### Base Skills';
+    const kb = cur1.body.replace(/### Senjata Awal[\s\S]*?### Base Skills/, kitMd);
+    const ks = await req('/api/wiki-save', dmC, { id: again.id, body: kb });
+    const kp = (await dm.emit2('kitPreview', { cls: 'Druid Baru' })).data;
+    check('item awal: pratinjau (nama ikut tab Data, yang belum terdaftar ditandai, slot & uang)', ks.ok && kp && kp.items.map((i) => `${i.name}:${i.qty}:${i.known}`).join() === 'Pedang Kit:1:true,Busur Tak Terdaftar:1:false,Healing Herb:7:true' && kp.money === 20 && kp.slots === 4, JSON.stringify([ks.error, kp]));
+    const hc = await req('/api/wiki/class-druid-baru', dmC);
+    check('halaman class: judul "Senjata awal" tidak dobel', hc.html.includes('<small>Senjata awal</small>') && hc.html.includes('<small>Item awal</small>'));
+    const mk = async (name, more) => { await dm.emit2('charAdd', { charName: name, cls: 'Druid Baru', dmPlayed: true, ...more }); await waitState(() => dm.last().characters.some((c) => c.char_name === name)); return dm.last().characters.find((c) => c.char_name === name); };
+    const inv = (c) => (dm.last().inventory[c.id] || []).map((r) => `${r.item}:${r.qty}`).sort().join();
+    const ka = await mk('Kit A'); const kn = await mk('Kit B', { kit: false });
+    check('karakter baru: senjata, item, dan uang awal', inv(ka) === 'Busur Tak Terdaftar:1,Healing Herb:7,Pedang Kit:1' && ka.wallet === 20, `${inv(ka)} ${ka.wallet}`);
+    check('tanpa centang: inventory kosong', inv(kn) === '' && kn.wallet === 0);
+    const camp = dm.last().campaign;
+    await dm.emit2('campaignEdit', { name: camp.name, currencyName: camp.currencyName, currencyShort: camp.currencyShort, invSlots: 2 });
+    const fullR = await dm.emit2('charAdd', { charName: 'Kit C', cls: 'Druid Baru', dmPlayed: true });
+    await waitState(() => dm.last().characters.some((c) => c.char_name === 'Kit C'));
+    const kc = dm.last().characters.find((c) => c.char_name === 'Kit C');
+    check('slot tidak cukup: karakter tetap jadi, sisanya disebutkan', /belum diberikan: Healing Herb/.test(fullR.message || '') && inv(kc) === 'Busur Tak Terdaftar:1,Pedang Kit:1', JSON.stringify([fullR, inv(kc)]));
+    await dm.emit2('campaignEdit', { name: camp.name, currencyName: camp.currencyName, currencyShort: camp.currencyShort, invSlots: camp.invSlots });
+    for (const c of [ka, kn, kc]) { await dm.emit2('charArchive', { id: c.id }); await dm.emit2('charDelete', { id: c.id }); }
+    await waitState(() => !dm.last().characters.some((c) => /^Kit /.test(c.char_name)));
+    check('hapus class sesudah uji item awal', (await req('/api/class-remove', dmC, { id: again.id })).ok);
 
     // Dua class dibuka bersamaan: ketikan yang belum terbit di satu class tidak tertimpa saat class lain disimpan.
     const { editor: open, wait: w8 } = require('./collab-client');

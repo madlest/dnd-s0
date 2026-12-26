@@ -735,6 +735,18 @@ io.on('connection', (socket) => {
     }
   });
 
+  // DM: senjata & item awal sebuah class (hanya baca), ditampilkan di form Tambah pemain.
+  socket.on('kitPreview', (payload, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const current = whoIs(socket.data.token);
+    if (!current || current.role !== 'DM' || socket.data.viewOnly || socket.data.as) return reply({ error: 'Hanya DM yang boleh melakukan ini.' });
+    try {
+      reply({ ok: true, data: actions.kitPlan(current, payload || {}) });
+    } catch (err) {
+      reply({ error: err instanceof actions.ActionError ? err.message : 'Terjadi kesalahan di server.' });
+    }
+  });
+
   // DM: ringkasan sesi (hanya baca) → markdown untuk note Session di HackMD. Tanpa from/to = sesi terakhir.
   socket.on('sessionRecap', (payload, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
