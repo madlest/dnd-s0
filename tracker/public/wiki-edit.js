@@ -60,15 +60,24 @@ function markPending() {
 }
 
 /** Sambung ke dokumen bersama lalu buat editor dengan isinya. */
+let gone = false; // halaman ini sudah dihapus
 function startCollab() {
   return new Promise((resolve) => {
     collab = window.WikiEditor.connectCollab({
       id: pageId,
       name: (doc && doc.me) || 'DM',
-      onStatus: (s) => { netState = s; setInfo(); if (s && s.error && !ed) resolve(null); },
+      onStatus: (s) => { if (gone) return; netState = s; setInfo(); if (s && s.error && !ed) resolve(null); },
       onSaved: (info) => {
         lastSaved = info; pending = false; clearTimeout(pendingTimer);
         $('forceBox').hidden = !info.drastic;
+        setInfo();
+      },
+      onClosed: (info) => { // halaman dihapus orang lain selagi dibuka
+        if (removing) return;
+        gone = true; pending = false;
+        $('split').hidden = $('toolbar').hidden = $('pageBar').hidden = $('historyBtn').hidden = $('historyBox').hidden = $('styleBox').hidden = true;
+        document.querySelector('.we-modebar').hidden = $('title').disabled = true;
+        netState = { error: `${info.message} Bisa dipulihkan dari Perawatan wiki.` };
         setInfo();
       },
       onPeers: (list) => { peerList = list; renderPeers(); },
@@ -714,19 +723,55 @@ $('groupSel').addEventListener('change', async (e) => {
   doc.group = data.group;
   toast(`Dipindah ke ${data.group}.`);
 });
-{
+/** Tombol hapus: klik dua kali. */
+function armDelete(btn, label, action) {
   let armed = null;
-  const btn = $('classDel');
-  const calm = () => { clearTimeout(armed); armed = null; btn.classList.remove('sure'); setLabel(btn, ic('trash', 'Hapus class')); };
-  btn.addEventListener('click', async () => {
+  const calm = () => { clearTimeout(armed); armed = null; btn.classList.remove('sure'); setLabel(btn, ic('trash', label)); };
+  btn.addEventListener('click', () => {
     if (!armed) { btn.classList.add('sure'); setLabel(btn, ic('trash', 'Yakin? Klik lagi')); armed = setTimeout(calm, 3000); return; }
     calm();
-    const { ok, data } = await api('/api/class-remove', { id: pageId });
-    if (!ok) { toast(data.error || 'Gagal.', 'error'); return; }
-    pending = false;
-    location.href = '/wiki#class';
+    action();
   });
 }
+armDelete($('classDel'), 'Hapus class', async () => {
+  const { ok, data } = await api('/api/class-remove', { id: pageId });
+  if (!ok) { toast(data.error || 'Gagal.', 'error'); return; }
+  pending = false;
+  location.href = '/wiki#class';
+});
+
+// ===== Halaman wiki biasa: pindah folder, hapus =====
+const NEW_FOLDER = '\n'; // tidak mungkin jadi nama folder
+function drawFolders() {
+  $('folderSel').replaceChildren(el('option', { value: '' }, 'Tanpa folder'), ...doc.folders.map((f) => el('option', { value: f }, f)), el('option', { value: NEW_FOLDER }, 'Folder baru…'));
+  $('folderSel').value = doc.folder;
+  $('folderNew').hidden = true;
+}
+async function moveFolder(folder) {
+  const { ok, data } = await api('/api/wiki-folder', { id: pageId, folder });
+  if (!ok) toast(data.error || 'Gagal.', 'error');
+  else {
+    Object.assign(doc, { folder: data.folder, folders: data.folders });
+    toast(data.folder ? `Dipindah ke folder ${data.folder}.` : 'Dikeluarkan dari folder.');
+  }
+  drawFolders();
+}
+$('folderSel').addEventListener('change', (e) => {
+  if (e.target.value !== NEW_FOLDER) { moveFolder(e.target.value); return; }
+  $('folderName').value = doc.folder ? `${doc.folder}/` : '';
+  $('folderNew').hidden = false;
+  $('folderName').focus();
+});
+$('folderNew').addEventListener('submit', (e) => { e.preventDefault(); if ($('folderName').value.trim()) moveFolder($('folderName').value); });
+$('folderCancel').addEventListener('click', drawFolders);
+let removing = false;
+armDelete($('pageDel'), 'Hapus halaman', async () => {
+  removing = true;
+  const { ok, data } = await api('/api/wiki-remove', { id: pageId });
+  if (!ok) { removing = false; toast(data.error || 'Gagal.', 'error'); return; }
+  pending = false;
+  location.href = '/wiki#perawatan';
+});
 
 async function load() {
   const { status, ok, data } = await api(`/api/wiki-src/${encodeURIComponent(pageId)}`);
@@ -742,6 +787,8 @@ async function load() {
   $('title').value = data.title;
   $('title').disabled = !data.stored || data.kind === 'classlist' || data.kind === 'classrules';
   if (isClass()) initClassBar();
+  $('pageBar').hidden = !!data.kind; // class & Class Lists punya barisnya sendiri
+  if (!data.kind) drawFolders();
   if (data.kind === 'classlist' && data.stored) { location.replace('/wiki#class'); return; } // sudah dipecah: edit di halaman class masing-masing
   if (data.kind === 'classlist') {
     $('moveText').textContent = 'Class Lists masih dibaca dari HackMD (tiap 30 menit). Pindahkan sekali ke tracker supaya class & skill diedit di sini: '

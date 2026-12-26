@@ -10,6 +10,8 @@
 //   GET  /api/wiki-templates          template halaman baru (bawaan + catatan di folder Template)
 //   GET  /api/wiki-links              tujuan link [[…]] untuk saran di editor
 //   GET  /api/wiki-tokens             saran {{…}} di editor: lore, daftar, keterangan item/status
+//   POST /api/wiki-folder             { id, folder }              → pindah folder ("A/B"; kosong = tanpa folder)
+//   POST /api/wiki-remove             { id }                      → hapus halaman (masuk GET /api/wiki-trash; POST /api/wiki-untrash { tid } = pulihkan)
 //   POST /api/wiki-title              { id, title }               → ganti judul halaman tracker
 //   id "class:<Nama|c3|aturan>" = halaman satu class / aturan umum (class-docs.js); POST /api/class-new { title, group },
 //        /api/class-group { id, group }, /api/class-roles { id, roles: ['DPS', …] }, /api/class-remove { id }
@@ -113,6 +115,9 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     console.error(err);
     return res.status(500).json({ error: 'Terjadi kesalahan di server.' });
   };
+  /** Halaman/folder campaign lain di dunia yang sama tidak terlihat DM ini (sama dengan pageOf). */
+  const mine = (viewer) => (x) => viewer.admin || x.campaignId == null || x.campaignId === viewer.campaignId;
+  const foldersOf = (viewer) => [...new Set(wikiDb.list(viewer.worldId).filter(mine(viewer)).map((x) => x.folder).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
   /** Bungkus handler: cek penyunting, tanpa cache, galat → JSON. */
   const route = (fn) => async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -137,7 +142,7 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     const p = pageOf(viewer, req.params.id);
     const src = wikiDb.source(viewer.worldId, p.id);
     res.json({ me: author, id: p.noteId, title: src.title, body: src.body ?? '', stored: src.stored, version: src.version,
-      folder: src.folder, visibility: src.visibility, campaign: src.campaign || null, updatedBy: src.updatedBy, updatedAt: src.updatedAt, hackmd: src.links[0] || null });
+      folders: foldersOf(viewer), folder: src.folder, visibility: src.visibility, campaign: src.campaign || null, updatedBy: src.updatedBy, updatedAt: src.updatedAt, hackmd: src.links[0] || null });
   }));
 
   app.post('/api/wiki-save', big, route((req, res, { viewer, author }) => {
@@ -521,6 +526,33 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     const p = wikiDb.list(viewer.worldId).find((x) => x.id === r.id);
     if (body) wikiDb.saveBody(viewer.worldId, r.id, { title: p.title, body, base: 0, note: 'Dari template' }, author);
     res.json({ ok: true, id: p.noteId });
+    changed(viewer.worldId);
+  }));
+
+  app.post('/api/wiki-folder', route((req, res, { viewer }) => {
+    const b = req.body || {};
+    const p = pageOf(viewer, b.id);
+    wikiDb.save(viewer.worldId, { folder: String(b.folder ?? '') }, p.id);
+    res.json({ ok: true, folder: wikiDb.source(viewer.worldId, p.id).folder, folders: foldersOf(viewer) });
+    changed(viewer.worldId);
+  }));
+  app.post('/api/wiki-remove', route((req, res, { viewer, author }) => {
+    const p = pageOf(viewer, (req.body || {}).id);
+    const key = wikiDb.pageDoc(p.id);
+    collab.flush(key); // ketikan terakhir ikut tersimpan di "Baru dihapus"
+    const title = wikiDb.remove(viewer.worldId, p.id, author);
+    collab.close(key, `Halaman ini dihapus oleh ${author}.`);
+    res.json({ ok: true, title });
+    changed(viewer.worldId);
+  }));
+  app.get('/api/wiki-trash', route((req, res, { viewer }) => {
+    res.json({ items: wikiDb.trash(viewer.worldId).filter(mine(viewer)) });
+  }));
+  app.post('/api/wiki-untrash', route((req, res, { viewer }) => {
+    const it = wikiDb.trash(viewer.worldId).filter(mine(viewer)).find((x) => x.tid === Number((req.body || {}).tid));
+    if (!it) throw new DefError('Halaman itu tidak ada di daftar yang dihapus.');
+    const r = wikiDb.untrash(viewer.worldId, it.tid);
+    res.json({ ok: true, id: r.noteId, title: r.title });
     changed(viewer.worldId);
   }));
 

@@ -481,6 +481,8 @@ async function showMaintenance() {
     const r = await fetch('/api/wiki-maintenance');
     d = await r.json();
     if (!r.ok) throw new Error(d.error || 'Gagal memeriksa.');
+    const t = await fetch('/api/wiki-trash');
+    d.trash = t.ok ? (await t.json()).items : [];
   } catch (err) { box.replaceChildren(el('p', { class: 'muted' }, err.message)); return; }
   if (loadedId !== 'perawatan') return;
   const pageLink = (p) => el('a', { href: pageHref(p.id) }, p.title);
@@ -489,8 +491,17 @@ async function showMaintenance() {
   const section = (title, hint, items, row) => [el('section', { class: `maint-sec${items.length ? ' has' : ''}` },
     el('div', { class: 'maint-h' }, el('strong', {}, title), items.length ? el('span', { class: 'chip' }, String(items.length)) : el('span', { class: 'small ok-text' }, ic('check', 'Bersih'))),
     items.length ? [el('p', { class: 'muted small' }, hint), el('ul', { class: 'maint-list' }, ...items.map((p) => el('li', {}, ...row(p))))] : '')];
+  const restore = (p) => el('button', { type: 'button', class: 'small ghost', onclick: async (e) => {
+    e.target.closest('button').disabled = true;
+    const { ok, data } = await post('/api/wiki-untrash', { tid: p.tid });
+    toast(ok ? `"${data.title}" dipulihkan.` : data.error || 'Gagal.', ok ? undefined : 'error');
+    await reloadTree();
+    showMaintenance();
+  } }, ic('arrow-back-up', 'Pulihkan'));
   box.replaceChildren(
     el('p', { class: 'muted' }, `${d.total} catatan diperiksa (versi DM: semua blok terlihat).`),
+    ...(d.trash.length ? section('Baru dihapus', 'Tidak terlihat siapa pun di wiki. Dipulihkan = isi, folder, dan riwayatnya kembali.', d.trash,
+      (p) => [el('strong', {}, p.title), el('span', { class: 'muted small' }, ` ${[p.folder, p.size ? `${p.size} huruf` : 'kosong', p.by && `dihapus ${p.by}`].filter(Boolean).join(' · ')} `), restore(p)]) : []),
     ...section('Link & penanda rusak', 'Link [[…]] ke halaman yang tidak ada, atau penanda {{…}} yang tidak dikenal. Link merah di halaman bisa diklik untuk membuat halamannya.',
       d.broken, (p) => [pageLink(p), p.id === 'panduan' ? '' : [' ', editLink(p)], el('div', { class: 'maint-items' }, ...p.items.map((x) => el('code', {}, x)))]),
     ...section('Catatan tanpa tautan masuk', 'Tidak ditautkan dari catatan lain (Home/Beranda tidak dihitung). Bukan kesalahan, tapi mungkin sulit ditemukan pemain selain lewat menu.',

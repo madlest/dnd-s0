@@ -469,6 +469,7 @@ function connectCollab(opts) {
     peers();
   });
   socket.on('collab:awareness', (u) => applyAwarenessUpdate(awareness, new Uint8Array(u), 'remote'));
+  socket.on('collab:closed', (info) => { socket.io.opts.reconnection = false; if (opts.onClosed) opts.onClosed(info); });
   socket.on('collab:saved', (info) => { if (opts.onSaved) opts.onSaved(info); });
   return {
     ydoc, ytext, awareness, undoManager, socket,

@@ -59,6 +59,17 @@
       <button type="button" class="ghost small" id="classDel"><i data-ic="trash"></i> Hapus class</button>
     </div>
 
+    <!-- Halaman wiki biasa: folder & hapus -->
+    <div class="we-class" id="pageBar" hidden>
+      <label>Folder <select id="folderSel" title="Pindahkan halaman ini ke folder lain"></select></label>
+      <form id="folderNew" hidden>
+        <input type="text" id="folderName" maxlength="120" placeholder="mis. DnD S0/Lokasi" aria-label="Nama folder baru" title="Garis miring = folder di dalam folder">
+        <button type="submit" class="small primary">Pindahkan</button>
+        <button type="button" class="small ghost" id="folderCancel">Batal</button>
+      </form>
+      <button type="button" class="ghost small" id="pageDel" title="Masih bisa dipulihkan dari Perawatan wiki"><i data-ic="trash"></i> Hapus halaman</button>
+    </div>
+
     <div class="we-modebar">
     <div class="we-tabs" role="tablist" aria-label="Mode editor">
       <button type="button" role="tab" class="ghost on" data-mode="raw" aria-selected="true" title="Markdown mentah + pratinjau di samping (di HP: markdown saja)"><i data-ic="code"></i> Mentah</button>

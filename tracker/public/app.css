@@ -1493,8 +1493,10 @@ button.wallet-chip, button.chip-btn { cursor: pointer; min-height: 0; }
 .we-roles button { min-height: 30px; padding: 2px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); background: transparent; }
 .we-roles button.role.on { color: var(--r); border-color: var(--r); background: color-mix(in srgb, var(--r) 14%, transparent); }
 .we-class select { width: auto; min-height: 36px; padding: 4px 10px; }
-.we-class #classDel { margin-left: auto; }
-.we-class #classDel.sure { color: var(--danger); border-color: var(--danger); }
+.we-class #classDel, .we-class #pageDel { margin-left: auto; }
+.we-class form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
+.we-class form input { width: 220px; min-height: 36px; padding: 4px 10px; }
+.we-class .sure { color: var(--danger); border-color: var(--danger); }
 .we-modebar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; }
 .we-modebar .we-tabs { margin: 0; }
 .we-modebar-tools { display: inline-flex; align-items: center; gap: 14px; }

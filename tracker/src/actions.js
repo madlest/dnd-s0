@@ -1401,7 +1401,7 @@ const DEF_SAVE = {
 };
 const DEF_REMOVE = {
   skill: (w, id) => skillEdit.remove(w, id), stat: (w, id) => sheet.removeStat(w, id), bestiary: (w, id) => bestiary.remove(w, id),
-  wiki: (w, id) => wikiDb.remove(w, id), lore: (w, id) => wikiDb.removeLore(w, id),
+  wiki: (w, id) => { const title = wikiDb.remove(w, id, 'DM'); require('./collab').close(wikiDb.pageDoc(Number(id)), 'Halaman ini baru saja dihapus.'); return title; }, lore: (w, id) => wikiDb.removeLore(w, id),
 };
 const DEF_IMPORT = {
   skill: (w, rows) => skillEdit.importRows(w, rows), stat: (w, rows) => sheet.importStats(w, rows), bestiary: (w, rows) => bestiary.importRows(w, rows),

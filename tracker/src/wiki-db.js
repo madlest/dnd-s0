@@ -299,15 +299,44 @@ function save(worldId, values, id) {
   })();
 }
 
-function remove(worldId, id) {
+/**
+ * Hapus halaman → "Baru dihapus" (Perawatan wiki), bisa dipulihkan. Tanpa tabel baru: baris wiki_pages utuh disimpan sebagai JSON
+ * di wiki_revisions, doc "trash:<dunia>". Riwayat "page:<id>" tidak dihapus: id tidak pernah dipakai ulang & kembali sama saat dipulihkan.
+ */
+const trashDoc = (worldId) => `trash:${Number(worldId)}`;
+function remove(worldId, id, author = '') {
   const cur = q.one.get(Number(id));
   if (!cur || cur.world_id !== worldId) throw new DefError('Note wiki tidak ditemukan.');
   db.transaction(() => {
     q.unlockDelKey.run(worldId, noteKey(cur.note_id));
-    q.revDelDoc.run(`page:${cur.id}`);
+    q.revAdd.run(trashDoc(worldId), (q.revLast.get(trashDoc(worldId))?.version || 0) + 1, cur.title, JSON.stringify(cur), String(author || '').slice(0, 60), 'Dihapus');
     q.del.run(cur.id);
   })();
   return cur.title;
+}
+
+/** Halaman yang dihapus, terbaru dulu: [{ tid, title, folder, campaignId, by, at, size }]. */
+function trash(worldId) {
+  return db.prepare('SELECT * FROM wiki_revisions WHERE doc = ? ORDER BY version DESC LIMIT 200').all(trashDoc(worldId)).map((r) => {
+    const p = JSON.parse(r.body);
+    return { tid: r.version, title: p.title, folder: p.folder, campaignId: p.campaign_id, by: r.author, at: r.created_at, size: (p.body_md || '').length };
+  });
+}
+/** Pulihkan halaman yang dihapus (id, isi, folder, visibilitas, riwayat sama). Alamat yang sudah dipakai halaman lain → alamat baru. */
+function untrash(worldId, tid) {
+  const r = q.revOne.get(trashDoc(worldId), Number(tid));
+  if (!r) throw new DefError('Halaman itu tidak ada di daftar yang dihapus.');
+  const p = JSON.parse(r.body);
+  const cols = db.prepare('PRAGMA table_info(wiki_pages)').all().map((c) => c.name).filter((c) => c in p);
+  if (q.byNote.get(worldId, p.note_id)) {
+    if (p.body_md == null) throw new DefError(`Note itu sudah ada lagi di daftar wiki ("${p.title}").`);
+    p.note_id = freeNoteId(worldId, p.title);
+  }
+  db.transaction(() => {
+    db.prepare(`INSERT INTO wiki_pages (${cols.join(', ')}) VALUES (${cols.map((c) => `@${c}`).join(', ')})`).run(Object.fromEntries(cols.map((c) => [c, p[c]])));
+    db.prepare('DELETE FROM wiki_revisions WHERE id = ?').run(r.id);
+  })();
+  return { title: p.title, noteId: p.note_id };
 }
 
 /** Id alamat untuk halaman tracker baru: dari judul ("Kota Hilang" → "kota-hilang"), dibuat unik di dunia ini. */
@@ -518,5 +547,5 @@ function importLegacy(worldId, legacy) {
 module.exports = {
   setLive, setTitle,
   q, ConflictError, pageDoc, source, saveBody, history, revision, restore, freeNoteId, noteRef, noteIdFrom, list, loreList, hasPages, pagesFor, openKeys, loreByName, unlockState, setUnlocked, lockKey, noteKey,
-  save, remove, importRows, saveLore, removeLore, importLore, HEADERS, LORE_HEADERS, exportRows, exportLore, importLegacy, VIS_OUT,
+  save, remove, trash, untrash, importRows, saveLore, removeLore, importLore, HEADERS, LORE_HEADERS, exportRows, exportLore, importLegacy, VIS_OUT,
 };

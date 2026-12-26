@@ -112,6 +112,17 @@ function external(key, text) {
   }
 }
 
+/** Dokumen dihapus: berhenti menyimpan & beri tahu semua editor yang masih membukanya. */
+function close(key, message) {
+  const d = docs.get(key);
+  if (!d) return;
+  clearTimeout(d.timer); clearTimeout(d.unloadTimer);
+  docs.delete(key);
+  for (const s of d.sockets) { s.data.collabKey = null; s.emit('collab:closed', { message }); s.disconnect(true); }
+  d.awareness.destroy();
+  d.ydoc.destroy();
+}
+
 function leave(socket) {
   const key = socket.data.collabKey;
   const d = key && docs.get(key);
@@ -187,4 +198,4 @@ function mount(io, editorOf, resolve, { name = '/collab', denied = 'Hanya DM / A
 /** Untuk uji/diagnosa: dokumen yang sedang terbuka. */
 const openDocs = () => [...docs.keys()];
 
-module.exports = { mount, external, flush, flushAll, replaceText, openDocs };
+module.exports = { mount, external, close, flush, flushAll, replaceText, openDocs };
