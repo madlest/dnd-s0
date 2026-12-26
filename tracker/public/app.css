@@ -1727,5 +1727,5 @@ body.wp-noanim .wiki-panel, body.wp-noanim main.wiki-main, body.wp-noanim .wp-ch
 /* Kartu DM sempit: biaya HP turun ke baris kedua supaya nama skill tidak patah */
 .dm-grid details.skill > summary .cost { text-align: right; }
 .dm-grid details.skill > summary .cost .hpc { display: block; }
-/* Tabel Skill di HP: biaya boleh turun baris & jarak dirapatkan supaya tabel tidak lebih lebar dari layar. */
-@media (max-width: 600px) { .ent-table .ent-slot { padding-left: 0; padding-right: 6px; } .ent-table .ent-cost, .ent-table .ent-cost .cost { white-space: normal; text-align: right; } .ent-table .slot.unlock { font-size: 9px; padding-left: 4px; padding-right: 4px; } }
+/* Tabel Skill di HP: kolom slot dirapatkan supaya tabel tidak lebih lebar dari layar (nama yang turun baris, bukan biaya). */
+@media (max-width: 600px) { .wiki-content .ent-table .ent-slot { width: 1%; padding-left: 0; } .wiki-content .ent-table .ent-cost { padding-right: 0; } .ent-table .slot.unlock { font-size: 9px; padding-left: 4px; padding-right: 4px; } .ent-table .cost { white-space: nowrap; font-size: 11px; padding-left: 7px; padding-right: 7px; } }
