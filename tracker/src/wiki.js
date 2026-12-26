@@ -684,6 +684,7 @@ function buildData(meta, viewer, chars, map) {
   const links = { map: map || aliasMap(wikiDb.pagesFor(viewer), viewer), self: meta.id, classList: /^class/.test(meta.data) };
   const ctx = { worldId: viewer.worldId, viewer, chars, md: (text) => render(text, links, view).html };
   ctx.editClass = !!(classList && classList.owned()); // kartu class: tombol Edit per class (DM)
+  ctx.drafts = viewer.dm && ctx.editClass ? classList.draftNames() : new Set(); // DM-ONLY: class yang punya draf
   if (meta.data === 'class-index') { const src = classRules(viewer); if (src) ctx.rules = render(src, links, view); }
   return wikiData.build(meta, ctx);
 }
@@ -827,7 +828,7 @@ async function page(id, viewer) {
       if (viewer.dm && /^class|^skill/.test(meta.data)) {
         if (classList && classList.owned()) { // Class Lists di tracker (tahap B2) → editor: HANYA class itu / aturan umumnya
           editUrl = meta.name ? `/wiki-edit#class:${encodeURIComponent(meta.name)}` : meta.data === 'class-index' ? '/wiki-edit#class:aturan' : null; // halaman Skill: diedit di class-nya
-          editLabel = meta.data === 'class-index' ? 'Edit aturan umum' : 'Edit';
+          editLabel = (meta.data === 'class-index' ? 'Edit aturan umum' : 'Edit') + (editUrl && classList.draftNames().has(meta.name || '') ? ' (draf)' : '');
         } else {
           editUrl = process.env.CLASSLIST_URL ? process.env.CLASSLIST_URL.replace(/\/download$/, '') : null;
           editLabel = 'Edit (Class Lists di HackMD)';

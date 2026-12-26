@@ -112,13 +112,13 @@ function external(key, text) {
   }
 }
 
-/** Dokumen dihapus: berhenti menyimpan & beri tahu semua editor yang masih membukanya. */
-function close(key, message) {
+/** Dokumen dihapus / diganti (draf ↔ terbit, reload = editor memuat ulang): berhenti menyimpan & beri tahu semua editor yang membukanya. */
+function close(key, message, { reload = false } = {}) {
   const d = docs.get(key);
   if (!d) return;
   clearTimeout(d.timer); clearTimeout(d.unloadTimer);
   docs.delete(key);
-  for (const s of d.sockets) { s.data.collabKey = null; s.emit('collab:closed', { message }); s.disconnect(true); }
+  for (const s of d.sockets) { s.data.collabKey = null; s.emit('collab:closed', { message, reload }); s.disconnect(true); }
   d.awareness.destroy();
   d.ydoc.destroy();
 }

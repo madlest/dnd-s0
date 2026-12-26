@@ -45,6 +45,7 @@ function setInfo() {
   if (netState === 'connecting') { info.textContent = 'Menyambung…'; return; }
   if (lastSaved && lastSaved.error) { info.classList.add('bad'); setLabel(info, ic('alert-triangle', `Belum diterapkan: ${lastSaved.error}`)); return; }
   if (pending) { info.textContent = '● Menyimpan…'; return; }
+  if (doc.draft) { info.textContent = 'Draf tersimpan otomatis'; return; }
   info.textContent = lastSaved ? `Tersimpan otomatis · ${when(String(lastSaved.at).replace('T', ' ').slice(0, 19))}` : 'Tersimpan otomatis';
 }
 function renderPeers() {
@@ -72,8 +73,9 @@ function startCollab() {
         $('forceBox').hidden = !info.drastic;
         setInfo();
       },
-      onClosed: (info) => { // halaman dihapus orang lain selagi dibuka
+      onClosed: (info) => { // halaman dihapus orang lain selagi dibuka, atau draf dibuat / diterbitkan / dibuang
         if (removing) return;
+        if (info.reload) { pending = false; reloadWith(info.message); return; }
         gone = true; pending = false;
         $('split').hidden = $('toolbar').hidden = $('pageBar').hidden = $('historyBtn').hidden = $('historyBox').hidden = $('styleBox').hidden = true;
         document.querySelector('.we-modebar').hidden = $('title').disabled = true;
@@ -698,9 +700,37 @@ function initClassBar() {
   $('groupField').hidden = $('classDel').hidden = $('roleField').hidden = rules;
   if (!rules) drawRoles();
   $('classNote').hidden = !rules;
+  initDraft(rules);
   $('classBar').hidden = false;
   if (!rules) $('title').title = 'Nama class // julukan (klik untuk mengubah)';
 }
+// ===== Draf halaman class =====
+/** Muat ulang editor (draf ↔ terbit) lalu tampilkan pesannya. */
+function reloadWith(message) {
+  if (gone) return; // pesan dari server & jawaban tombol datang hampir bersamaan
+  gone = true; pending = false;
+  try { sessionStorage.setItem('wikiEdit.toast', message); } catch { /* tanpa pesan */ }
+  location.reload();
+}
+try { const m = sessionStorage.getItem('wikiEdit.toast'); if (m) { sessionStorage.removeItem('wikiEdit.toast'); setTimeout(() => toast(m), 300); } } catch { /* abaikan */ }
+function initDraft(rules) {
+  const d = doc.draft;
+  $('draftBox').hidden = !d;
+  $('draftStart').hidden = !!d;
+  if (!d) return;
+  $('draftInfo').textContent = `Terakhir diubah ${d.by || 'DM'}, ${when(d.at)}.${rules ? '' : ' Nama, Grup, dan Kategori tetap langsung berlaku.'}${d.stale ? ' Isi yang terbit sudah berubah sejak draf ini dibuat.' : ''}`;
+  $('draftLive').href = rules ? '/wiki#class' : `/wiki#class-${doc.slug}`;
+}
+async function draftAction(action, extra = {}) {
+  const { ok, data } = await api('/api/class-draft', { id: pageId, action, ...extra });
+  if (ok) { pending = false; reloadWith({ start: 'Draf dibuat. Pemain tetap melihat isi yang terbit.', publish: 'Draf diterbitkan.', drop: 'Draf dibuang.' }[action]); return; }
+  if (data.code === 'stale' && window.confirm(`${data.error}\n\nTetap terbitkan?`)) { draftAction(action, { ...extra, okStale: true }); return; }
+  if (data.code === 'drop' && window.confirm(`${data.error.replace(/ Kalau memang disengaja.*$/, '')}\n\nMemang disengaja? Tetap terbitkan?`)) { draftAction(action, { ...extra, force: true }); return; }
+  if (!data.code) toast(data.error || 'Gagal.', 'error');
+}
+$('draftStart').addEventListener('click', () => draftAction('start'));
+$('draftPublish').addEventListener('click', () => draftAction('publish'));
+
 /** Kategori class: tombol nyala/mati, langsung tersimpan (boleh lebih dari satu). */
 function drawRoles() {
   $('roleField').replaceChildren('Kategori', ...doc.allRoles.map((r) => {
@@ -733,6 +763,7 @@ function armDelete(btn, label, action) {
     action();
   });
 }
+armDelete($('draftDrop'), 'Buang draf', () => draftAction('drop'));
 armDelete($('classDel'), 'Hapus class', async () => {
   const { ok, data } = await api('/api/class-remove', { id: pageId });
   if (!ok) { toast(data.error || 'Gagal.', 'error'); return; }
@@ -799,7 +830,8 @@ async function load() {
   $('pageTitle').textContent = 'Edit wiki';
   $('moveBox').hidden = data.stored;
   if (data.hackmd) $('hackmdLink').href = data.hackmd; else $('hackmdLink').hidden = true;
-  $('historyBtn').hidden = !data.stored;
+  $('historyBtn').hidden = !data.stored || !!data.draft;
+  $('save').hidden = !!data.draft; // Riwayat & Simpan versi = isi yang terbit
   $('styleBtn').hidden = !data.stored || data.kind === 'class'; // gaya Class Lists hanya berlaku di Aturan umum
   styleState.loaded = false;
   checkStyleBlocks();

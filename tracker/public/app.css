@@ -1333,6 +1333,7 @@ button.wallet-chip, button.chip-btn { cursor: pointer; min-height: 0; }
 .wiki-content .ent-card-logo img { width: 100%; height: 100%; max-height: 104px; object-fit: contain; }
 .ent-card-logo.none { font-size: 40px; font-weight: 700; color: var(--faint); opacity: .55; }
 .wiki-content .ent-class-edit { position: absolute; right: 101px; bottom: 5px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; font-size: 12px; line-height: 1.4; color: var(--muted); background: var(--panel); border: 1px solid var(--border); border-radius: 6px; text-decoration: none; }
+.wiki-content .ent-class-edit.draft { color: var(--accent); border-color: var(--accent); border-style: dashed; }
 .wiki-content .ent-class-edit:hover { color: var(--accent); border-color: var(--accent); }
 .ent-logo-acts { position: absolute; right: 5px; bottom: 5px; display: flex; gap: 4px; }
 .ent-logo-acts button { min-height: 0; min-width: 0; padding: 3px 7px; font-size: 11px; background: var(--panel-2); }
@@ -1489,11 +1490,17 @@ button.wallet-chip, button.chip-btn { cursor: pointer; min-height: 0; }
 .we-class { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 14px; }
 .we-class[hidden], .we-class [hidden] { display: none; }
 .we-class label { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: var(--muted); }
+.we-draft { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 12px; padding: 10px 14px; border: 1px dashed var(--accent); border-radius: 10px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.we-draft[hidden] { display: none; }
+.we-draft p { margin: 0; flex: 1 1 300px; }
+.we-draft-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.we-draft .sure { color: var(--danger); border-color: var(--danger); }
 .we-roles { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .we-roles button { min-height: 30px; padding: 2px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); background: transparent; }
 .we-roles button.role.on { color: var(--r); border-color: var(--r); background: color-mix(in srgb, var(--r) 14%, transparent); }
 .we-class select { width: auto; min-height: 36px; padding: 4px 10px; }
-.we-class #classDel, .we-class #pageDel { margin-left: auto; }
+.we-class #draftStart, .we-class #pageDel { margin-left: auto; }
+.we-class #draftStart[hidden] + #classDel { margin-left: auto; }
 .we-class form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
 .we-class form input { width: 220px; min-height: 36px; padding: 4px 10px; }
 .we-class .sure { color: var(--danger); border-color: var(--danger); }

@@ -265,6 +265,44 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
       return { error: err.message, drastic: err.code === 'drop' };
     }
   }
+  // ===== Draf halaman class (permintaan pemilik repo 2026-12-26): salinan isi yang hanya dilihat DM; yang terbit berubah saat "Terbitkan" =====
+  // kv classlist_drafts = { c3: { body, base, by, at } }; base = isi terbit saat draf dibuat (untuk tahu kalau yang terbit berubah sesudahnya).
+  const readDrafts = () => JSON.parse(kvGet.get('classlist_drafts')?.value || '{}');
+  const putDraft = (id, d) => { const all = readDrafts(); if (d) all[id] = d; else delete all[id]; kvSet.run('classlist_drafts', JSON.stringify(all)); };
+  const draftOf = (id) => {
+    const live = docOne(id);
+    const d = readDrafts()[live.id];
+    return d ? { body: d.body, by: d.by, at: d.at, stale: d.base !== live.body } : null;
+  };
+  /** Halaman class yang sedang punya draf: Set nama class ("Aturan umum" = ''). DM-ONLY. */
+  const draftNames = () => { const all = readDrafts(); return new Set(docs().filter((d) => all[d.id]).map((d) => (d.id === cd.RULES_ID ? '' : cd.nameOf(d.title)))); };
+  const now = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
+  function startDraft(id, { author = '', body = null } = {}) {
+    if (!owned()) throw new ClassListError('Class Lists masih di HackMD.');
+    const live = docOne(id);
+    if (readDrafts()[live.id]) throw new ClassListError('Halaman ini sudah punya draf.');
+    putDraft(live.id, { body: body ?? live.body, base: live.body, by: String(author).slice(0, 60), at: now() });
+  }
+  /** Simpan isi draf (kolaborasi). Tidak diperiksa: boleh setengah jadi; pemeriksaan saat diterbitkan. */
+  function saveDraft(id, body, { author = '' } = {}) {
+    const d = readDrafts()[id];
+    if (!d) return { error: 'Draf ini sudah tidak ada.' };
+    if (body.length > 100000) return { error: 'Isi terlalu panjang.' };
+    if (d.body !== body) putDraft(id, { ...d, body, by: String(author || d.by).slice(0, 60), at: now() });
+    return {};
+  }
+  const dropDraft = (id) => putDraft(docOne(id).id, null);
+  /** Terbitkan = versi baru. Ditolak dengan code 'stale' (yang terbit berubah sejak draf dibuat) atau 'drop' (skill turun drastis) sampai disetujui. */
+  function publishDraft(id, { author = '', okStale = false, force = false } = {}) {
+    const live = docOne(id);
+    const d = draftOf(live.id);
+    if (!d) throw new ClassListError('Draf ini sudah tidak ada.');
+    if (d.stale && !okStale) throw new ClassListError('Isi yang terbit sudah berubah sejak draf ini dibuat. Kalau diterbitkan, perubahan itu tertimpa isi draf.', 'stale');
+    const r = saveDoc(live.id, { body: d.body }, { author, note: `${live.id === cd.RULES_ID ? 'Aturan umum' : cd.nameOf(live.title)}: draf diterbitkan`, force });
+    putDraft(live.id, null);
+    return r;
+  }
+
   /** Nama karakter (semua campaign, juga arsip) yang memakai class ini. */
   const charsOf = (name) => db.prepare('SELECT id, char_name FROM characters WHERE class = ? ORDER BY id').all(name).map((c) => c.char_name || c.id);
   /** Class baru di akhir grupnya. Nama yang pernah ada (dihapus) → isinya diambil dari versi terakhir yang memuatnya. */
@@ -305,6 +343,7 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
       kvSet.run('classlist_docs_last', String(Math.max(...before.map((x) => Number(/^c(\d+)$/.exec(x.id)?.[1] || 0))))); // id tidak dipakai ulang
     })();
     commit(list, { ...made, ...res }, { author, note: `${name} dihapus`, revision: true });
+    putDraft(d.id, null);
     return { name };
   }
   function lastAuthor() {
@@ -413,7 +452,7 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
   }
 
   return {
-    owned, check, saveText, docs, docOne, docRoom, checkDoc, saveDoc, saveLive, addClass, removeClass, moveToTracker, backToHackmd, docKey, version, lastAuthor,
+    owned, check, saveText, docs, docOne, docRoom, checkDoc, saveDoc, saveLive, draftOf, draftNames, startDraft, saveDraft, dropDraft, publishDraft, addClass, removeClass, moveToTracker, backToHackmd, docKey, version, lastAuthor,
     doc: () => ({ text: kvGet.get('classlist_raw')?.value ?? '', version: version(), owned: owned(), url, ...lastAuthor() }),
     refresh,
     start(ms = 30 * 60 * 1000) { if (!timer) timer = setInterval(refresh, ms); },

@@ -127,6 +127,42 @@ module.exports = async (t) => {
     const rb = await req('/api/wiki-snapshot-restore', dmC, { sid, id: nw.id });
     check('versi wiki: lihat & kembalikan satu class', see.body.includes('Akar (3 MP)') && !see.body.includes('Pukul Baru') && rb.ok && await waitState(() => dm.last().rules.skills.find((x) => x.name === 'Akar')?.mp === 3), JSON.stringify([see.error, rb]));
     check('riwayat class memuat isi class itu saja', await (async () => { const h = await req(`/api/wiki-history/${nw.id}`, dmC); const r = await req(`/api/wiki-history/${nw.id}/${h.versions[0].version}`, dmC); return r.body.includes('Akar') && !r.body.includes('Pukul Baru'); })());
+    // Draf: hanya DM; yang terbit berubah saat diterbitkan
+    const dr = (action, x = {}, c = dmC) => req('/api/class-draft', c, { id: nw.id, action, ...x });
+    const live0 = (await req(`/api/wiki-src/${nw.id}`, dmC)).body;
+    check('draf: pemain ditolak', (await dr('start', {}, k1C)).status === 403);
+    check('draf dibuat dari isi terbit; dua kali ditolak', (await dr('start')).ok && !!(await dr('start')).error && (await req(`/api/wiki-src/${nw.id}`, dmC)).draft && (await req(`/api/wiki-src/${nw.id}`, dmC)).body === live0);
+    await dr('drop');
+    await dr('start', { body: live0.replace('Akar (3 MP)', 'Akar Draf (3 MP)') });
+    const pub = JSON.stringify([await req('/api/wiki/class', k1C), await req('/api/wiki/class-druid-uji', k1C), await req('/api/wiki-index', k1C), dm.last().rules.skills]);
+    check('isi & tanda draf tidak bocor ke pemain, aturan tidak berubah', !/Akar Draf|\(draf\)|Edit draf/.test(pub) && pub.includes('Akar'));
+    check('DM melihat tanda draf', (await req('/api/wiki/class', dmC)).html.includes('Edit draf') && (await req('/api/wiki/class-druid-uji', dmC)).editLabel === 'Edit (draf)' && (await req('/api/wiki/class-warrior', dmC)).editLabel === 'Edit');
+    await req('/api/wiki-save', dmC, { id: nw.id, body: live0.replace('Akar.', 'Akar lain.') });
+    const st = await dr('publish');
+    check('yang terbit berubah sejak draf dibuat → minta persetujuan', st.status === 400 && st.code === 'stale' && (await req(`/api/wiki-src/${nw.id}`, dmC)).draft.stale, JSON.stringify(st));
+    const v0 = (await req(`/api/wiki-src/${nw.id}`, dmC)).version;
+    check('terbitkan: aturan berubah, versi baru, draf hilang', (await dr('publish', { okStale: true })).ok && await waitState(() => dm.last().rules.skills.some((x) => x.name === 'Akar Draf')) && (await req(`/api/wiki-src/${nw.id}`, dmC)).version === v0 + 1 && !(await req(`/api/wiki-src/${nw.id}`, dmC)).draft);
+    await dr('start', { body: 'setengah jadi' });
+    const half2 = await dr('publish', { force: true });
+    check('draf belum lengkap tidak bisa terbit, draf tetap ada', /Stats/.test(half2.error) && (await req(`/api/wiki-src/${nw.id}`, dmC)).body === 'setengah jadi', JSON.stringify(half2));
+    check('buang draf → kembali ke isi terbit', (await dr('drop')).ok && (await req(`/api/wiki-src/${nw.id}`, dmC)).body.includes('Akar Draf'));
+    await req('/api/wiki-save', dmC, { id: nw.id, body: live0 });
+    {
+      const { editor: open, wait: until } = require('./collab-client');
+      const closed = [];
+      const liveEd = await open(BASE, dmC, nw.id);
+      liveEd.s.on('collab:closed', (x) => closed.push(x));
+      await dr('start');
+      check('editor isi terbit yang sedang terbuka diminta memuat ulang', await until(() => closed.length === 1) && closed[0].reload === true, JSON.stringify(closed));
+      const e = await open(BASE, dmC, nw.id);
+      e.set(live0.replace('Akar (3 MP)', 'Akar Bareng (3 MP)'));
+      check('mengetik di draf: tersimpan sebagai draf saja', await until(() => e.saved.length > 0) && !e.saved[0].error && (await req(`/api/wiki-src/${nw.id}`, dmC)).body.includes('Akar Bareng') && !JSON.stringify(await req('/api/wiki/class-druid-uji', k1C)).includes('Akar Bareng'));
+      e.set(live0.replace('Akar (3 MP)', 'Akar Akhir (3 MP)'));
+      await new Promise((r) => setTimeout(r, 60));
+      check('terbitkan ikut membawa ketikan terakhir', (await dr('publish')).ok && JSON.stringify(await req('/api/wiki/class-druid-uji', k1C)).includes('Akar Akhir'));
+      liveEd.close(); e.close();
+      await req('/api/wiki-save', dmC, { id: nw.id, body: live0 });
+    }
     const mvg = await req('/api/class-group', dmC, { id: nw.id, group: 'ranged' });
     check('pindah grup', mvg.group === 'Ranged' && await waitState(() => dm.last().rules.classes['Druid Uji']?.group === 'Ranged'), JSON.stringify(mvg));
     const rl = await req('/api/class-roles', dmC, { id: nw.id, roles: ['Healer', 'DPS', 'Ngawur'] });

@@ -14,7 +14,8 @@
 //   POST /api/wiki-remove             { id }                      → hapus halaman (masuk GET /api/wiki-trash; POST /api/wiki-untrash { tid } = pulihkan)
 //   POST /api/wiki-title              { id, title }               → ganti judul halaman tracker
 //   id "class:<Nama|c3|aturan>" = halaman satu class / aturan umum (class-docs.js); POST /api/class-new { title, group },
-//        /api/class-group { id, group }, /api/class-roles { id, roles: ['DPS', …] }, /api/class-remove { id }
+//        /api/class-group { id, group }, /api/class-roles { id, roles: ['DPS', …] }, /api/class-remove { id },
+//        /api/class-draft { id, action: 'start'|'publish'|'drop', okStale?, force?, body? } = draf halaman class (hanya DM sampai diterbitkan)
 //   POST /api/collab-apply            { id }                      → Class Lists: terapkan isi editor walau skill turun drastis ("Saya yakin")
 //   POST /api/wiki-snapshot           { name }                    → "Simpan versi" seluruh wiki;  GET /api/wiki-snapshots[?id=halaman]
 //   GET  /api/wiki-snapshot/:sid/:id  isi satu halaman di versi itu;  POST /api/wiki-snapshot-restore { sid, id? } (tanpa id = semua)
@@ -129,8 +130,9 @@ function mount({ app, editorOf, changed, classList = () => null }) {
   app.get('/api/wiki-src/:id', route((req, res, { viewer, author }) => {
     const k = classDocOf(viewer, req.params.id);
     if (k) {
-      const d = k.doc;
-      return res.json({ me: author, id: `class:${d.id}`, kind: d.id === classDocs.RULES_ID ? 'classrules' : 'class', title: d.title, name: classDocs.nameOf(d.title), group: d.group, body: d.body, stored: true,
+      const draft = k.cl.draftOf(k.doc.id); // ada draf = editor membuka drafnya
+      const d = draft ? { ...k.doc, body: draft.body } : k.doc;
+      return res.json({ draft: draft && { by: draft.by, at: draft.at, stale: draft.stale }, me: author, id: `class:${d.id}`, kind: d.id === classDocs.RULES_ID ? 'classrules' : 'class', title: d.title, name: classDocs.nameOf(d.title), slug: require('./wiki-data').slugOf(classDocs.nameOf(d.title)), group: d.group, body: d.body, stored: true,
         version: k.cl.version(), ...k.cl.lastAuthor(), groups: classDocs.GROUPS, allRoles: skills.CLASS_ROLES, roles: skills.rolesOf(skills.q.classes.all(skills.ruleWorld(viewer.worldId) ?? -1).find((c) => c.name === classDocs.nameOf(d.title))), docs: k.cl.docs().map((x) => ({ id: `class:${x.id}`, name: classDocs.nameOf(x.title), group: x.group })) });
     }
     const cl = clOf(viewer, req.params.id);
@@ -260,11 +262,13 @@ function mount({ app, editorOf, changed, classList = () => null }) {
 
   // ===== Kolaborasi realtime (collab.js) =====
   /** Dokumen kolaborasi untuk id halaman: kunci + cara membaca & menerbitkan isinya. */
+  const draftRoom = (cl, id) => `${cl.docRoom(id)}:draf`; // ruang kolaborasi draf ≠ ruang isi terbit
   function collabDoc(viewer, id) {
     const k = classDocOf(viewer, id);
     if (k) { // satu ruang kolaborasi per class
       const did = k.doc.id;
       const { cl } = k;
+      if (cl.draftOf(did)) return { key: draftRoom(cl, did), adapter: { text: () => cl.draftOf(did)?.body ?? '', publish: (t, by) => cl.saveDraft(did, t, { author: by }) } };
       return { key: cl.docRoom(did), adapter: { text: () => cl.docOne(did).body, publish: (t, by, o = {}) => cl.saveLive(did, t, { author: by, force: !!o.force }) } };
     }
     if (clOf(viewer, id)) throw new DefError('Class Lists sekarang diedit per class: buka halaman class-nya, lalu Edit.');
@@ -309,6 +313,32 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     collab.flush(k.cl.docRoom(k.doc.id));
     try { k.cl.saveDoc(k.doc.id, { group }, { author, note: `Pindah ke ${group}` }); } catch (err) { throw clFail(err); }
     res.json({ ok: true, group });
+    changed(viewer.worldId);
+  }));
+  app.post('/api/class-draft', route((req, res, { viewer, author }) => {
+    const b = req.body || {};
+    const k = classDocOf(viewer, b.id);
+    if (!k) throw new DefError('Draf hanya untuk halaman class.');
+    const { cl } = k; const { id } = k.doc;
+    const [live, draft] = [cl.docRoom(id), draftRoom(cl, id)];
+    try {
+      if (b.action === 'start') {
+        collab.flush(live); // ketikan terakhir terbit dulu, lalu disalin
+        cl.startDraft(id, { author, body: typeof b.body === 'string' ? b.body.slice(0, 100000) : null });
+        collab.close(live, `${author} membuat draf halaman ini.`, { reload: true });
+      } else if (b.action === 'publish') {
+        collab.flush(draft);
+        cl.publishDraft(id, { author, okStale: !!b.okStale, force: !!b.force });
+        collab.close(draft, `Draf diterbitkan oleh ${author}.`, { reload: true });
+      } else if (b.action === 'drop') {
+        cl.dropDraft(id);
+        collab.close(draft, `Draf dibuang oleh ${author}.`, { reload: true });
+      } else throw new DefError('Aksi draf tidak dikenal.');
+    } catch (err) {
+      if (err instanceof ClassListError) return res.status(400).json({ error: err.message, code: err.code });
+      throw err;
+    }
+    res.json({ ok: true });
     changed(viewer.worldId);
   }));
   // Kategori class (DPS, Healer, …): kolom database, bukan bagian teks → tidak membuat versi baru.
