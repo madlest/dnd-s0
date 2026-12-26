@@ -1303,6 +1303,8 @@ button.wallet-chip, button.chip-btn { cursor: pointer; min-height: 0; }
 .ent-card-logo { display: flex; align-items: center; justify-content: center; border-left: 1px solid var(--border); background: var(--panel); padding: 8px; }
 .wiki-content .ent-card-logo img { width: 100%; height: 100%; max-height: 104px; object-fit: contain; }
 .ent-card-logo.none { font-size: 40px; font-weight: 700; color: var(--faint); opacity: .55; }
+.wiki-content .ent-class-edit { position: absolute; right: 101px; bottom: 5px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; font-size: 12px; line-height: 1.4; color: var(--muted); background: var(--panel); border: 1px solid var(--border); border-radius: 6px; text-decoration: none; }
+.wiki-content .ent-class-edit:hover { color: var(--accent); border-color: var(--accent); }
 .ent-logo-acts { position: absolute; right: 5px; bottom: 5px; display: flex; gap: 4px; }
 .ent-logo-acts button { min-height: 0; min-width: 0; padding: 3px 7px; font-size: 11px; background: var(--panel-2); }
 .ent-logo-acts button.sure { color: var(--danger); border-color: var(--danger); }
@@ -1448,6 +1450,10 @@ button.wallet-chip, button.chip-btn { cursor: pointer; min-height: 0; }
 .we-statusbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 2px 0; font-variant-numeric: tabular-nums; }
 .we-statusbar label.check { min-height: 0; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; }
 /* Baris mode + Cara menulis + Nomor baris (di atas editor) */
+.we-section { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 14px; }
+.we-section[hidden] { display: none; }
+.we-section label { margin: 0; font-size: 13px; color: var(--muted); }
+.we-section select { width: auto; min-width: 200px; max-width: 100%; min-height: 36px; padding: 4px 10px; }
 .we-modebar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; }
 .we-modebar .we-tabs { margin: 0; }
 .we-modebar-tools { display: inline-flex; align-items: center; gap: 14px; }

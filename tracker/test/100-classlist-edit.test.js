@@ -81,6 +81,26 @@ module.exports = async (t) => {
   const rs = await req('/api/wiki-restore', dmC, { id: 'classlist', version: v + 1, base: v + 2 });
   check('kembalikan versi → skill kembali', rs.ok && await waitState(() => dm.last().rules.skills.some((s) => s.name === 'Sapu Editor')));
 
+  // ===== Edit per class: satu dokumen, editor hanya membuka bagian class itu (class-sections.js) =====
+  {
+    const { classSections, classSection } = require('../public/class-sections');
+    const src = '---\ntitle: x\n---\n# Aturan\nUmum\n\n# Melee\n## Warrior // Petarung\n### Stats\nisi\n```\n## Bukan class\n```\n<!--\n## Tersembunyi\n-->\n## **Monk**\nb\n\n# Ranged\n## Archer\nc';
+    const secs = classSections(src);
+    check('bagian: aturan umum + tiap class', secs.map((s) => `${s.group}:${s.name}`).join() === ':Aturan umum,Melee:Warrior,Melee:Monk,Ranged:Archer', JSON.stringify(secs));
+    check('bagian tidak tumpang tindih & utuh', secs.every((s, i) => !i || s.from > secs[i - 1].to) && src.slice(secs[1].from, secs[1].to).startsWith('## Warrior') && !src.slice(secs[1].from, secs[1].to).includes('Monk') && src.slice(secs[3].from, secs[3].to) === '## Archer\nc');
+    check('class yang tidak ada', classSection(src, 'Bukan class') === null && classSection(src, 'warrior').name === 'Warrior');
+    const body = `Umum\n\n${(await req('/api/wiki-src/classlist', dmC)).body}\n## Pemanah Uji\n### Stats\n| HP | 10/10 |\n### Base Skills\n#### Cantrip 1: Aneh (x MP)\nIsi.\n`;
+    const w = classSection(body, 'Warrior');
+    const one = await req('/api/wiki-preview', dmC, { id: 'classlist', body, section: w });
+    check('pratinjau satu class: hanya class itu + jumlahnya', one.html.includes('Warrior') && !one.html.includes('Pemanah Uji') && one.parse.section && one.parse.found && one.parse.counts.classes === 1 && !one.parse.warnings.some((x) => /Pemanah|Aneh/.test(x)), JSON.stringify(one.parse));
+    const u = classSection(body, 'Pemanah Uji');
+    const two = await req('/api/wiki-preview', dmC, { id: 'classlist', body, section: u });
+    check('peringatan class itu, nomor baris dari awal bagian', two.parse.warnings.some((x) => /^baris 5: Pemanah Uji/.test(x)), JSON.stringify(two.parse));
+    const idx = await req('/api/wiki/class', dmC);
+    check('halaman Class: Edit = aturan umum, tiap kartu punya Edit sendiri', idx.editUrl === '/wiki-edit#classlist/~aturan' && idx.html.includes('href="/wiki-edit#classlist/Warrior"'), idx.editUrl);
+    check('pemain tidak melihat tombol Edit class', !(await req('/api/wiki/class', k1C)).html.includes('wiki-edit'));
+  }
+
   // ===== Kolaborasi realtime (Yjs): ketikan langsung diterapkan; skill turun drastis ditahan; "Saya yakin" =====
   const { editor, wait } = require('./collab-client');
   const ce = await editor(BASE, dmC, 'classlist');

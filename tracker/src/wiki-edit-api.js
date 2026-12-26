@@ -134,21 +134,42 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     if (!r.unchanged) changed(viewer.worldId);
   }));
 
+  /** Hasil baca untuk satu class: jumlah skill class itu + peringatan di barisnya (nomor baris dihitung dari awal bagian). */
+  function sectionParse(body, sec, data, extra, warnings) {
+    const key = String(sec.key || '').toLowerCase();
+    const mine = (x) => String(x.cls || x.class || '').toLowerCase() === key;
+    const cls = data.classes.find((c) => c.name.toLowerCase() === key);
+    const first = body.slice(0, sec.from).split('\n').length;
+    const last = first + body.slice(sec.from, sec.to).split('\n').length - 1;
+    const own = [];
+    for (const w of warnings) {
+      const m = /^baris (\d+): ([\s\S]*)$/.exec(w);
+      if (m) { if (+m[1] >= first && +m[1] <= last) own.push(`baris ${+m[1] - first + 1}: ${m[2]}`); } else if (cls && w.toLowerCase().startsWith(key)) own.push(w);
+    }
+    return { section: true, found: !!cls, counts: { classes: cls ? 1 : 0, skills: data.skills.filter(mine).length, boosts: data.boosts.filter(mine).length, feats: data.feats.filter(mine).length, unlockables: extra.filter(mine).length }, warnings: own.slice(0, 50) };
+  }
   app.post('/api/wiki-preview', big, route((req, res, { viewer }) => {
     const b = req.body || {};
     const body = String(b.body ?? '');
     if (body.length > 500000) throw new DefError('Isi terlalu panjang.');
     const map = wiki.aliasMap(wikiDb.pagesFor(viewer), viewer);
-    const out = wiki.render(body, { map, self: b.id ? String(b.id) : null }, wiki.renderView(viewer));
+    // section { from, to, key }: editor sedang membuka satu bagian (satu class) → hanya bagian itu yang digambar & dilaporkan.
+    const sec = b.section && Number.isInteger(b.section.from) && Number.isInteger(b.section.to) && b.section.from >= 0 && b.section.to >= b.section.from ? b.section : null;
+    const shown = sec ? body.slice(sec.from, sec.to) : body;
+    const out = wiki.render(shown, { map, self: b.id ? String(b.id) : null }, wiki.renderView(viewer));
     out.html = require('./wiki-data').markStatuses(out.html, viewer.worldId); // sama dengan halaman wiki
-    const result = { html: out.html, toc: out.toc, unresolved: out.unresolved, tags: wiki.parseTags(body) };
+    const result = { html: out.html, toc: out.toc, unresolved: out.unresolved, tags: wiki.parseTags(shown) };
     const cl = b.id ? clOf(viewer, String(b.id)) : null;
     // Gaya: yang sedang diketik di panel Gaya (b.style = { page, world }, diperiksa, tidak disimpan) atau yang tersimpan.
     if (b.style && typeof b.style === 'object') {
       try { result.css = [wikiStyle.clean(b.style.world, 'Gaya dunia'), wikiStyle.clean(b.style.page, 'Gaya halaman')].filter(Boolean).map((c) => wikiStyle.scope(c)).join('\n'); } catch (err) { result.cssError = err.message; result.css = ''; }
     } else if (b.id) result.css = wikiStyle.cssFor(viewer.worldId, styleOf(viewer, String(b.id)));
     if (cl) { // hasil baca class/skill (tanpa menyimpan) supaya salah format terlihat sebelum Simpan
-      try { const { data, extra, warnings } = cl.check(body, { force: true }); result.parse = { counts: { unlockables: extra ? extra.length : 0, classes: data.classes.length, skills: data.skills.length, boosts: data.boosts.length, feats: data.feats.length }, warnings: warnings.slice(0, 50) }; } catch (err) { result.parse = { error: err.message }; }
+      try {
+        const { data, extra, warnings } = cl.check(body, { force: true });
+        if (sec) result.parse = sectionParse(body, sec, data, extra || [], warnings);
+        else result.parse = { counts: { unlockables: extra ? extra.length : 0, classes: data.classes.length, skills: data.skills.length, boosts: data.boosts.length, feats: data.feats.length }, warnings: warnings.slice(0, 50) };
+      } catch (err) { result.parse = { error: err.message }; }
     }
     res.json(result);
   }));

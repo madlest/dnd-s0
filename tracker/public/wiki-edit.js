@@ -1,12 +1,15 @@
 // wiki-edit.js — halaman editor wiki (/wiki-edit#<id halaman>), hanya DM. Editor = CodeMirror 6 (public/vendor/editor.js,
 // dibundel dari editor/editor-src.js). Pratinjau dibuat server (/api/wiki-preview) → sama persis dengan halaman wiki.
 const $ = (id) => document.getElementById(id);
-// Alamat: /wiki-edit#<id halaman> atau /wiki-edit#classlist/<Nama class> (langsung ke class itu).
+// Alamat: /wiki-edit#<id halaman> atau /wiki-edit#classlist/<Nama class> (HANYA class itu yang tampil & bisa
+// diubah; /wiki-edit#classlist = seluruh Class Lists, #classlist/~aturan = aturan umum di awalnya).
 const dec = (x) => { try { return decodeURIComponent(x); } catch { return x; } };
 const [pageId, jumpTo] = (() => { const h = location.hash.slice(1); const i = h.indexOf('/'); return i < 0 ? [dec(h), ''] : [dec(h.slice(0, i)), dec(h.slice(i + 1))]; })();
 let doc = null; // { id, title, body, version, stored, ... } dari server
 let saved = { title: '', body: '' }; // isi terakhir yang tersimpan (untuk tanda "belum disimpan")
 let ed = null;
+let sectionOn = false; // Class Lists: hanya satu class yang dibuka
+const sectionLabel = () => { const k = ed.section().key; return k === CLASS_RULES_KEY ? 'Aturan umum' : k; };
 let viewing = null; // versi riwayat / versi orang lain yang sedang tampil di pratinjau
 
 const api = async (url, body) => {
@@ -113,7 +116,8 @@ let previewTimer = null;
 let previewSeq = 0;
 async function preview(body = ed ? ed.getText() : '', label = 'Pratinjau') {
   const seq = ++previewSeq;
-  const { ok, data } = await api('/api/wiki-preview', { id: pageId, body, ...(styleState.open ? { style: { page: $('stylePage').value, world: $('styleWorld').value } } : {}) });
+  const section = sectionOn ? (viewing ? classSection(body, ed.section().key) : ed.section()) : null;
+  const { ok, data } = await api('/api/wiki-preview', { id: pageId, body, ...(section ? { section } : {}), ...(styleState.open ? { style: { page: $('stylePage').value, world: $('styleWorld').value } } : {}) });
   if (seq !== previewSeq) return; // sudah ada pratinjau yang lebih baru
   $('previewLabel').textContent = label;
   if (!ok) { $('previewInfo').textContent = data.error || 'Pratinjau gagal.'; return; }
@@ -128,7 +132,7 @@ async function preview(body = ed ? ed.getText() : '', label = 'Pratinjau') {
     if (data.parse.error) info.push(`Perhatian: ${data.parse.error}`);
     else {
       const c = data.parse.counts;
-      info.push(`Terbaca: ${c.classes} class, ${c.skills} skill, ${c.boosts} boost, ${c.feats} feat${c.unlockables ? `, ${c.unlockables} Unlockable Skill` : ''}.`);
+      if (!data.parse.section || data.parse.found) info.push(`Terbaca: ${data.parse.section ? '' : `${c.classes} class, `}${c.skills} skill, ${c.boosts} boost, ${c.feats} feat${c.unlockables ? `, ${c.unlockables} Unlockable Skill` : ''}.`);
       if (data.parse.warnings.length) info.push(`${data.parse.warnings.length} peringatan: ${data.parse.warnings.slice(0, 5).join(' · ')}${data.parse.warnings.length > 5 ? ' …' : ''}`);
     }
   }
@@ -199,7 +203,9 @@ function scrollAnchors() {
   const paneTop = pane.getBoundingClientRect().top - pane.scrollTop;
   const heads = [...$('preview').querySelectorAll('h1, h2, h3, h4, h5, h6')].filter((h) => h.offsetParent && !h.closest('details:not([open]), .wiki-toc-inline'))
     .map((h) => ({ el: h, key: headKey(h.textContent) }));
-  const src = sourceHeadings(view.state.doc.toString());
+  const sec = ed.section();
+  const base = view.state.doc.lineAt(sec.from).number - 1; // mode bagian: judul class lain tidak ikut dipasangkan
+  const src = sourceHeadings(view.state.sliceDoc(sec.from, sec.to)).map((s) => ({ ...s, line: s.line + base }));
   const headH = (pane.querySelector('.we-preview-head')?.offsetHeight || 0) - 4;
   const pad = (view.documentPadding && view.documentPadding.top) || 0;
   const pairs = [[0, 0]];
@@ -277,6 +283,7 @@ function schedulePreview() {
   previewTimer = setTimeout(() => preview(), 500);
 }
 function showOther(label, body) {
+  if (sectionOn && !classSection(body, ed.section().key)) { toast(`${ed.section().key} belum ada di versi itu.`, 'error'); return; }
   viewing = label;
   $('previewBack').hidden = false;
   preview(body, label);
@@ -467,7 +474,14 @@ async function loadHistory() {
       const r = await api(`/api/wiki-snapshot/${v.id}/${encodeURIComponent(pageId)}`);
       if (r.ok) showOther(`Versi wiki "${v.name}" (${when(v.at)})`, r.data.body); else toast(r.data.error || 'Gagal.', 'error');
     });
-    const one = twiceBtn('Kembalikan halaman ini', async () => {
+    // Mode bagian: hanya class ini yang dikembalikan (lewat editor, jadi bisa Ctrl+Z); class lain tidak tersentuh.
+    const one = sectionOn ? twiceBtn(`Kembalikan ${sectionLabel()}`, async () => {
+      const r = await api(`/api/wiki-snapshot/${v.id}/${encodeURIComponent(pageId)}`);
+      const old = r.ok && classSection(r.data.body, ed.section().key);
+      if (!old) { toast(r.ok ? `${sectionLabel()} belum ada di versi itu.` : r.data.error || 'Gagal.', 'error'); return; }
+      ed.setSection(r.data.body.slice(old.from, old.to));
+      backToMine(); toast(`${sectionLabel()} dikembalikan dari versi "${v.name}".`);
+    }) : twiceBtn('Kembalikan halaman ini', async () => {
       const r = await api('/api/wiki-snapshot-restore', { sid: v.id, id: pageId });
       if (!r.ok) { toast(r.data.error || 'Gagal.', 'error'); return; }
       backToMine(); toast(r.data.message);
@@ -597,7 +611,7 @@ $('styleSave').addEventListener('click', async () => {
 });
 // Blok <style> yang masih ada di isi markdown → pindahkan ke kolom Gaya halaman.
 const STYLE_BLOCK = /^[ \t]*<style[^>]*>([\s\S]*?)<\/style>[ \t]*\n?/gim;
-function checkStyleBlocks() { $('styleMoveBox').hidden = !(doc && doc.stored && ed && /^[ \t]*<style[\s>]/im.test(ed.getText())); }
+function checkStyleBlocks() { $('styleMoveBox').hidden = !(doc && doc.stored && ed && !sectionOn && /^[ \t]*<style[\s>]/im.test(ed.getText())); }
 $('styleMoveBtn').addEventListener('click', async () => {
   if (!styleState.loaded && !(await loadStyle())) return;
   const css = [];
@@ -611,6 +625,24 @@ $('styleMoveBtn').addEventListener('click', async () => {
   checkStyleBlocks();
   toast('Gaya dipindah. Tekan "Simpan gaya" (isi halaman tersimpan otomatis).');
 });
+
+// ===== Class Lists: edit satu class saja (dokumennya tetap satu; bagian lain disembunyikan, class-sections.js + mode bagian editor) =====
+function initSectionBar(text) {
+  const now = sectionOn ? ed.section().key : '';
+  const all = classSections(text);
+  const opt = (value, label) => el('option', { value, selected: value === now }, label);
+  const groups = [...new Set(all.map((s) => s.group).filter(Boolean))];
+  $('sectionSel').replaceChildren(opt('', 'Seluruh Class Lists'), opt(CLASS_RULES_KEY, 'Aturan umum'),
+    ...groups.map((g) => el('optgroup', { label: g }, ...all.filter((s) => s.group === g).map((s) => opt(s.key, s.name)))));
+  $('sectionSel').value = now;
+  $('sectionNote').textContent = sectionOn ? 'Class lain disembunyikan dan tidak ikut berubah.' : 'Semua class dalam satu teks.';
+  $('sectionBar').hidden = false;
+  if (sectionOn) {
+    $('title').value = sectionLabel();
+    document.title = `Edit: ${sectionLabel()}`;
+  }
+}
+$('sectionSel').addEventListener('change', (e) => { location.hash = `#classlist${e.target.value ? `/${encodeURIComponent(e.target.value)}` : ''}`; });
 
 async function load() {
   const { status, ok, data } = await api(`/api/wiki-src/${encodeURIComponent(pageId)}`);
@@ -634,14 +666,19 @@ async function load() {
   $('moveBox').hidden = data.stored;
   if (data.hackmd) $('hackmdLink').href = data.hackmd; else $('hackmdLink').hidden = true;
   $('historyBtn').hidden = !data.stored;
-  $('styleBtn').hidden = !data.stored;
+  $('styleBtn').hidden = !data.stored || !!(jumpTo && data.kind === 'classlist'); // gaya = milik seluruh Class Lists
   styleState.loaded = false;
   checkStyleBlocks();
   if (!ed && data.stored) {
     const shared = await startCollab();
     if (!shared) { setInfo(); return; }
+    const text = shared.ytext.toString();
+    const start = doc.kind === 'classlist' && jumpTo ? classSection(text, jumpTo) : null;
+    if (jumpTo && !start && doc.kind === 'classlist') toast(`"${jumpTo}" tidak ditemukan; seluruh Class Lists dibuka.`, 'error');
+    sectionOn = !!start;
     ed = window.WikiEditor.create($('editor'), {
       collab: shared,
+      section: start ? { key: start.key, from: start.from, to: start.to, find: classSection } : null,
       placeholder: 'Tulis isi halaman di sini… (ketik [[ untuk link, {{ untuk lore & data)',
       links,
       tokens,
@@ -652,6 +689,8 @@ async function load() {
       lineNumbers: localStorage.getItem('wikiEdit.lines') !== '0',
       live: mode === 'live',
     });
+    if (doc.kind === 'classlist') initSectionBar(text);
+    $('styleBtn').hidden = sectionOn;
     setMode(mode, false);
     initScrollSync();
     initLineNumbers();
@@ -663,7 +702,7 @@ async function load() {
   viewing = null;
   $('previewBack').hidden = true;
   if (data.stored) preview().then(() => { // pratinjau ikut ke bagian yang sama
-    if (!jumpTo) return;
+    if (!jumpTo || sectionOn) return;
     const h = [...$('preview').querySelectorAll('h1, h2, h3')].find((x) => x.textContent.trim().toLowerCase().split(' // ')[0] === jumpTo.toLowerCase());
     if (h) $('previewPane').scrollTop = h.offsetTop - $('previewPane').offsetTop - 8;
   }); else {
@@ -673,13 +712,13 @@ async function load() {
     $('previewLabel').textContent = 'Isi sekarang (dari HackMD)';
   }
   setInfo();
-  if (jumpTo && data.stored && ed) { // langsung ke "## Nama class"
+  if (jumpTo && data.stored && ed && !sectionOn) { // langsung ke "## Nama class"
     const want = jumpTo.toLowerCase();
     ed.goToLine((line) => { const m = /^#{1,4}\s+(.+?)(\s+\/\/.*)?$/.exec(line); return !!m && m[1].trim().toLowerCase() === want; });
   }
 }
 
-$('back').href = pageId === 'classlist' ? `/wiki#class${jumpTo ? `-${jumpTo.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : ''}` : `/wiki#${encodeURIComponent(pageId)}`;
+$('back').href = pageId === 'classlist' ? `/wiki#class${jumpTo && jumpTo !== CLASS_RULES_KEY ? `-${jumpTo.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : ''}` : `/wiki#${encodeURIComponent(pageId)}`;
 // Peringatan menutup halaman hanya kalau ketikan belum sampai ke server (terputus / belum dikonfirmasi).
 window.addEventListener('beforeunload', (e) => { if (ed && (pending || netState === 'offline')) { e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('hashchange', () => location.reload());

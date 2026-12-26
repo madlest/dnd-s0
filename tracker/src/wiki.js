@@ -27,6 +27,7 @@ const { icon, has: hasIcon } = require('./icons');
 const wikiStyle = require('./wiki-style');
 const rules = require('./rules');
 const wikiDb = require('./wiki-db');
+const { CLASS_RULES_KEY } = require('../public/class-sections');
 const wikiData = require('./wiki-data');
 const skills = require('./skills');
 const { isSpoilerHead } = require('./spoiler-head');
@@ -625,6 +626,7 @@ function buildData(meta, viewer, chars, map) {
   const view = renderView(viewer);
   const links = { map: map || aliasMap(wikiDb.pagesFor(viewer), viewer), self: meta.id, classList: /^class/.test(meta.data) };
   const ctx = { worldId: viewer.worldId, viewer, chars, md: (text) => render(text, links, view).html };
+  ctx.editClass = !!(classList && classList.owned()); // kartu class: tombol Edit per class (DM)
   if (meta.data === 'class-index') { const src = classRules(viewer); if (src) ctx.rules = render(src, links, view); }
   return wikiData.build(meta, ctx);
 }
@@ -766,9 +768,9 @@ async function page(id, viewer) {
       // Item/Status/Bestiary: tab Data dashboard DM; karakter: kartu di dashboard DM.
       let editUrl = null; let editLabel = '';
       if (viewer.dm && /^class|^skill/.test(meta.data)) {
-        if (classList && classList.owned()) { // Class Lists di tracker (tahap B2) → editor, langsung ke class itu
-          editUrl = `/wiki-edit#classlist${meta.name ? `/${encodeURIComponent(meta.name)}` : ''}`;
-          editLabel = 'Edit';
+        if (classList && classList.owned()) { // Class Lists di tracker (tahap B2) → editor: HANYA class itu / aturan umumnya
+          editUrl = `/wiki-edit#classlist${meta.name ? `/${encodeURIComponent(meta.name)}` : meta.data === 'class-index' ? `/${CLASS_RULES_KEY}` : ''}`;
+          editLabel = meta.data === 'class-index' ? 'Edit aturan umum' : 'Edit';
         } else {
           editUrl = process.env.CLASSLIST_URL ? process.env.CLASSLIST_URL.replace(/\/download$/, '') : null;
           editLabel = 'Edit (Class Lists di HackMD)';

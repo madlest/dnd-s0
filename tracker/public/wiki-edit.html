@@ -50,6 +50,13 @@
     </section>
 
 
+    <!-- Class Lists: pilih class mana yang diedit (bawaan dari halaman class = class itu saja) -->
+    <div class="we-section" id="sectionBar" hidden>
+      <label for="sectionSel">Yang diedit</label>
+      <select id="sectionSel"></select>
+      <span class="muted small" id="sectionNote"></span>
+    </div>
+
     <div class="we-modebar">
     <div class="we-tabs" role="tablist" aria-label="Mode editor">
       <button type="button" role="tab" class="ghost on" data-mode="raw" aria-selected="true" title="Markdown mentah + pratinjau di samping (di HP: markdown saja)"><i data-ic="code"></i> Mentah</button>
@@ -115,6 +122,7 @@
   <script src="/common.js"></script>
   <script src="/socket.io/socket.io.js"></script>
   <script src="/vendor/editor.js"></script>
+  <script src="/class-sections.js"></script>
   <script src="/wiki-edit.js"></script>
 </body>
 </html>
