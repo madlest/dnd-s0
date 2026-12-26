@@ -407,7 +407,8 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     const list = [
       ...wikiDb.loreList(viewer.worldId).map((l) => [`lore:${l.name}`, VIS[l.visibility]]),
       ...(items.length ? [['daftar:Item', 'tabel semua item'], ...cats(items).map((c) => [`daftar:Item:${c}`, 'tabel item'])] : []),
-      ...(statuses.length ? [['daftar:Status', 'tabel semua status'], ...cats(statuses).map((c) => [`daftar:Status:${c}`, 'tabel status'])] : []),
+      ...(statuses.length ? [['daftar:Status', 'tabel semua status'], ...cats(statuses).map((c) => [`daftar:Status:${c}`, 'tabel status']),
+        ['rincian:Status', 'semua status, satu judul per status'], ...cats(statuses).map((c) => [`rincian:Status:${c}`, 'satu judul per status'])] : []),
       ...items.filter((i) => ok(i.name)).map((i) => [`Item.${i.name}.Deskripsi`, 'keterangan item']),
       ...statuses.filter((s) => ok(s.name)).map((s) => [`Status.${s.name}.Deskripsi`, 'keterangan status']),
     ];

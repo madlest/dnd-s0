@@ -21,6 +21,11 @@ module.exports = async (t) => {
   check('daftar item bisa disaring kategori', one.includes('Barang Daftar') && (one.match(/<tr>/g) || []).length === 2);
   const st = await preview('{{daftar:Status:Debuff}}');
   check('daftar status disaring kelompok', st.includes('Status Daftar') && st.includes('Keterangan awal'));
+  const rin = await preview('# X\n\n{{rincian:Status:Debuff}}');
+  check('rincian status: judul sendiri (id tetap) + keterangan', /<h2 id="h-Status-Daftar">Status Daftar<\/h2>\s*<p>Keterangan awal<\/p>/.test(rin), rin.slice(0, 400));
+  const stun = rin.split('id="h-Stun"')[1]?.split('<h2')[0] || '';
+  check('rincian status: skill yang menyebutnya, dengan link', /Disebut di skill/.test(stun) && /href="[^"]*#?class-/.test(stun), stun.slice(0, 500));
+  check('rincian: jenis lain / kategori kosong ditandai', (await preview('{{rincian:Item}}')).includes('ph bad') && (await preview('{{rincian:Status:Tidak Ada}}')).includes('ph bad'));
   check('kategori / jenis tak dikenal ditandai', (await preview('{{daftar:Item:Tidak Ada}}')).includes('ph bad') && (await preview('{{daftar:Hantu}}')).includes('ph bad'));
   check('di dalam blok kode tidak diganti', (await preview('```\n{{daftar:Item}}\n```')).includes('{{daftar:Item}}'));
 

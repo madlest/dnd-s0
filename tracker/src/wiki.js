@@ -16,6 +16,7 @@
 //   {{Item.HealingHerb.PulihHP}}      item: PulihHP (jumlah HP dari Efek Pakai), EfekPakai, Deskripsi (nama lama: Efek)
 //   {{Status.Tenet.MaksStack}}        status: MaksStack, Kategori, Deskripsi
 //   {{daftar:Item}}, {{daftar:Item:Kategori}}, {{daftar:Status}}, {{daftar:Status:Debuff}}
+//   {{rincian:Status}}, {{rincian:Status:Debuff}}   tiap status = judul ## sendiri + keterangan + skill yang menyebutnya
 //                                     (satu baris sendiri) tabel seluruh item / status dari tab Data
 // Penanda yang tidak dikenal tampil dengan ikon peringatan + {{...}} supaya DM tahu ada yang salah.
 //
@@ -175,8 +176,8 @@ function preprocess(text, nonce, view = {}, locks = new Set(), wikiLinks = []) {
     if (lm && !view.dm && !hideDepth) continue; // lore tidak ada: pemain tidak melihat apa pun (DM melihat penanda merah)
     // {{daftar:Item}} / {{daftar:Status:Debuff}} di baris sendiri → tabel dari tab Data. Di blok tersembunyi tetap ikut terbuang.
     const dl = !inFence && !hideDepth && !queue[i].lore
-      && /^\s*\\?\{\\?\{\s*daftar\s*:\s*([a-z]+)\s*(?::\s*([^{}]+?)\s*)?\\?\}\\?\}\s*$/i.exec(line);
-    const table = dl && view.list ? view.list(dl[1], (dl[2] || '').replace(/\\(.)/g, '$1')) : null;
+      && /^\s*\\?\{\\?\{\s*(daftar|rincian)\s*:\s*([a-z]+)\s*(?::\s*([^{}]+?)\s*)?\\?\}\\?\}\s*$/i.exec(line);
+    const table = dl && view.list ? view.list(dl[2], (dl[3] || '').replace(/\\(.)/g, '$1'), dl[1].toLowerCase() === 'rincian') : null;
     if (table) {
       queue.splice(i + 1, 0, ...['', ...table, ''].map((l) => ({ line: l, lore: true })));
       continue;
@@ -636,7 +637,7 @@ function renderView(viewer) {
     dm: !!viewer.dm,
     open: wikiDb.openKeys(viewer),
     lore: (name) => (viewer.worldId == null ? null : wikiDb.loreByName(viewer.worldId, name)),
-    list: (kind, filter) => wikiData.listMarkdown(viewer, kind, filter),
+    list: (kind, filter, detail) => (detail ? wikiData.detailMarkdown(viewer, kind, filter) : wikiData.listMarkdown(viewer, kind, filter)),
     targets: () => { if (!targets) targets = linkTargets(viewer); return targets; }, // dibuat sekali per penonton, saat dibutuhkan
   };
 }

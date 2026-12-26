@@ -107,12 +107,60 @@ function listMarkdown(viewer, kind, filter = '') {
     return ['| Item | Keterangan |', '| - | - |', ...list.map((i) => `| ${linkCell('item', i.name)} | ${cell(i.effect)} |`)];
   }
   if (k === 'status') {
-    const labels = new Map(STATUS_GROUPS);
-    const list = defs.statuses(viewer.worldId).filter((s) => !want || is(s.category) || is(labels.get(groupKey(s.category))));
+    const list = statusesBy(viewer.worldId, filter);
     if (!list.length) return null;
     return ['| Status | Kategori | Keterangan |', '| - | - | - |', ...list.map((s) => `| ${linkCell('status', s.name)} | ${cell(s.category)} | ${cell(s.desc)} |`)];
   }
   return null;
+}
+
+/** Skill (Class Lists + Unlockable Skill + versi upgrade) beserta semua teksnya, untuk mencari nama status di dalamnya. */
+function skillTexts(worldId) {
+  const d = load(worldId);
+  const up = d.charge ? 'Uptier' : 'Boost';
+  const out = d.skills.map((s) => ({ name: s.name, cls: s.cls, texts: [['', s.descr], ...(d.boosts.get(s.id) || []).map((b) => [up, b.effect]), ...(d.feats.get(s.id) || []).map((f) => ['Feat', f.effect])] }));
+  for (const c of d.classes) for (const x of skills.extrasOf(worldId, c.name)) for (const s of [x, x.ex]) if (s) out.push({ name: s.name, cls: c.name, texts: [['', s.desc]] });
+  return out;
+}
+
+/**
+ * {{rincian:Status:Debuff}} di catatan wiki → tiap status dari tab Data jadi judul "## Nama" (link …#Nama tetap jalan):
+ * keterangan, batas (stack / class / efek per turn), dan skill yang menyebutnya (dicari di teks skill, jadi ikut Class Lists).
+ */
+function detailMarkdown(viewer, kind, filter = '') {
+  if (viewer.worldId == null || String(kind).trim().toLowerCase() !== 'status') return null;
+  const list = statusesBy(viewer.worldId, filter);
+  if (!list.length) return null;
+  const all = skillTexts(viewer.worldId);
+  const out = [];
+  for (const s of list) {
+    // Huruf besar di awal wajib sama ("Mark", bukan "mark"); akhiran -ed / -ned / -s ikut (Poison → Poisoned).
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${s.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:n?ed|s)?(?![\\p{L}\\p{N}])`, 'u');
+    const uses = all.map((k) => ({ k, where: [...new Set(k.texts.filter(([, t]) => re.test(t || '')).map(([w]) => w))] })).filter((x) => x.where.length);
+    const facts = [s.maxStack > 1 ? `Maks. ${s.maxStack} stack` : '', s.classes.length ? `Hanya ${s.classes.join(', ')}` : '',
+      s.turnEffect ? `${s.turnEffect} tiap ${s.turnTiming === 'akhir' ? 'akhir' : 'awal'} giliran` : ''].filter(Boolean);
+    out.push(`## ${cell(s.name)}`, '', s.desc ? cell(s.desc) : '*Belum ada keterangan.*', '');
+    if (facts.length) out.push(`* **Aturan:** ${cell(facts.join(' · '))}`);
+    if (uses.length) {
+      // Nama yang sama di beberapa class digabung: "Sonic Beam: Warrior, Paladin".
+      const names = new Map();
+      for (const u of uses) { if (!names.has(u.k.name)) names.set(u.k.name, []); names.get(u.k.name).push(u); }
+      const link = (k, label) => (/[[\]|{}`]/.test(k.name) ? cell(label) : `[[skill:${k.name} (${k.cls})|${label}]]`);
+      const note = (where) => (where.includes('') ? '' : ` (${where.join(', ')})`);
+      out.push(`* **Disebut di skill:** ${[...names].map(([name, same]) => (same.length === 1 ? `${link(same[0].k, name)}${note(same[0].where)}`
+        : `${cell(name)} (${same.map((u) => link(u.k, u.k.cls)).join(', ')})`)).join(', ')}`);
+    }
+    out.push('');
+  }
+  return out;
+}
+
+/** Status dunia, disaring kategori atau kelompok (filter kosong = semua). */
+function statusesBy(worldId, filter) {
+  const want = String(filter || '').trim().toLowerCase();
+  const is = (v) => String(v || '').trim().toLowerCase() === want;
+  const labels = new Map(STATUS_GROUPS);
+  return defs.statuses(worldId).filter((s) => !want || is(s.category) || is(labels.get(groupKey(s.category))));
 }
 
 /**
@@ -580,4 +628,4 @@ function targets(viewer, chars = []) {
 }
 
 module.exports = {
-  slugOf, exStar, dataEditUrl, pages, build, targets, linkStatuses, markStatuses, slotShort, hid, listMarkdown, CLASS_INDEX, SKILL_INDEX, CHAR_PREFIX };
+  slugOf, exStar, dataEditUrl, pages, build, targets, linkStatuses, markStatuses, slotShort, hid, listMarkdown, detailMarkdown, CLASS_INDEX, SKILL_INDEX, CHAR_PREFIX };
