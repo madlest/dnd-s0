@@ -288,7 +288,7 @@ function resolve(inner, worldId) {
   if (parts.length === 3 && key(parts[0]) === 'item') return pick(findBy(all.items, parts[1], (i) => i.name), ITEM_FIELDS, parts[2]);
   if (parts.length === 3 && key(parts[0]) === 'status') {
     const st = findBy(all.statuses, parts[1], (s) => s.name);
-    if (st && key(parts[2]) in { maksstack: 1, maxstack: 1 }) return st.maxStack ?? 1;
+    if (st && key(parts[2]) in { maksstack: 1, maxstack: 1 }) return st.maxStack >= defs.NO_LIMIT ? 'tanpa batas' : st.maxStack ?? 1;
     return pick(st, STATUS_FIELDS, parts[2]);
   }
   const cls = findBy(Object.values(all.classes), parts[0], (c) => c.name);

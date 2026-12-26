@@ -137,7 +137,7 @@ function detailMarkdown(viewer, kind, filter = '') {
     // Huruf besar di awal wajib sama ("Mark", bukan "mark"); akhiran -ed / -ned / -s ikut (Poison → Poisoned).
     const re = new RegExp(`(?<![\\p{L}\\p{N}])${s.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:n?ed|s)?(?![\\p{L}\\p{N}])`, 'u');
     const uses = all.map((k) => ({ k, where: [...new Set(k.texts.filter(([, t]) => re.test(t || '')).map(([w]) => w))] })).filter((x) => x.where.length);
-    const facts = [s.maxStack > 1 ? `Maks. ${s.maxStack} stack` : '', s.classes.length ? `Hanya ${s.classes.join(', ')}` : '',
+    const facts = [s.maxStack > 1 && s.maxStack < defs.NO_LIMIT ? `Maks. ${s.maxStack} stack` : '', s.classes.length ? `Hanya ${s.classes.join(', ')}` : '',
       s.turnEffect ? `${s.turnEffect} tiap ${s.turnTiming === 'akhir' ? 'akhir' : 'awal'} giliran` : ''].filter(Boolean);
     out.push(`## ${cell(s.name)}`, '', s.desc ? cell(s.desc) : '*Belum ada keterangan.*', '');
     if (facts.length) out.push(`* **Aturan:** ${cell(facts.join(' · '))}`);
@@ -220,16 +220,7 @@ function markStatuses(html, worldId) {
   return linkStatuses(html, statusList(worldId));
 }
 
-/** Kelompok status (sama dengan statusGroupOf di common.js). */
-function groupKey(category) {
-  const c = String(category || '').toLowerCase();
-  if (/\bdot\b|damage over time/.test(c)) return 'dot';
-  if (/debuff/.test(c)) return 'debuff';
-  if (/mekanik/.test(c)) return 'class';
-  if (/buff/.test(c) || !c) return 'buff';
-  if (/kondisi/.test(c)) return 'kondisi';
-  return 'other';
-}
+const groupKey = defs.statusGroup;
 const groupCls = (category) => `st-${groupKey(category)}`;
 const statusList = (worldId) => defs.statuses(worldId)
   .map((s) => ({ name: s.name, category: s.category, desc: s.desc, groupCls: groupCls(s.category), full: s }));
@@ -503,7 +494,7 @@ function statusIndex(statuses, md, viewer = {}) {
     for (const s of list) {
       toc.push({ level: 3, text: s.name, id: hid(s.name) });
       const full = s.full || {};
-      const chips = [s.category ? chip(s.category, s.groupCls) : '', full.maxStack > 1 ? chip(`Maks. ${full.maxStack} stack`) : '',
+      const chips = [s.category ? chip(s.category, s.groupCls) : '', full.maxStack > 1 ? chip(full.maxStack >= defs.NO_LIMIT ? 'Bertumpuk tanpa batas' : `Maks. ${full.maxStack} stack`) : '',
         full.classes && full.classes.length ? chip(`Hanya ${full.classes.join(', ')}`) : '',
         full.turnEffect ? `<span class="cost" title="Efek tiap giliran pemilik status (${full.turnTiming === 'akhir' ? 'akhir' : 'awal'} giliran)">${esc(full.turnEffect)} / turn</span>` : ''].join('');
       out.push(card(`ent-status ${s.groupCls}`, s.name, chips, s.desc ? `<p>${esc(s.desc)}</p>` : '<p class="muted">Belum ada keterangan.</p>', canData(viewer) && 'status'));

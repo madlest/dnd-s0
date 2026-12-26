@@ -47,20 +47,21 @@ const DATA_KINDS = {
   status: {
     label: 'Status',
     headers: ['Nama', 'Kategori', 'Deskripsi', 'Maks Stack', 'Class', 'Efek per Turn', 'Waktu Efek'],
-    toCsv: (s) => [s.name, s.category, s.desc, s.maxStack ?? '', (s.classes || []).join(', '), s.turnEffect || '', s.turnEffect ? (s.turnTiming === 'akhir' ? 'Akhir' : 'Awal') : ''],
+    toCsv: (s) => [s.name, s.category, s.desc, s.ownMax ?? '', (s.classes || []).join(', '), s.turnEffect || '', s.turnEffect ? (s.turnTiming === 'akhir' ? 'Akhir' : 'Awal') : ''],
     search: (s) => [s.name, s.category, s.desc, s.turnEffect, ...(s.classes || [])].join(' '),
     columns: ['Nama', 'Kelompok', 'Deskripsi', 'Efek per turn', 'Maks stack', 'Class'],
     cells: (s) => {
       const g = statusGroupOf(s); // dari common.js
       return [el('strong', {}, s.name), el('span', { class: `st-tag ${g.cls}` }, s.category || g.label), s.desc || '—',
         s.turnEffect ? el('span', { class: 'chip', title: `${s.turnTiming === 'akhir' ? 'Akhir' : 'Awal'} giliran pemilik status` }, `${s.turnEffect} · ${s.turnTiming}`) : '',
-        s.maxStack ?? '', (s.classes || []).join(', ')];
+        s.maxStack >= 999 ? 'Tanpa batas' : s.maxStack ?? 1, (s.classes || []).join(', ')];
     },
+    prep: (s) => ({ ...s, maxStack: s.ownMax }), // form menampilkan isian DM, bukan batas yang berlaku
     fields: [
       ['name', 'Nama', 'text', { required: true, maxlength: 40 }],
       ['category', 'Kategori', 'text', { maxlength: 40, placeholder: 'Buff / Kondisi / Debuff / DoT / Mekanik Class', list: ['Buff', 'Kondisi', 'Debuff', 'DoT', 'Mekanik Class'] }],
       ['desc', 'Deskripsi', 'textarea', { maxlength: 500, rows: 2 }],
-      ['maxStack', 'Maks stack', 'number', { min: 1, max: 999, placeholder: 'tidak bertumpuk' }],
+      ['maxStack', 'Maks stack (Buff kosong = tanpa batas; Kondisi, Debuff, DoT selalu 1)', 'number', { min: 1, max: 999, placeholder: 'otomatis' }],
       ['classes', 'Khusus class (pisah koma)', 'text', { maxlength: 200, placeholder: 'kosong = semua; mis. Paladin' }],
       ['turnEffect', 'Efek per turn (DM menekan Terapkan)', 'text', { maxlength: 120, placeholder: 'mis. +5 HP; -3 HP; +2 MP; +1d4 HP' }],
       ['turnTiming', 'Waktu efek', 'select', { options: [['awal', 'Awal giliran pemilik status'], ['akhir', 'Akhir giliran pemilik status']] }],

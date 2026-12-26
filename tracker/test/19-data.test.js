@@ -75,8 +75,8 @@ module.exports = async (t) => {
 
   // ===== Status =====
   check('status: class tidak dikenal ditolak', /Class tidak dikenal/.test((await dm.emit2('defSave', { kind: 'status', values: { name: 'Fokus', classes: 'Penyihir Gaib' } })).error || ''));
-  await dm.emit2('defSave', { kind: 'status', values: { name: 'Terbakar', category: 'DoT', desc: '1d4 tiap turn', maxStack: 3 } });
-  check('status DoT baru dengan maks stack', D().rules.statuses.find((s) => s.name === 'Terbakar')?.maxStack === 3);
+  await dm.emit2('defSave', { kind: 'status', values: { name: 'Terbakar', category: 'Lainnya', desc: '1d4 tiap turn', maxStack: 3 } });
+  check('status baru dengan maks stack', D().rules.statuses.find((s) => s.name === 'Terbakar')?.maxStack === 3);
   await dm.emit2('statusAdd', { target: 'char', id: 'K1', status: 'Terbakar', turns: 2 });
   await dm.emit2('statusAdd', { target: 'char', id: 'K1', status: 'Terbakar' });
   check('maks stack dari data dunia dipakai', (D().statuses.char.K1 || []).find((s) => s.status === 'Terbakar')?.stack === 2);

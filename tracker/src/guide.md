@@ -19,7 +19,7 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar d
 - **Temp HP**: HP tambahan yang bertumpuk. Saat kena damage, Temp HP berkurang lebih dulu, baru HP. Hilang saat encounter selesai.
 - **Slot inventory**: tiap jenis item memakai slot sesuai jumlahnya (Resource 20 per slot, Consumable 5, Unstackable 1, Unique berbeda-beda). Kalau slot penuh, item baru tidak bisa dibawa. Quest item, collectible, dan uang disimpan terpisah.
 - **Stat** (STR, DEX, …) di kanan atas kartu. Hanya DM yang bisa mengubahnya.
-- **Status** (Stun, Regen, …) tampil satu per baris, dengan garis warna sesuai kelompoknya: "2 turn" = sisa turn (− / + untuk mengubah), :ic-x: = lepas. Status bertumpuk punya baris **stack** ("×3"). Di laptop, arahkan kursor ke chip untuk membaca keterangannya; daftar lengkap ada di note Status Effects.
+- **Status** (Stun, Regen, …) tampil satu per baris, dengan garis warna sesuai kelompoknya: "2 turn" = sisa turn (− / + untuk mengubah), :ic-x: = lepas. Status bertumpuk punya baris **stack** ("×3"). Buff bertumpuk tanpa batas; Kondisi dan Debuff masing-masing 1. DoT tidak bertumpuk: DoT yang sama masuk sebagai baris sendiri, paling banyak 4, dan yang kelima menggantikan DoT dengan turn paling kecil. Di laptop, arahkan kursor ke chip untuk membaca keterangannya; daftar lengkap ada di note Status Effects.
 - Klik **nama status** untuk membaca keterangannya di wiki (tab baru).
 - **Deskripsi**: tulis siapa karaktermu. Teman se-party bisa membacanya di tab **Party**.
 

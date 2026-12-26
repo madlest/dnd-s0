@@ -281,8 +281,31 @@ function itemBase(r) {
   };
 }
 
+/** Kelompok status dari kolom Kategori (sama dengan statusGroupOf di common.js). */
+function statusGroup(category) {
+  const c = String(category || '').toLowerCase();
+  if (/\bdot\b|damage over time/.test(c)) return 'dot';
+  if (/debuff/.test(c)) return 'debuff';
+  if (/mekanik/.test(c)) return 'class';
+  if (/buff/.test(c) || !c) return 'buff';
+  if (/kondisi/.test(c)) return 'kondisi';
+  return 'other';
+}
+
+// Tumpukan per kelompok (keputusan pemilik repo 2026-12-26; angkanya hanya di sini):
+// Buff tanpa batas (kecuali "Maks stack" diisi), Kondisi / Debuff / DoT selalu 1. DoT yang sama masuk sebagai entri sendiri,
+// paling banyak DOT_MAX per target (actions.statusAdd). Mekanik Class & lainnya memakai "Maks stack" miliknya.
+const NO_LIMIT = 999;
+const DOT_MAX = 4;
+function maxStackFor(category, own) {
+  if (!String(category || '').trim()) return own;
+  const g = statusGroup(category);
+  if (g === 'buff') return own ?? NO_LIMIT;
+  return ['kondisi', 'debuff', 'dot'].includes(g) ? null : own;
+}
+
 function statusOut(r) {
-  return { id: r.id, name: r.name, category: r.category, desc: r.descr, maxStack: r.max_stack, classes: splitList(r.classes),
+  return { id: r.id, name: r.name, category: r.category, desc: r.descr, maxStack: maxStackFor(r.category, r.max_stack), ownMax: r.max_stack, classes: splitList(r.classes),
     turnEffect: r.turn_effect || '', turnTiming: r.turn_timing === 'akhir' ? 'akhir' : 'awal' };
 }
 
@@ -599,12 +622,12 @@ function exportRows(kind, worldId) {
       i.price ?? '', i.lore, VIS_OUT[i.loreVisibility], i.contributor, i.evolvesTo, i.evolveNote, i.tags.join(', '),
       i.stackType ? STACKS[i.stackType].label : 'Otomatis', i.stackMax ?? '']);
   }
-  return statuses(worldId).map((s) => [s.name, s.category, s.desc, s.maxStack ?? '', s.classes.join(', '), s.turnEffect, s.turnEffect ? (s.turnTiming === 'akhir' ? 'Akhir' : 'Awal') : '']);
+  return statuses(worldId).map((s) => [s.name, s.category, s.desc, s.ownMax ?? '', s.classes.join(', '), s.turnEffect, s.turnEffect ? (s.turnTiming === 'akhir' ? 'Akhir' : 'Awal') : '']);
 }
 
 module.exports = {
   items, playerItems, setLoreUnlocked, unlocksOf, statuses, getItem, getStatus, worldOfCampaign, importLegacy,
-  save, remove, importRows, exportRows, parseEffects, parseTurnEffect, ITEM_HEADERS, STATUS_HEADERS, DefError, STACKS, stackOf, stackTypeOf,
+  save, remove, importRows, exportRows, parseEffects, parseTurnEffect, ITEM_HEADERS, STATUS_HEADERS, DefError, statusGroup, NO_LIMIT, DOT_MAX, STACKS, stackOf, stackTypeOf,
   // Pemeriksa isian, dipakai juga oleh skill-edit.js
   check: { txt, int, bool, cleanTags, pickCols, splitList, visibility },
 };

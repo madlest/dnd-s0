@@ -68,8 +68,7 @@ db.exec(`
     status      TEXT NOT NULL,
     stack       INTEGER NOT NULL DEFAULT 1,
     turns       INTEGER,
-    note        TEXT NOT NULL DEFAULT '',
-    UNIQUE (target_type, target_id, status)
+    note        TEXT NOT NULL DEFAULT ''
   );
 
   CREATE TABLE IF NOT EXISTS log (
@@ -260,6 +259,26 @@ db.exec(`
   );
 `);
 addColumnIfMissing('campaigns', 'world_id', 'INTEGER');
+// Tumpukan status (2026-12-26): DoT yang sama boleh aktif lebih dari satu (turn sendiri-sendiri) → aturan UNIQUE lama dilepas.
+// SQLite tidak bisa menghapus UNIQUE, jadi tabelnya dibangun ulang (isi & id tetap).
+if (/UNIQUE/i.test(db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'status_active'").get().sql)) {
+  db.transaction(() => {
+    db.exec(`
+      CREATE TABLE status_active_new (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        target_type TEXT NOT NULL CHECK (target_type IN ('char', 'enemy')),
+        target_id   TEXT NOT NULL,
+        status      TEXT NOT NULL,
+        stack       INTEGER NOT NULL DEFAULT 1,
+        turns       INTEGER,
+        note        TEXT NOT NULL DEFAULT ''
+      );
+      INSERT INTO status_active_new (id, target_type, target_id, status, stack, turns, note) SELECT id, target_type, target_id, status, stack, turns, note FROM status_active;
+      DROP TABLE status_active;
+      ALTER TABLE status_active_new RENAME TO status_active;
+    `);
+  })();
+}
 // Item box, Saturation, Temp HP (2026-12-26, keputusan pemilik repo; angka campaign bisa diubah DM).
 addColumnIfMissing('campaigns', 'inv_slots', 'INTEGER NOT NULL DEFAULT 10'); // slot dasar tiap karakter; 0 = tanpa batas
 addColumnIfMissing('campaigns', 'rest_cost', 'INTEGER NOT NULL DEFAULT 1'); // harga Rest dalam Saturation; 0 = gratis

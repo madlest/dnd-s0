@@ -190,7 +190,7 @@ function renderParty(state) {
       const d = defs.get(r.status);
       const g = statusGroupOf(d);
       return el('span', { class: `st ${g.cls}`, title: [d ? d.category || g.label : '', d && d.desc].filter(Boolean).join(' — ') },
-        el('b', {}, r.status), (d && d.maxStack > 1) ? el('span', { class: 'st-n' }, `×${r.stack}`) : '',
+        el('b', {}, r.status), r.stack > 1 ? el('span', { class: 'st-n' }, `×${r.stack}`) : '',
         r.turns != null ? el('span', { class: 'st-t' }, `${r.turns} turn`) : '');
     })) : '',
     m.descr ? el('p', { class: 'party-desc' }, m.descr) : el('p', { class: 'party-desc muted small' }, 'Belum ada deskripsi.')))

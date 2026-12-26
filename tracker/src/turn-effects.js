@@ -25,7 +25,7 @@ db.exec(`
 const q = {
   add: db.prepare(`INSERT INTO turn_effects (campaign_id, encounter_id, target_type, target_id, status, effect, timing, round)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
-  dup: db.prepare(`SELECT 1 FROM turn_effects WHERE campaign_id = ? AND IFNULL(encounter_id, 0) = IFNULL(?, 0) AND target_type = ? AND target_id = ?
+  dup: db.prepare(`SELECT COUNT(*) AS n FROM turn_effects WHERE campaign_id = ? AND IFNULL(encounter_id, 0) = IFNULL(?, 0) AND target_type = ? AND target_id = ?
     AND status = ? AND timing = ? AND round = ?`),
   list: db.prepare('SELECT * FROM turn_effects WHERE campaign_id = ? ORDER BY id'),
   one: db.prepare('SELECT * FROM turn_effects WHERE id = ? AND campaign_id = ?'),
@@ -45,11 +45,14 @@ function queue(enc, part, timing, round) {
   const worldId = defs.worldOfCampaign(enc.campaign_id);
   if (worldId == null) return 0;
   let n = 0;
+  const seen = new Map(); // nama → berapa entri sudah dilihat (DoT yang sama bisa lebih dari satu, tiap entri punya efek sendiri)
   for (const st of stmt.statusFor.all(part.kind, String(part.ref_id))) {
     const def = defs.getStatus(worldId, st.status);
     if (!def || !def.turnEffect || def.turnTiming !== timing) continue;
     const key = [enc.campaign_id, enc.id, part.kind, String(part.ref_id), def.name, timing, round];
-    if (q.dup.get(...key)) continue; // bolak-balik Sebelumnya/Berikutnya di ronde yang sama: tidak dobel
+    if (!seen.has(def.name)) seen.set(def.name, { have: q.dup.get(...key).n, i: 0 });
+    const s = seen.get(def.name);
+    if (s.i++ < s.have) continue; // bolak-balik Sebelumnya/Berikutnya di ronde yang sama: tidak dobel
     q.add.run(enc.campaign_id, enc.id, part.kind, String(part.ref_id), def.name, def.turnEffect, timing, round);
     n++;
   }

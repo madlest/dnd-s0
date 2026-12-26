@@ -356,8 +356,8 @@ function useItem(user, p) {
         statusAdd(user, { target: 'char', id: ch.id, status: e.status, turns: e.turns });
         parts.push(`+${e.status}${e.turns ? ` ${e.turns}t` : ''}`);
       } else if (e.type === 'status-') {
-        const st = stmt.statusFind.get('char', ch.id, e.status);
-        if (st) { stmt.statusDelete.run(st.id); parts.push(`−${e.status}`); }
+        const st = stmt.statusFor.all('char', ch.id).filter((x) => x.status === e.status); // DoT yang sama bisa lebih dari satu
+        if (st.length) { st.slice(1).forEach((x) => stmt.statusDelete.run(x.id)); stmt.statusDelete.run(st[0].id); parts.push(`−${e.status}${st.length > 1 ? ` ×${st.length}` : ''}`); }
       }
     }
     stmt.insertLog.run(cid(user), ch.id, actorName(user), `Pakai ${name}`, parts.join(', '));
@@ -629,6 +629,8 @@ function statusLog(user, t, action, change = '') {
 
 /**
  * Pasang status. Kalau status yang bisa bertumpuk sudah ada → stack +1 (sampai batas).
+ * DoT tidak bertumpuk: DoT yang sama = entri baru dengan turn sendiri, paling banyak DOT_MAX per target; yang berikutnya
+ * menggantikan DoT dengan sisa turn terkecil (tanpa batas = terbesar; sama → yang paling bawah / terbaru).
  * turns kosong = tanpa batas waktu.
  */
 function statusAdd(user, p) {
@@ -638,7 +640,21 @@ function statusAdd(user, p) {
   const turns = optionalInt(p.turns, 1, 99, 'Jumlah turn');
   const max = maxStackOf(wid(user), name);
 
+  const isDot = (st) => { const d = defs.getStatus(wid(user), st); return !!d && defs.statusGroup(d.category) === 'dot'; };
+
   return db.transaction(() => {
+    if (isDot(name)) {
+      const dots = stmt.statusFor.all(p.target, t.key).filter((r) => isDot(r.status));
+      let out = null;
+      if (dots.length >= defs.DOT_MAX) {
+        [out] = dots.sort((a, b) => (a.turns ?? Infinity) - (b.turns ?? Infinity) || b.id - a.id);
+        stmt.statusDelete.run(out.id);
+      }
+      stmt.statusInsert.run(p.target, t.key, name, 1, turns);
+      const swap = out ? `menggantikan ${out.status}${out.turns != null ? ` (${out.turns} turn)` : ''}` : '';
+      statusLog(user, t, `Status +${name}`, [turns ? `${turns} turn` : 'tanpa batas', swap].filter(Boolean).join(', '));
+      return out ? { broadcast: t.broadcast, message: `DoT sudah ${defs.DOT_MAX}: ${name} ${swap}.` } : t.broadcast;
+    }
     const row = stmt.statusFind.get(p.target, t.key, name);
     if (row) {
       if (max <= 1) throw new ActionError(`${name} sudah aktif. Ubah turn-nya di daftar status.`);
