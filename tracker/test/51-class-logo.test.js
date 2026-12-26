@@ -17,6 +17,10 @@ module.exports = async (t) => {
   check('class tidak dikenal ditolak', (await up(dmC, png, 'Tidak Ada')).status === 404);
   check('DM mengunggah logo', (await up(dmC, png)).ok);
   const html = await page(k1C);
+  const kar = async (id) => (await (await fetch(`${BASE}/api/wiki/${id}`, { headers: { cookie: k1C } })).json()).html;
+  const kartu = (await kar('karakter')).split('<a class="ent-card"').slice(1);
+  check('kartu karakter: susunan sama dengan kartu class, logo = logo class-nya', kartu.length > 1 && kartu.every((k) => /ent-card-main[\s\S]*ent-card-logo/.test(k)) && /<img src="/.test(kartu.find((k) => k.includes('karakter-K1'))) && /ent-card-logo none/.test(kartu.find((k) => k.includes('karakter-K2'))), kartu[0]);
+  check('halaman karakter: Profil = baris label dan nilai', /Profil<\/h3><div class="ent-stat-rows"><div><small>Class/.test(await kar('karakter-K1')));
   const src = (/<img src="([^"]+)"/.exec(html) || [])[1];
   check('pemain melihat logo di kartu', !!src && src.includes('cls=Warrior'), html.slice(0, 600));
   const img = await fetch(`${BASE}${String(src).replace(/&amp;/g, '&')}`, { headers: { cookie: k1C } });

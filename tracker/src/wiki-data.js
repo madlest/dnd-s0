@@ -242,7 +242,7 @@ function build(meta, ctx) {
   if (meta.data === 'item-index') return itemIndex(itemsFor(viewer), md, viewer);
   if (meta.data === 'status-index') return statusIndex(statuses, md, viewer);
   if (meta.data === 'bestiary-index') return bestiaryIndex(bestiaryFor(viewer), md, viewer);
-  if (meta.data === 'char-index') return charIndex(ctx.chars || []);
+  if (meta.data === 'char-index') return charIndex(ctx.chars || [], viewer);
   if (meta.data === 'char') return charPage(meta.char, d, md);
   const c = d.classes.find((x) => x.name === meta.name);
   if (!c) return { html: '<p class="muted">Class ini tidak ada lagi.</p>', toc: [], tags: [], head: {} };
@@ -547,7 +547,8 @@ function bestiaryIndex(foes, md, viewer) {
 
 // ===== Karakter =====
 
-function charIndex(chars) {
+function charIndex(chars, viewer) {
+  const logos = images.classLogos(viewer.worldId);
   const toc = [];
   const out = ['<div class="ent-index">'];
   const byCamp = new Map();
@@ -557,9 +558,13 @@ function charIndex(chars) {
     out.push(`<h2 id="h-${esc(hid(camp))}">${esc(camp)}</h2>`, '<div class="ent-cards">');
     for (const p of list) {
       const c = p.char;
-      out.push(`<a class="ent-card" href="#${encodeURIComponent(p.id)}"><strong>${esc(p.title)}</strong>`
+      const logo = logos.get(c.class); // susunan kartu sama dengan kartu class: kiri isi, kanan logo class-nya (tanpa logo = huruf depan)
+      const about = String(c.descr || '').replace(/\s+/g, ' ').trim();
+      out.push(`<a class="ent-card" href="#${encodeURIComponent(p.id)}"><span class="ent-card-main"><strong>${esc(p.title)}</strong>`
+        + `<span class="ent-card-desc${about ? '' : ' none'}">${about ? esc(about) : 'Belum ada deskripsi.'}</span>`
         + `<span class="ent-card-stats"><span>${esc(c.class)}</span><span>Level <b>${c.level}</b></span></span>`
-        + `<span class="ent-card-n">${c.dmPlayed ? 'Dimainkan DM' : c.player ? `Pemain: ${esc(c.player)}` : 'Pemain'}</span></a>`);
+        + `<span class="ent-card-n">${c.dmPlayed ? 'Dimainkan DM' : c.player ? `Pemain: ${esc(c.player)}` : 'Pemain'}</span></span>`
+        + `<span class="ent-card-logo${logo ? '' : ' none'}" aria-hidden="true">${logo ? `<img src="${esc(logo.url)}" alt="" loading="lazy">` : esc(String(c.class || c.name).slice(0, 1))}</span></a>`);
     }
     out.push('</div>');
   }
@@ -593,10 +598,9 @@ function charPage(c, d, md) {
       + `<div class="ent-skill-body">${skillBody(s)}</div></section>`);
   }
   const clsLink = hasClass ? `<a href="#${CLASS_PREFIX}${slugOf(c.class)}">${esc(c.class)}</a>` : esc(c.class);
-  const info = ['<aside class="ent-info"><h3 class="ent-info-h">Profil</h3><div class="ent-stats">',
-    `<div><small>Class</small><b>${clsLink}</b></div><div><small>Level</small><b>${c.level}</b></div>`,
-    `<div class="wide"><small>${c.dmPlayed ? 'Dimainkan' : 'Pemain'}</small><b>${c.dmPlayed ? 'DM' : esc(c.player || '—')}</b></div>`,
-    `<div class="wide"><small>Campaign</small><b>${esc(c.campaign)}</b></div>`, '</div></aside>'];
+  const row = (label, value) => `<div><small>${label}</small><b>${value}</b></div>`;
+  const info = ['<aside class="ent-info"><h3 class="ent-info-h">Profil</h3><div class="ent-stat-rows">',
+    row('Class', clsLink), row('Level', c.level), c.dmPlayed ? row('Dimainkan', 'DM') : row('Pemain', esc(c.player || '—')), row('Campaign', esc(c.campaign)), '</div></aside>'];
   return {
     html: `${hatnote(c)}<div class="ent"><div class="ent-main">${main.join('')}</div>${info.join('')}</div>`,
     toc,
