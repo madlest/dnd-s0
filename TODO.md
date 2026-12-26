@@ -126,7 +126,7 @@ Keputusan: tidak memakai Kanka/Quartz/alat baru; wiki tracker diperbaiki, data d
 - [x] Batas login: hanya kode salah yang dihitung (30 / 10 menit per IP).
 - [x] Keputusan database: tetap SQLite, data diedit di tracker, Sheet = salinan; satu tracker banyak campaign; data master milik dunia.
 
-## Item box, Saturation, Temp HP (2026-12-26, selesai; belum di-deploy)
+## Item box, Saturation, Temp HP (2026-12-26, selesai & sudah di-deploy)
 
 - Item box: slot dihitung dari jumlah item (resource 20, consumable 5, unstackable 1, unique sendiri; quest item & collectible di luar slot), 10 slot dasar per campaign + slot tambahan per karakter.
 - Saturation: tanpa batas, Rest 1 dan Long Rest 5 (diubah per campaign), didapat dari Efek Pakai `+N Saturation`.
