@@ -80,8 +80,12 @@ skillEdit.relinkHooks.push((from, to) => {
 const SLOT_ORDER = ['Passive', 'Cantrip 1', 'Cantrip 2', 'Spell Tier 1', 'Spell Tier 2', 'Spell Tier 3', 'Lainnya', 'Extra Skill'];
 const slotRank = (s) => { const i = SLOT_ORDER.indexOf(s); return i < 0 ? 6 : i; };
 
-/** Versi upgrade untuk kartu pemiliknya (pratinjau saat penanda Upgradable diklik). */
-const exOut = (ex) => (ex ? { name: ex.name, level: ex.level, tier: ex.tier, passive: ex.passive, hpPct: ex.hpPct, hpMin: ex.hpMin, desc: ex.desc } : null);
+/**
+ * Versi upgrade untuk kartu pemiliknya. taken = sudah diambil; levelOk = level karakter cukup; active = bisa dipakai saat Cast.
+ * (Skill dasar pasti sudah dimiliki: tanpa itu skill ini tidak ada di viewFor.)
+ */
+const exOut = (ex, taken, level, locked) => (ex ? { taken: !!taken, levelOk: !ex.level || level >= ex.level, active: !!taken && !locked && (!ex.level || level >= ex.level),
+  name: ex.name, level: ex.level, tier: ex.tier, passive: ex.passive, hpPct: ex.hpPct, hpMin: ex.hpMin, desc: ex.desc } : null);
 
 /**
  * Skill milik karakter ini, siap dikirim ke kartunya.
@@ -111,7 +115,7 @@ function viewFor(ch) {
     return {
       id: s.id, cls: s.cls, slot: s.slot, name: s.name, tier: s.tier ?? null, mp: s.mp, hp: s.hp || 0, desc: s.desc, source: s.source, origin,
       costPaid, levelReq, locked, lockBy: !locked ? null : override === 'locked' ? 'dm' : 'level', lockOverride: override,
-      hpPct: s.hpPct ?? null, hpMin: s.hpMin ?? null, ex: exOut(s.ex), featKey: ups.get(s.id)?.featKey ?? null, upgrades: ups.get(s.id)?.custom ?? [],
+      hpPct: s.hpPct ?? null, hpMin: s.hpMin ?? null, ex: exOut(s.ex, ups.get(s.id)?.ex, ch.level, locked), featKey: ups.get(s.id)?.featKey ?? null, upgrades: ups.get(s.id)?.custom ?? [],
     };
   }).sort((a, c) => (a.origin === 'class' ? 0 : 1) - (c.origin === 'class' ? 0 : 1) || slotRank(a.slot) - slotRank(c.slot));
   // Urutan pilihan pemain/DM (yang tidak tercantum tetap di belakang dengan urutan bawaan).

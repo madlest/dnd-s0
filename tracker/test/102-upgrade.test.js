@@ -37,7 +37,7 @@ module.exports = async (t) => {
   check('penanda Upgradable: hanya skill yang punya versi Ex', extra('Rahasia Satu').ex?.name === 'Rahasia Satu Ex' && extra('Rahasia Satu').ex.tier === 3 && extra('Rahasia Satu').ex.level === 6 && !extra('Rahasia Darah').ex && !extra('Rahasia Satu Ex') && D().skillDefs.find((s) => s.name === 'Rahasia Satu').ex);
   const wikiHtml = async (code) => (await (await fetch(`${t.BASE}/api/wiki/class-warrior`, { headers: { cookie: (await t.login(code)).cookie } })).json()).html || '';
   const dmHtml = await wikiHtml(codes.DM); const k2Html = await wikiHtml(codes.K2);
-  check('wiki: penanda = link ke kartu versi upgrade di halaman yang sama', (dmHtml.match(/<a class="ex-star" href="#class-warrior\/Rahasia-Satu-Ex"/g) || []).length === 1 && dmHtml.includes('id="h-Rahasia-Satu-Ex"') && dmHtml.includes('href="#class-warrior/Rahasia-Satu">dari Rahasia Satu'), dmHtml.slice(-2500));
+  check('wiki: penanda = link ke kartu versi upgrade di halaman yang sama', (dmHtml.match(/<a class="ex-star" href="#class-warrior\/Rahasia-Satu-Ex"/g) || []).length === 1 && dmHtml.includes('id="h-Rahasia-Satu-Ex"') && dmHtml.includes('href="#class-warrior/Rahasia-Satu">butuh Rahasia Satu'), dmHtml.slice(-2500));
   check('wiki: <ins> di note → garis bawah', dmHtml.includes('<ins>') && !dmHtml.includes('&lt;ins'));
   check('wiki: pemain tanpa konfirmasi spoiler tidak menerima versi upgrade', !/ex-star|Rahasia Satu/.test(k2Html));
   await dm.emit2('defSave', { kind: 'skill', id: extra('Rahasia Satu').id, values: { wikiPublic: true } });
@@ -64,6 +64,29 @@ module.exports = async (t) => {
   await dm.emit2('skillGrant', { charId: 'K1', skillId: extra('Rahasia Darah').id });
   await dm.emit2('skillGrant', { charId: 'K1', skillId: extra('Rahasia Pasif').id });
   await dm.emit2('adjust', { charId: 'K1', stat: 'hp', value: 999, mode: 'set' });
+  // Versi upgrade (Ex): hanya kalau skill dasarnya sudah diambil + level cukup.
+  const r1 = extra('Rahasia Satu').id; const ex = (v, id = r1, charId = 'K1') => dm.emit2('skillUpgrade', { charId, skillId: id, ex: v });
+  const castEx = () => p1.emit2('cast', { charId: 'K1', skillId: r1, boostId: 'ex' });
+  check('Ex: ditolak kalau skill dasar belum diambil', /belum punya Rahasia Satu\. Ambil itu dulu/.test((await ex(true, r1, 'K2')).error || ''));
+  check('Ex: pemain tidak bisa mengambil sendiri; skill tanpa Ex ditolak', !!(await p1.emit2('skillUpgrade', { charId: 'K1', skillId: r1, ex: true })).error && !!(await ex(true, extra('Rahasia Darah').id)).error);
+  check('Ex: belum diambil → tidak bisa di-cast', /belum diambil/.test((await castEx()).error || ''));
+  await lvl(5);
+  check('Ex: level kurang ditolak', /butuh Level 6/.test((await ex(true)).error || '') && !mine('Rahasia Satu').ex.taken);
+  await lvl(6);
+  check('Ex: diambil', (await ex(true)).ok && mine('Rahasia Satu').ex.taken && mine('Rahasia Satu').ex.active && /Rahasia Satu Ex/.test(p1.last().log[0].change), JSON.stringify(mine('Rahasia Satu').ex));
+  const c3 = p1.last().character.charge3; const c2 = p1.last().character.charge2;
+  check('Ex: Cast memakai tier-nya sendiri', (await castEx()).ok && p1.last().character.charge3 === c3 - 1 && p1.last().character.charge2 === c2 && /Cast Rahasia Satu Ex/.test(JSON.stringify(p1.last().log[0])), JSON.stringify(p1.last().log[0]));
+  await lvl(5);
+  check('Ex: level turun → tidak aktif', !mine('Rahasia Satu').ex.active && !!(await castEx()).error);
+  await lvl(6);
+  check('Ex: bisa dilepas & dibatalkan', (await ex(false)).ok && !mine('Rahasia Satu').ex.taken && (await dm.emit2('undo', {})).ok && mine('Rahasia Satu').ex.taken);
+  await dm.emit2('skillRespec', { charId: 'K1', skillId: r1 });
+  await dm.emit2('skillGrant', { charId: 'K1', skillId: r1 });
+  check('Ex: skill dasar dilepas → Ex ikut lepas', mine('Rahasia Satu') && !mine('Rahasia Satu').ex.taken);
+  await dm.emit2('skillRevoke', { charId: 'K1', skillId: r1 });
+  await dm.emit2('skillPoints', { charId: 'K1', value: 2, mode: 'set' });
+  await p1.emit2('skillRequest', { skillIds: [r1] });
+  await dm.emit2('skillRequestResolve', { id: D().skillRequests[0].id, approve: true });
   const { hp, hp_max: max } = p1.last().character; const pay = Math.max(10, Math.ceil(max / 4));
   check('biaya % HP maksimum, tanpa Charge', (await p1.emit2('cast', { charId: 'K1', skillId: mine('Rahasia Darah').id })).ok && p1.last().character.hp === hp - pay && p1.last().character.charge1 === 5);
   await dm.emit2('adjust', { charId: 'K1', stat: 'hp', value: pay, mode: 'set' });

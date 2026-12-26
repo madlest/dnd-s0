@@ -24,7 +24,7 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 
 - Tiap baris skill: slot (C1 = Cantrip 1, T2 = Spell Tier 2, Pasif), nama, biaya, dan tombol **Cast**.
 - Klik nama skill untuk membaca deskripsi, **Uptier**, dan **Feat**. **:ic-book: Lihat di wiki** membuka halaman class-nya.
-- Penanda **:ic-flare-fill:** di kanan nama skill = **Upgradable** (punya versi upgrade). Klik penandanya untuk melihat isi versi upgrade-nya dan tombol **Lihat di wiki**.
+- Penanda **:ic-flare-fill:** di kanan nama skill = **Upgradable** (punya versi upgrade). Klik penandanya untuk melihat isi versi upgrade-nya, syaratnya, dan tombol **Lihat di wiki**. Versi upgrade hanya bisa diambil kalau skill dasarnya **sudah kamu punya** dan levelmu cukup; DM yang memasangnya. Sesudah itu penandanya terisi penuh dan versi upgrade muncul sebagai pilihan saat Cast.
 - **Cast** memakai 1 Spell Charge sesuai tier skill (dan HP kalau skill itu memakai HP). Cantrip gratis. Kalau Charge tier itu habis, Cast ditolak.
 - **Uptier**: pilih paling banyak **satu** per Cast. Charge yang dipakai mengikuti tier Uptier itu.
 - Skill yang belum terbuka bertanda :ic-lock: (mis. ":ic-lock: Lv 3" = terbuka di Level 3).
@@ -84,7 +84,7 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 
 - **:ic-pencil: Ubah nama** (di samping nama di kartu karakter): ganti nama karakter dan nama pemain. Kode login, inventori, dan giliran tidak berubah. Kalau ada dua karakter bernama sama di wiki, namanya otomatis diberi nama campaign dalam kurung, dan halamannya saling menautkan.
 - **Ganti class**: klik nama class di kartu, pilih class baru, baca ringkasannya, lalu **Ganti class**. HP/MP maksimum memakai angka class baru, skill bawaan ikut berganti, status khusus class lama dilepas, skill yang dipelajari dilepas dan poinnya kembali (bisa dicentang supaya tetap dimiliki). Skill pemberian DM tetap.
-- **Upgrade skill**: buka skill di kartu, pilih **Feat aktif** (Key A / Key B) atau tulis upgrade lain lalu **+ Upgrade**. Hanya berlaku untuk karakter itu; pemain melihatnya di skill-nya.
+- **Upgrade skill**: buka skill di kartu, pilih **Feat aktif** (Key A / Key B) atau tulis upgrade lain lalu **+ Upgrade**. Hanya berlaku untuk karakter itu; pemain melihatnya di skill-nya. Skill bertanda **Upgradable** punya tombol **Upgrade** ke versi Ex: baru bisa ditekan kalau karakter itu sudah punya skill dasarnya dan levelnya cukup; skill dasar dicabut = versi Ex ikut lepas.
 - **Unlockable Skill**: tab Data → Skill → **Impor Unlockable Skill** (link note). Berikan lewat kartu karakter, atau centang **Bisa dipelajari** + harga supaya pemain class itu bisa membelinya dengan skill point.
 - **Ganti kode** (kartu karakter, klik dua kali): kalau kode pemain bocor. Kode lama langsung tidak berlaku dan semua perangkat yang memakainya keluar; kode baru tampil di kartu.
 - **:ic-arrow-back-up: Batalkan** (kolom log): membatalkan aksi DM terakhir (damage, status, item, giliran, dompet, …). Hanya satu tingkat, dan tidak bisa kalau sesudahnya ada perubahan lain (mis. pemain Cast). Data tab Data, kode login, dan tambah/hapus karakter tidak termasuk.

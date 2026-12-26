@@ -96,11 +96,14 @@ function cast(user, p) {
   const skill = charSkills.ownedSkill(ch, p.skillId);
   if (!skill) throw new ActionError('Skill tidak valid untuk karakter ini.');
   if (skill.locked) throw new ActionError(skill.lockBy === 'level' ? `Skill ini terbuka di Level ${skill.levelReq}.` : 'Skill ini dikunci DM.');
-  if (skill.slot === 'Passive') throw new ActionError('Skill Passive tidak perlu di-cast.');
+  // Versi upgrade (Ex) yang sudah diambil: biaya & namanya sendiri; skill dasarnya boleh Pasif.
+  const ex = p.boostId === 'ex' ? skill.ex : null;
+  if (p.boostId === 'ex' && !(ex && ex.active)) throw new ActionError(ex && ex.taken ? `${ex.name} butuh Level ${ex.level}.` : 'Versi upgrade skill ini belum diambil.');
+  if (ex ? ex.passive : skill.slot === 'Passive') throw new ActionError('Skill Passive tidak perlu di-cast.');
 
   let boost = null;
   let times = 1;
-  if (p.boostId) {
+  if (p.boostId && !ex) {
     boost = skills.getBoost(p.boostId);
     if (!boost || boost.skill !== skill.id) throw new ActionError('Boost tidak valid untuk skill ini.');
     if (boost.repeatable && skill.tier == null) {
@@ -109,7 +112,7 @@ function cast(user, p) {
     }
   }
 
-  const cost = castCost(skill, boost, times, ch);
+  const cost = castCost(ex ? { ...skill, hp: 0, tier: ex.tier, hpPct: ex.hpPct, hpMin: ex.hpMin } : skill, boost, times, ch);
 
   return db.transaction(() => {
     const fresh = stmt.getChar.get(ch.id); // baca ulang di dalam transaksi
@@ -118,7 +121,7 @@ function cast(user, p) {
     const left = cost.tier ? fresh[`charge${cost.tier}`] - 1 : null;
     if (cost.tier) setCharges(fresh, { [cost.tier]: left });
 
-    let action = `Cast ${skill.name}`;
+    let action = `Cast ${ex ? ex.name : skill.name}`;
     if (boost) action += skill.tier != null ? ` + Uptier Tier ${cost.tier} (${boost.effect})` : ` + Boost (${boost.effect})${boost.repeatable ? ` x${times}` : ''}`;
     const change = [cost.tier && `-1 Charge T${cost.tier} (${left + 1} → ${left})`, cost.mp && `-${cost.mp} MP`, cost.hp && `-${cost.hp} HP`].filter(Boolean).join(', ');
     stmt.insertLog.run(cid(user), ch.id, actorName(user), action, change);
@@ -1379,6 +1382,7 @@ function skillRevoke(user, p) {
   const s = charSkills.worldSkill(ch, row.skill_id);
   charSkills.q.revoke.run(ch.id, row.skill_id);
   charSkills.q.lockDel.run(ch.id, row.skill_id);
+  charUpgrades.q.delEx.run(ch.id, row.skill_id);
   stmt.insertLog.run(cid(user), ch.id, actorName(user), 'Skill dicabut', s ? skillLabel(s) : `#${row.skill_id}`);
   return ch.id;
 }
@@ -1398,12 +1402,17 @@ function skillLock(user, p) {
 
 /**
  * Upgrade skill satu karakter (char-upgrades.js). p = { charId, skillId, featKey: 'A'|'B'|null } · { charId, skillId, text } = tambah
- * upgrade bebas · { charId, skillId, removeId } = hapus upgrade bebas.
+ * upgrade bebas · { charId, skillId, removeId } = hapus upgrade bebas · { charId, skillId, ex: true|false } = ambil / lepas versi upgrade (Ex).
+ * Ex hanya bisa diambil kalau skill dasarnya sudah dimiliki (dan tidak terkunci) dan level cukup. TODO(rules): harga skill point-nya (menunggu Vnan).
  */
 function skillUpgrade(user, p) {
   requireDM(user);
   const ch = charIn(user, p.charId);
   const s = charSkills.ownedSkill(ch, p.skillId);
+  if (!s && p.ex) {
+    const base = charSkills.worldSkill(ch, p.skillId);
+    if (base && base.ex) throw new ActionError(`${ch.char_name || ch.id} belum punya ${base.name}. Ambil itu dulu sebelum upgrade ke ${base.ex.name}.`);
+  }
   if (!s) throw new ActionError('Karakter ini tidak punya skill itu.');
   let action; let text;
   return db.transaction(() => {
@@ -1412,6 +1421,14 @@ function skillUpgrade(user, p) {
       if (!r || r.kind !== 'custom' || r.skill_id !== s.id) throw new ActionError('Upgrade tidak ditemukan.');
       charUpgrades.q.del.run(r.id);
       action = 'Upgrade dilepas'; text = r.text;
+    } else if (p.ex !== undefined) {
+      if (!s.ex) throw new ActionError(`${s.name} tidak punya versi upgrade.`);
+      if (!!p.ex === s.ex.taken) return ch.id;
+      if (p.ex && s.locked) throw new ActionError(`${s.name} masih terkunci untuk karakter ini.`);
+      if (p.ex && !s.ex.levelOk) throw new ActionError(`${s.ex.name} butuh Level ${s.ex.level} (sekarang Level ${ch.level}).`);
+      charUpgrades.q.delEx.run(ch.id, s.id);
+      if (p.ex) charUpgrades.q.add.run(ch.id, s.id, 'ex', '', '');
+      action = p.ex ? 'Upgrade skill' : 'Upgrade dilepas'; text = s.ex.name;
     } else if (p.text !== undefined) {
       text = cleanText(p.text, 300, 'Isi upgrade');
       if (charUpgrades.q.count.get(ch.id, s.id).n >= 10) throw new ActionError('Maksimal 10 upgrade per skill.');
@@ -1545,6 +1562,7 @@ function skillRespec(user, p) {
   db.transaction(() => {
     charSkills.q.revoke.run(ch.id, row.skill_id);
     charSkills.q.lockDel.run(ch.id, row.skill_id);
+    charUpgrades.q.delEx.run(ch.id, row.skill_id);
     charSkills.q.setPoints.run(ch.skill_points + row.cost_paid, ch.id);
     stmt.insertLog.run(cid(user), ch.id, actorName(user), 'Respec skill', `${s ? s.name : `#${row.skill_id}`} (+${row.cost_paid} poin, jadi ${ch.skill_points + row.cost_paid})`);
   })();
@@ -1729,7 +1747,7 @@ function charClass(user, p) {
   const { ch, cls, learned, statuses, summary } = classPlan(user, p);
   db.transaction(() => {
     stmt.setClass.run({ id: ch.id, cls: cls.name, hp: summary.hp, hpMax: summary.hpMax, mp: summary.mp, mpMax: summary.mpMax });
-    for (const r of learned) { charSkills.q.revoke.run(ch.id, r.skill_id); charSkills.q.lockDel.run(ch.id, r.skill_id); }
+    for (const r of learned) { charSkills.q.revoke.run(ch.id, r.skill_id); charSkills.q.lockDel.run(ch.id, r.skill_id); charUpgrades.q.delEx.run(ch.id, r.skill_id); }
     if (summary.refund) charSkills.q.setPoints.run(summary.points, ch.id);
     for (const r of statuses) stmt.statusDelete.run(r.id);
     const pending = charSkills.q.reqPendingOf.get(ch.id);

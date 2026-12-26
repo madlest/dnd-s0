@@ -349,7 +349,7 @@ function extraSection(c, md, ctx, toc) {
     const cost = costOf(x);
     const body = x.descMd ? md(x.descMd) : x.desc ? `<p>${md.plain(x.desc)}</p>` : '';
     out.push(`<section class="ent-skill ent-extra"><div class="ent-skill-h"><span class="slot">${x.base ? 'UPGRADE' : 'EXTRA'}</span><h3 id="h-${esc(hid(x.name))}">${esc(x.name)}${x.ex ? ` ${exStar(open && skillHref(c.name, x.ex.name))}` : ''}</h3>`
-      + `${x.level ? `<span class="ent-chip">Level ${esc(x.level)}</span>` : ''}${x.base ? `<a class="ent-chip" href="${skillHref(c.name, x.base)}">dari ${esc(x.base)}</a>` : ''}${cost ? `<span class="cost">${esc(cost)}</span>` : ''}</div>`
+      + `${x.level ? `<span class="ent-chip">Level ${esc(x.level)}</span>` : ''}${x.base ? `<a class="ent-chip" href="${skillHref(c.name, x.base)}">butuh ${esc(x.base)}</a>` : ''}${cost ? `<span class="cost">${esc(cost)}</span>` : ''}</div>`
       + `<div class="ent-skill-body">${body}</div></section>`);
   }
   if (!open) {

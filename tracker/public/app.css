@@ -577,6 +577,12 @@ button.ex-star:hover, a.ex-star:hover { background: var(--panel-3); }
 .ex-pop { position: absolute; z-index: 60; width: 320px; max-width: calc(100vw - 16px); padding: 12px 14px; background: var(--panel); border: 1px solid var(--accent); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
 .ex-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 15px; }
 .ex-pop-meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+.ex-star.on { background: var(--accent); color: var(--panel); border-color: var(--accent); }
+button.ex-star.on:hover { background: var(--accent); }
+.ex-need { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; color: var(--muted); }
+.ex-need .ok { color: var(--ok); }
+.ex-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); font-size: 14px; }
+.ex-row .grow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ex-pop p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 .ex-pop a.btn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); color: var(--text); font-size: 13px; font-weight: 600; text-decoration: none; }
 .ex-pop a.btn:hover { border-color: var(--accent); }

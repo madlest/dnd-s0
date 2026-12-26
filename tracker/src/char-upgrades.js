@@ -1,6 +1,8 @@
 // char-upgrades.js — upgrade skill yang MENEMPEL ke satu karakter (2026-12-21, opsi A pilihan pemilik repo).
 //   feat   : Key Feat yang aktif ('A' / 'B' / …); teksnya selalu dari Class Lists. Satu Key per skill (TODO(rules): menunggu Vnan).
 //   custom : upgrade bebas dari DM (teks), mis. hadiah quest.
+//   ex     : versi upgrade ("… Ex") Unlockable Skill sudah diambil karakter ini. Syarat (keputusan pemilik repo 2026-12-26): skill dasarnya
+//            sudah dimiliki + level cukup (actions.skillUpgrade). Skill dasar dicabut → ex ikut lepas (delEx).
 // Uptier per karakter menyusul (aturan bukanya belum lengkap): tinggal menambah kind 'uptier' — sekarang semua Uptier terbuka.
 // Isi skill aslinya tidak disalin, jadi tetap mengikuti Class Lists. Hanya DM yang mengubah; pemain melihat miliknya sendiri.
 const { db } = require('./db');
@@ -11,7 +13,7 @@ db.exec(`
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     char_id    TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
     skill_id   INTEGER NOT NULL REFERENCES skill_defs(id) ON DELETE CASCADE,
-    kind       TEXT NOT NULL,              -- feat / custom
+    kind       TEXT NOT NULL,              -- feat / custom / ex
     key        TEXT NOT NULL DEFAULT '',   -- feat: huruf Key
     text       TEXT NOT NULL DEFAULT '',   -- custom: isi upgrade
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -24,6 +26,7 @@ const q = {
   count: db.prepare("SELECT COUNT(*) AS n FROM char_upgrades WHERE char_id = ? AND skill_id = ? AND kind = 'custom'"),
   add: db.prepare('INSERT INTO char_upgrades (char_id, skill_id, kind, key, text) VALUES (?, ?, ?, ?, ?)'),
   del: db.prepare('DELETE FROM char_upgrades WHERE id = ?'),
+  delEx: db.prepare("DELETE FROM char_upgrades WHERE char_id = ? AND skill_id = ? AND kind = 'ex'"),
   delFeat: db.prepare("DELETE FROM char_upgrades WHERE char_id = ? AND skill_id = ? AND kind = 'feat'"),
 };
 // "Sambungkan" skill yang hilang (mis. ganti nama) → upgrade ikut pindah.
@@ -39,8 +42,9 @@ function featKeys(effect) {
 function forChar(charId) {
   const m = new Map();
   for (const r of q.of.all(charId)) {
-    if (!m.has(r.skill_id)) m.set(r.skill_id, { featKey: null, custom: [] });
+    if (!m.has(r.skill_id)) m.set(r.skill_id, { featKey: null, custom: [], ex: false });
     if (r.kind === 'feat') m.get(r.skill_id).featKey = r.key;
+    else if (r.kind === 'ex') m.get(r.skill_id).ex = true;
     else if (r.kind === 'custom') m.get(r.skill_id).custom.push({ id: r.id, text: r.text });
   }
   return m;
