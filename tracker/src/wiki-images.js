@@ -55,6 +55,7 @@ function mount({ app, viewerOf, editorOf, changed }) {
     const viewer = viewerOf(req, res);
     if (!viewer) return;
     const cls = String(req.query.cls || '');
+    if (!viewer.dm && skills.hiddenClasses(viewer.worldId).has(cls)) return res.status(404).json({ error: 'Class ini belum punya logo.' });
     const r = q.one.get(viewer.worldId, 'class', cls) || q.one.get(skills.ruleWorld(viewer.worldId), 'class', cls);
     if (!r) return res.status(404).json({ error: 'Class ini belum punya logo.' });
     res.setHeader('Content-Type', r.mime);

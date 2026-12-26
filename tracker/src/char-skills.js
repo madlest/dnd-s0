@@ -146,14 +146,15 @@ function learnableFor(ch) {
   const b = skills.bundle(w);
   const meta = skills.metaOf(w);
   const owned = new Set(viewFor(ch).skills.map((s) => s.id));
+  const hidden = skills.hiddenClasses(w); // class "DM saja": skill-nya belum boleh terlihat
   const list = b.skills.filter((s) => {
     const m = meta.get(s.id);
-    return m && m.learnable && !owned.has(s.id) && (!m.learnClasses.length || m.learnClasses.includes(ch.class));
+    return m && m.learnable && !hidden.has(s.cls) && !owned.has(s.id) && (!m.learnClasses.length || m.learnClasses.includes(ch.class));
   });
   // Extra/Unlockable Skill: hanya yang DM centang "bisa dipelajari", untuk class-nya sendiri (atau class pelajar yang diisi DM).
   for (const x of b.extraSkills) {
     const m = meta.get(x.id);
-    if (m && m.learnable && !owned.has(x.id) && (m.learnClasses.length ? m.learnClasses.includes(ch.class) : x.cls === ch.class)) list.push({ ...x, slot: x.passive ? 'Passive' : 'Extra Skill', hp: 0 });
+    if (m && m.learnable && !hidden.has(x.cls) && !owned.has(x.id) && (m.learnClasses.length ? m.learnClasses.includes(ch.class) : x.cls === ch.class)) list.push({ ...x, slot: x.passive ? 'Passive' : 'Extra Skill', hp: 0 });
   }
   return list.map((s) => {
     const m = meta.get(s.id);

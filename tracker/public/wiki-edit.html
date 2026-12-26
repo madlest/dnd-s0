@@ -64,10 +64,14 @@
     <div class="we-class" id="classBar" hidden>
       <label>Class <select id="classSel" title="Buka class lain"></select></label>
       <label id="groupField">Grup <select id="groupSel"></select></label>
+      <label id="classVis">Tampil untuk <select id="classVisSel" title="DM saja: class ini dan skill-nya tidak terlihat pemain sama sekali.">
+        <option value="semua">Semua pemain</option><option value="dm">DM saja</option></select></label>
       <div class="we-roles" id="roleField" role="group" aria-label="Kategori class (boleh lebih dari satu)"></div>
       <span class="muted small" id="classNote" hidden>Tampil di bawah kartu class. Isi tiap class ditulis di halamannya masing-masing.</span>
+      <span class="we-acts">
       <button type="button" class="ghost small" id="draftStart" title="Salin isi halaman ini jadi draf. Pemain tetap melihat yang sekarang sampai drafnya diterbitkan."><i data-ic="pencil"></i> Buat draf</button>
       <button type="button" class="ghost small" id="classDel"><i data-ic="trash"></i> Hapus class</button>
+      </span>
     </div>
 
     <!-- Halaman wiki biasa: folder & hapus -->
@@ -80,8 +84,10 @@
       </form>
       <label id="visField">Tampil untuk <select id="visSel" title="Terkunci: judul terlihat, isinya tidak, sampai DM membukanya. DM saja: tidak terlihat sama sekali.">
         <option value="semua">Semua pemain</option><option value="terkunci">Terkunci (judul saja)</option><option value="dm">DM saja</option></select></label>
+      <span class="we-acts">
       <button type="button" class="ghost small" id="pageDraft" title="Salin isi halaman ini jadi draf. Pemain tetap melihat yang sekarang sampai drafnya diterbitkan."><i data-ic="pencil"></i> Buat draf</button>
       <button type="button" class="ghost small" id="pageDel" title="Masih bisa dipulihkan dari Perawatan wiki"><i data-ic="trash"></i> Hapus halaman</button>
+      </span>
     </div>
 
     <div class="we-modebar">

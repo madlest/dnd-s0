@@ -1346,6 +1346,8 @@ button.wallet-chip, button.chip-btn { cursor: pointer; min-height: 0; }
 .ent-newclass label { margin: 0; font-size: 13px; color: var(--muted); }
 .ent-newclass input { width: 260px; max-width: 100%; }
 .ent-newclass select { width: auto; min-width: 120px; }
+.ent-newclass .ent-newclass-dm { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; }
+.ent-newclass .ent-newclass-dm input { width: auto; }
 .ent-card:hover { border-color: var(--accent); }
 .ent-card strong { font-size: 15px; }
 .ent-card-stats { display: flex; gap: 10px; font-size: 12px; color: var(--muted); }
@@ -1373,6 +1375,7 @@ button.wallet-chip, button.chip-btn { cursor: pointer; min-height: 0; }
 .ent-status.st-other { border-left-color: var(--faint); }
 .ent-status, .ent-status.st-buff, .ent-status.st-kondisi, .ent-status.st-debuff, .ent-status.st-dot, .ent-status.st-class { background: var(--panel-2); border-top-color: var(--border); border-right-color: var(--border); border-bottom-color: var(--border); }
 .ent-chip.dm { border-color: var(--hp); color: var(--hp-ink); }
+.ent-card-main > .ent-chip { align-self: flex-start; }
 .ent-chip.lock { border-color: var(--accent); color: var(--accent); }
 .ent-chip.st-buff, .ent-chip.st-kondisi, .ent-chip.st-debuff, .ent-chip.st-dot, .ent-chip.st-class { color: var(--text); }
 .ent-lore { margin: 8px 0 4px; padding: 2px 0 2px 12px; border-left: 2px solid var(--border); color: var(--muted); font-style: italic; font-size: 14px; }
@@ -1499,8 +1502,7 @@ button.wallet-chip, button.chip-btn { cursor: pointer; min-height: 0; }
 .we-roles button { min-height: 30px; padding: 2px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); background: transparent; }
 .we-roles button.role.on { color: var(--r); border-color: var(--r); background: color-mix(in srgb, var(--r) 14%, transparent); }
 .we-class select { width: auto; min-height: 36px; padding: 4px 10px; }
-.we-class #draftStart, .we-class #pageDraft { margin-left: auto; }
-.we-class #draftStart[hidden] + #classDel, .we-class #pageDraft[hidden] + #pageDel { margin-left: auto; }
+.we-class .we-acts { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .we-class form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
 .we-class form input { width: 220px; min-height: 36px; padding: 4px 10px; }
 .we-class .sure { color: var(--danger); border-color: var(--danger); }

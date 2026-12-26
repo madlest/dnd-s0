@@ -697,7 +697,8 @@ function initClassBar() {
   $('classSel').value = doc.id;
   $('groupSel').replaceChildren(...doc.groups.map((g) => el('option', { value: g }, g)));
   $('groupSel').value = doc.group;
-  $('groupField').hidden = $('classDel').hidden = $('roleField').hidden = rules;
+  $('classVisSel').value = doc.visibility;
+  $('groupField').hidden = $('classVis').hidden = $('classDel').hidden = $('roleField').hidden = rules;
   if (!rules) drawRoles();
   $('classNote').hidden = !rules;
   $('classBar').hidden = false;
@@ -718,7 +719,7 @@ function initDraft() {
   $('draftBox').hidden = !d;
   $('draftStart').hidden = $('pageDraft').hidden = !!d || !doc.stored;
   if (!d) return;
-  $('draftInfo').textContent = `Terakhir diubah ${d.by || 'DM'}, ${when(d.at)}.${rules ? '' : isClass() ? ' Nama, Grup, dan Kategori tetap langsung berlaku.' : ' Judul, Folder, dan Tampil untuk tetap langsung berlaku.'}${d.stale ? ' Isi yang terbit sudah berubah sejak draf ini dibuat.' : ''}`;
+  $('draftInfo').textContent = `Terakhir diubah ${d.by || 'DM'}, ${when(d.at)}.${rules ? '' : isClass() ? ' Nama, Grup, Tampil untuk, dan Kategori tetap langsung berlaku.' : ' Judul, Folder, dan Tampil untuk tetap langsung berlaku.'}${d.stale ? ' Isi yang terbit sudah berubah sejak draf ini dibuat.' : ''}`;
   $('draftLive').href = rules ? '/wiki#class' : isClass() ? `/wiki#class-${doc.slug}` : `/wiki#${encodeURIComponent(doc.id)}`;
 }
 async function draftAction(action, extra = {}) {
@@ -795,7 +796,7 @@ $('folderSel').addEventListener('change', (e) => {
 });
 $('folderNew').addEventListener('submit', (e) => { e.preventDefault(); if ($('folderName').value.trim()) moveFolder($('folderName').value); });
 $('folderCancel').addEventListener('click', drawFolders);
-$('visSel').addEventListener('change', async (e) => {
+for (const vis of ['visSel', 'classVisSel']) $(vis).addEventListener('change', async (e) => {
   const { ok, data } = await api('/api/wiki-visibility', { id: pageId, visibility: e.target.value });
   if (!ok) { toast(data.error || 'Gagal.', 'error'); e.target.value = doc.visibility; return; }
   doc.visibility = data.visibility;

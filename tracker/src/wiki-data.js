@@ -50,11 +50,13 @@ function slotShort(slot) {
 const costOf = (s) => [s.tier && `1 Charge T${s.tier}`, s.mp && `${s.mp} MP`, s.hp && `${s.hp} HP`, s.hpPct && `${s.hpPct}% HP`].filter(Boolean).join(' + ');
 
 /** Data class & skill dunia ini (hanya yang boleh dilihat semua orang). */
-function load(worldId) {
+/** dm = penonton DM: class "DM saja" ikut (hidden: true). Bukan DM: class itu & skill-nya tidak ada sama sekali. */
+function load(worldId, dm = false) {
   const w = skills.ruleWorld(worldId);
   if (w == null) return { classes: [], skills: [], boosts: new Map(), feats: new Map() };
-  const classes = skills.q.classes.all(w).filter((c) => !c.missing);
-  const list = skills.q.skillsOf.all(w, 'classlist').filter((s) => !s.missing); // BUKAN 'extra' / 'manual'
+  const hidden = skills.hiddenClasses(worldId);
+  const classes = skills.q.classes.all(w).filter((c) => !c.missing && (dm || !hidden.has(c.name))).map((c) => (hidden.has(c.name) ? { ...c, hidden: true } : c));
+  const list = skills.q.skillsOf.all(w, 'classlist').filter((s) => !s.missing && (dm || !hidden.has(s.cls))); // BUKAN 'extra' / 'manual'
   const ids = new Set(list.map((s) => s.id));
   const by = (rows) => {
     const m = new Map();
@@ -116,7 +118,7 @@ function listMarkdown(viewer, kind, filter = '') {
 
 /** Skill (Class Lists + Unlockable Skill + versi upgrade) beserta semua teksnya, untuk mencari nama status di dalamnya. */
 function skillTexts(worldId) {
-  const d = load(worldId);
+  const d = load(worldId); // tanpa class "DM saja", juga untuk DM: halamannya sama dengan yang dilihat pemain
   const up = d.charge ? 'Uptier' : 'Boost';
   const out = d.skills.map((s) => ({ name: s.name, cls: s.cls, texts: [['', s.descr], ...(d.boosts.get(s.id) || []).map((b) => [up, b.effect]), ...(d.feats.get(s.id) || []).map((f) => ['Feat', f.effect])] }));
   for (const c of d.classes) for (const x of skills.extrasOf(worldId, c.name)) for (const s of [x, x.ex]) if (s) out.push({ name: s.name, cls: c.name, texts: [['', s.desc]] });
@@ -170,7 +172,7 @@ function statusesBy(worldId, filter) {
  */
 function pages(viewer, chars = []) {
   const out = [];
-  const d = load(viewer.worldId);
+  const d = load(viewer.worldId, viewer.dm);
   if (d.classes.length) {
     const cls = d.classes.map((c) => ({ id: `${CLASS_PREFIX}${slugOf(c.name)}`, title: c.name, data: 'class', name: c.name }));
     out.push({ id: CLASS_INDEX, title: 'Class', data: 'class-index', icon: 'swords', count: d.classes.length, children: cls });
@@ -259,7 +261,7 @@ const statusList = (worldId) => defs.statuses(worldId)
  * @returns {{ html, toc, tags, head }} head = { alias, chips: [{ text, cls }], crumb: [{ text, id }] }
  */
 function build(meta, ctx) {
-  const d = load(ctx.worldId);
+  const d = load(ctx.worldId, !!(ctx.viewer && ctx.viewer.dm));
   const statuses = ctx.worldId == null ? [] : statusList(ctx.worldId);
   const md = (text) => linkStatuses(ctx.md(text || ''), statuses);
   md.plain = (text) => linkStatuses(esc(text), statuses).replace(/\r?\n/g, '<br>'); // teks polos (data lama tanpa markdown)
@@ -298,7 +300,7 @@ function classIndex(d, md, viewer, rules, linkRules, canEdit, drafts = new Set()
       const logo = logos.get(c.name);
       const intro = introText(c, md);
       out.push('<div class="ent-class">');
-      out.push(`<a class="ent-card" href="#${CLASS_PREFIX}${slugOf(c.name)}"><span class="ent-card-main"><strong>${esc(c.name)}</strong>${c.alias ? ` <span class="ent-alias">// ${esc(c.alias)}</span>` : ''}${rolesHtml(c)}${intro ? `<span class="ent-card-desc">${intro}</span>` : ''}`
+      out.push(`<a class="ent-card" href="#${CLASS_PREFIX}${slugOf(c.name)}"><span class="ent-card-main"><strong>${esc(c.name)}</strong>${c.alias ? ` <span class="ent-alias">// ${esc(c.alias)}</span>` : ''}${c.hidden ? ` ${visBadge('dm')}` : ''}${rolesHtml(c)}${intro ? `<span class="ent-card-desc">${intro}</span>` : ''}`
         + `<span class="ent-card-stats"><span>HP <b>${c.hp_max}</b></span>${c.mp_max != null ? `<span>MP <b>${c.mp_max}</b></span>` : ''}${c.ac != null ? `<span>AC <b>${c.ac}</b></span>` : ''}</span>`
         + `<span class="ent-card-n">${n} skill</span></span>`
         + `<span class="ent-card-logo${logo ? '' : ' none'}" aria-hidden="true">${logo ? `<img src="${esc(logo.url)}" alt="" loading="lazy">` : esc(c.name.slice(0, 1))}</span></a>`);
@@ -316,6 +318,7 @@ function classIndex(d, md, viewer, rules, linkRules, canEdit, drafts = new Set()
     out.push('<details class="ent-newclass"><summary>+ Class baru</summary><form data-new-class>'
       + '<label>Nama // julukan <input name="title" required maxlength="80" autocomplete="off" placeholder="Druid // Penjaga Hutan"></label>'
       + `<label>Grup <select name="group">${GROUPS.map((g) => `<option>${g}</option>`).join('')}</select></label>`
+      + '<label class="ent-newclass-dm"><input type="checkbox" name="hidden"> DM saja dulu</label>'
       + '<button type="submit" class="primary">Buat &amp; edit</button></form></details>');
   }
   out.push(...upgradeRules(d, viewer.worldId, toc));
@@ -449,7 +452,7 @@ function classPage(c, d, md, ctx) {
     html: `<div class="ent"><div class="ent-main">${main.join('')}</div>${info.join('')}</div>`,
     toc,
     tags: ['class', slugOf(c.grp || 'lainnya'), ...skills.rolesOf(c).map(slugOf)].filter(Boolean),
-    head: { alias: c.alias || '', chips: [...(c.grp ? [{ text: c.grp, cls: 'grp' }] : []), ...skills.rolesOf(c).map((r) => ({ text: r, cls: `role role-${slugOf(r)}` }))], crumb: [{ text: 'Class', id: CLASS_INDEX }, ...(c.grp ? [{ text: c.grp, id: `${CLASS_INDEX}/${hid(c.grp)}` }] : [])] },
+    head: { alias: c.alias || '', chips: [...(c.hidden ? [{ text: 'DM saja', cls: 'dm' }] : []), ...(c.grp ? [{ text: c.grp, cls: 'grp' }] : []), ...skills.rolesOf(c).map((r) => ({ text: r, cls: `role role-${slugOf(r)}` }))], crumb: [{ text: 'Class', id: CLASS_INDEX }, ...(c.grp ? [{ text: c.grp, id: `${CLASS_INDEX}/${hid(c.grp)}` }] : [])] },
   };
 }
 
@@ -647,7 +650,7 @@ function charPage(c, d, md) {
  */
 function targets(viewer, chars = []) {
   const out = [];
-  const d = load(viewer.worldId);
+  const d = load(viewer.worldId, viewer.dm);
   const statuses = viewer.worldId == null ? [] : defs.statuses(viewer.worldId);
   for (const s of statuses) {
     out.push({ kind: 'status', name: s.name, href: `status/${encodeURIComponent(hid(s.name))}`, cls: `stl ${groupCls(s.category)}`,

@@ -12,7 +12,7 @@ function render(state) {
     rulesKey = key; cards.clear(); grid.replaceChildren();
     const clsSel = $('clsSelect');
     const keep = clsSel.value;
-    clsSel.replaceChildren(...Object.keys(state.rules.classes).map((n) => el('option', { value: n }, n)));
+    clsSel.replaceChildren(...Object.keys(state.rules.classes).filter((n) => !state.rules.hiddenClasses.includes(n)).map((n) => el('option', { value: n }, n)));
     if (keep) clsSel.value = keep;
   }
 

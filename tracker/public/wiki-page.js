@@ -698,7 +698,7 @@ $('content').addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = form.querySelector('[type=submit]');
   btn.disabled = true;
-  const { ok, data } = await post('/api/class-new', { title: form.elements.title.value, group: form.elements.group.value });
+  const { ok, data } = await post('/api/class-new', { title: form.elements.title.value, group: form.elements.group.value, hidden: form.elements.hidden.checked });
   btn.disabled = false;
   if (!ok) { toast(data.error || 'Gagal.', 'error'); return; }
   location.href = `/wiki-edit#${data.id}`;

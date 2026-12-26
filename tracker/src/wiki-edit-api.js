@@ -16,7 +16,7 @@
 //   id "class:<Nama|c3|aturan>" = halaman satu class / aturan umum (class-docs.js); POST /api/class-new { title, group },
 //        /api/class-group { id, group }, /api/class-roles { id, roles: ['DPS', …] }, /api/class-remove { id }
 //   POST /api/wiki-draft              { id, action: 'start'|'publish'|'drop', okStale?, force?, body? } = draf halaman class / wiki (hanya DM sampai diterbitkan)
-//   POST /api/wiki-visibility         { id, visibility: 'semua'|'terkunci'|'dm' }
+//   POST /api/wiki-visibility         { id, visibility: 'semua'|'terkunci'|'dm' } (class: 'semua'|'dm', kv classlist_hidden)
 //   POST /api/collab-apply            { id }                      → Class Lists: terapkan isi editor walau skill turun drastis ("Saya yakin")
 //   POST /api/wiki-snapshot           { name }                    → "Simpan versi" seluruh wiki;  GET /api/wiki-snapshots[?id=halaman]
 //   GET  /api/wiki-snapshot/:sid/:id  isi satu halaman di versi itu;  POST /api/wiki-snapshot-restore { sid, id? } (tanpa id = semua)
@@ -133,7 +133,7 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     if (k) {
       const draft = k.cl.draftOf(k.doc.id); // ada draf = editor membuka drafnya
       const d = draft ? { ...k.doc, body: draft.body } : k.doc;
-      return res.json({ draft: draft && { by: draft.by, at: draft.at, stale: draft.stale }, me: author, id: `class:${d.id}`, kind: d.id === classDocs.RULES_ID ? 'classrules' : 'class', title: d.title, name: classDocs.nameOf(d.title), slug: require('./wiki-data').slugOf(classDocs.nameOf(d.title)), group: d.group, body: d.body, stored: true,
+      return res.json({ visibility: k.cl.isHidden(d.id) ? 'dm' : 'semua', draft: draft && { by: draft.by, at: draft.at, stale: draft.stale }, me: author, id: `class:${d.id}`, kind: d.id === classDocs.RULES_ID ? 'classrules' : 'class', title: d.title, name: classDocs.nameOf(d.title), slug: require('./wiki-data').slugOf(classDocs.nameOf(d.title)), group: d.group, body: d.body, stored: true,
         version: k.cl.version(), ...k.cl.lastAuthor(), groups: classDocs.GROUPS, allRoles: skills.CLASS_ROLES, roles: skills.rolesOf(skills.q.classes.all(skills.ruleWorld(viewer.worldId) ?? -1).find((c) => c.name === classDocs.nameOf(d.title))), docs: k.cl.docs().map((x) => ({ id: `class:${x.id}`, name: classDocs.nameOf(x.title), group: x.group })) });
     }
     const cl = clOf(viewer, req.params.id);
@@ -304,7 +304,7 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     const cl = clOf(viewer, 'classlist');
     if (!cl) throw new DefError('Class Lists tidak dipakai di server ini.');
     let r;
-    try { r = cl.addClass({ title: b.title, group: b.group }, author); } catch (err) { throw clFail(err); }
+    try { r = cl.addClass({ title: b.title, group: b.group, hidden: b.hidden === true }, author); } catch (err) { throw clFail(err); }
     res.json({ ok: true, id: `class:${r.id}`, message: r.restored ? `${r.name} dikembalikan dari riwayat.` : `Class ${r.name} dibuat.` });
     changed(viewer.worldId);
   }));
@@ -578,6 +578,14 @@ function mount({ app, editorOf, changed, classList = () => null }) {
   }));
   app.post('/api/wiki-visibility', route((req, res, { viewer }) => {
     const b = req.body || {};
+    const k = classDocOf(viewer, b.id);
+    if (k) {
+      if (!['semua', 'dm'].includes(b.visibility)) throw new DefError('Class hanya bisa: semua atau dm.');
+      try { k.cl.setHidden(k.doc.id, b.visibility === 'dm'); } catch (err) { throw clFail(err); }
+      res.json({ ok: true, visibility: b.visibility });
+      changed(viewer.worldId);
+      return;
+    }
     const p = pageOf(viewer, b.id);
     if (!['semua', 'terkunci', 'dm'].includes(b.visibility)) throw new DefError('Pilih: semua, terkunci, atau dm.');
     wikiDb.save(viewer.worldId, { visibility: b.visibility }, p.id);

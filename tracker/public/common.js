@@ -445,7 +445,7 @@ function createClassBox(getChar, ruleset, send, ask) {
       chipBtn = el('button', { type: 'button', class: 'chip class-chip', title: 'Ganti class', 'aria-expanded': String(!node.hidden),
         onclick: () => {
           if (!node.hidden) { close(); return; }
-          const names = Object.keys(ruleset.classes || {}).filter((n) => n !== getChar().class);
+          const names = Object.keys(ruleset.classes || {}).filter((n) => n !== getChar().class && !(ruleset.hiddenClasses || []).includes(n));
           select.replaceChildren(el('option', { value: '' }, 'Pilih class…'), ...names.map((n) => el('option', { value: n }, n)));
           keep.checked = false;
           info.replaceChildren();

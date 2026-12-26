@@ -468,6 +468,13 @@ const isClassListNote = (meta) => !!(classList && meta && meta.noteId && clUrl()
 const isMerged = (meta, worldId) => isClassListNote(meta) && classList.owned() && worldId != null
   && skills.ruleWorld(worldId) === skills.firstWorldId() && skills.hasClassData(skills.firstWorldId());
 
+/** Bagian Class Lists untuk penonton ini: tanpa class "DM saja" kalau bukan DM (namanya pun tidak dikirim). */
+function anchorsFor(viewer) {
+  const all = classListAnchors();
+  const hide = viewer.dm ? [] : [...skills.hiddenClasses(viewer.worldId)].map((n) => `class-${wikiData.slugOf(n)}`);
+  return hide.length ? new Map([...all].filter(([, to]) => !hide.includes(to.split('/')[0]))) : all;
+}
+
 let anchorCache = { text: null, map: new Map() };
 /** Bagian di teks Class Lists (id judul ala HackMD) → alamat di Kompendium: "class-warrior/Skill", "class/Kapasitas", … */
 function classListAnchors() {
@@ -503,11 +510,11 @@ function classListAnchors() {
 function aliasMap(pages, viewer) {
   const map = new Map(pages.flatMap((p) => (p.aliases || []).map((a) => [a, p.noteId])));
   const meta = pages.find((p) => isMerged(p, viewer.worldId));
-  if (meta) map.moved = movedTo(meta.noteId);
+  if (meta) map.moved = movedTo(meta.noteId, viewer);
   return map;
 }
-function movedTo(noteId) {
-  const anchors = classListAnchors();
+function movedTo(noteId, viewer = { dm: true }) {
+  const anchors = anchorsFor(viewer);
   const read = (a) => { try { return decodeURIComponent(decode(String(a || ''))); } catch { return String(a || ''); } };
   return { id: noteId, has: (a) => anchors.has(read(a)), to: (a) => anchors.get(read(a)) || 'class' };
 }
@@ -818,7 +825,7 @@ async function page(id, viewer) {
       || dataMeta(data, id);
     if (!meta) return { status: 404, error: 'Catatan ini tidak ada di daftar wiki.' };
     // Alamat lama note Class Lists → browser pindah ke halaman class (bagiannya ikut).
-    if (isMerged(meta, viewer.worldId)) return { status: 200, id, title: meta.title, moved: 'class', anchors: Object.fromEntries(classListAnchors()), html: '', toc: [], unresolved: [], tags: [], editUrl: null, stale: false };
+    if (isMerged(meta, viewer.worldId)) return { status: 200, id, title: meta.title, moved: 'class', anchors: Object.fromEntries(anchorsFor(viewer)), html: '', toc: [], unresolved: [], tags: [], editUrl: null, stale: false };
     if (meta.data) {
       const map = aliasMap(pages, viewer);
       const b = buildData(meta, viewer, chars, map);

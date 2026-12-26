@@ -179,6 +179,30 @@ module.exports = async (t) => {
     const no = await req('/api/wiki-title', dmC, { id: 'class:Warrior', title: 'Prajurit // Petarung' });
     check('nama class yang dipakai karakter tidak bisa diganti, julukannya bisa', no.status === 400 && /dipakai/.test(no.error) && (await req('/api/wiki-title', dmC, { id: 'class:Warrior', title: 'Warrior // Jagoan' })).ok && (await req('/api/wiki-title', dmC, { id: 'class:Warrior', title: 'Warrior // Petarung' })).ok, JSON.stringify(no));
     check('class yang dipakai karakter tidak bisa dihapus', /masih dipakai/.test((await req('/api/class-remove', dmC, { id: 'class:Warrior' })).error || ''));
+    // Tampil untuk: DM saja (class) → tidak ada jejak apa pun ke pemain; DM tetap melihat & mengedit
+    const cvis = (visibility, id = nw.id, c = dmC) => req('/api/wiki-visibility', c, { id, visibility });
+    const traces = async (c) => {
+      const all = await Promise.all(['/api/wiki', '/api/wiki/class', '/api/wiki/skill', '/api/wiki-index', '/api/wiki/class-druid-baru', '/api/wiki/panduan'].map((u) => req(u, c)));
+      return JSON.stringify(all.slice(0, 4)).match(/druid/gi)?.length || (all[4].status === 404 ? 0 : -1);
+    };
+    check('class terlihat pemain sebelum disembunyikan', (await traces(k1C)) > 0);
+    check('class DM saja: tersimpan', (await cvis('dm')).ok && (await req(`/api/wiki-src/${nw.id}`, dmC)).visibility === 'dm');
+    check('class DM saja: hilang dari menu, daftar class, skill, pencarian, dan alamatnya untuk pemain', (await traces(k1C)) === 0, String(await traces(k1C)));
+    const dmSees = await req('/api/wiki/class-druid-baru', dmC);
+    check('class DM saja: DM tetap melihat, bertanda', dmSees.status !== 404 && dmSees.head.chips[0].text === 'DM saja' && /Druid Baru[\s\S]{0,200}DM saja/.test((await req('/api/wiki/class', dmC)).html));
+    check('class DM saja: tidak bisa dipakai karakter baru', await waitState(() => dm.last().rules.hiddenClasses.includes('Druid Baru')) && /DM saja/.test((await dm.emit2('charAdd', { charName: 'Uji Tersembunyi', cls: 'Druid Baru' })).error || ''));
+    check('pemain & nilai ngawur ditolak; Aturan umum & class yang dipakai karakter tidak bisa disembunyikan', (await cvis('semua', nw.id, k1C)).status === 403 && (await cvis('terkunci')).status === 400 && (await cvis('dm', 'class:aturan')).status === 400 && /dipakai/.test((await cvis('dm', 'class:Warrior')).error || ''));
+    await req('/api/wiki-title', dmC, { id: nw.id, title: 'Druid Rahasia // Hutan' });
+    check('ganti nama: tetap DM saja', (await traces(k1C)) <= 0 && !JSON.stringify(await req('/api/wiki/class', k1C)).includes('Druid') && (await req(`/api/wiki-src/${nw.id}`, dmC)).visibility === 'dm');
+    await req('/api/class-remove', dmC, { id: nw.id });
+    const back = await req('/api/class-new', dmC, { title: 'Druid Rahasia // Hutan', group: 'Extra' });
+    check('dihapus lalu dibuat lagi: tetap DM saja', (await req(`/api/wiki-src/${back.id}`, dmC)).visibility === 'dm' && !JSON.stringify(await req('/api/wiki/class', k1C)).includes('Druid'));
+    check('ditampilkan lagi', (await cvis('semua', back.id)).ok && JSON.stringify(await req('/api/wiki/class', k1C)).includes('Druid Rahasia'));
+    await req('/api/class-remove', dmC, { id: back.id });
+    const fresh = await req('/api/class-new', dmC, { title: 'Druid Dini', group: 'Extra', hidden: true });
+    check('class baru "DM saja dulu"', (await req(`/api/wiki-src/${fresh.id}`, dmC)).visibility === 'dm' && !JSON.stringify(await req('/api/wiki/class', k1C)).includes('Druid Dini'));
+    await req('/api/class-remove', dmC, { id: fresh.id });
+    nw.id = (await req('/api/class-new', dmC, { title: 'Druid Baru // Hutan', group: 'Extra' })).id;
     check('hapus class', (await req('/api/class-remove', dmC, { id: nw.id })).ok && await waitState(() => !dm.last().rules.classes['Druid Baru']));
     const again = await req('/api/class-new', dmC, { title: 'Druid Baru // Hutan', group: 'Extra' });
     check('dibuat lagi → isinya kembali dari riwayat, id baru', again.ok && again.id !== nw.id && (await req(`/api/wiki-src/${again.id}`, dmC)).body.includes('Akar'), JSON.stringify(again));

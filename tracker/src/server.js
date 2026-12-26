@@ -227,7 +227,7 @@ app.get('/api/wiki', async (req, res) => {
 });
 
 // Tamu bisa siapa saja: indeks (merender semua catatan) disimpan 60 detik per dunia.
-const guestIdx = new Map();
+const guestIdx = new Map(); // dikosongkan saat isi / "Tampil untuk" diubah di editor
 async function guestIndex(v) {
   const key = v.worldId;
   const hit = guestIdx.get(key);
@@ -300,7 +300,7 @@ function wikiEditorOf(req, res) {
 const wikiEditApi = require('./wiki-edit-api').mount({
   app,
   editorOf: wikiEditorOf,
-  changed: (worldId) => broadcastWorld(worldId),
+  changed: (worldId) => { guestIdx.clear(); broadcastWorld(worldId); },
   classList: () => classList,
 });
 // Panel kanan wiki: komentar & bookmark (TODO 9 tahap B3). Pemain & DM (penyaringan di wiki-notes.js).

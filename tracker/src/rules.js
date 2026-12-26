@@ -160,7 +160,7 @@ function getRaw() {
 
 /** Data aturan lengkap untuk DM, termasuk Extra Skill. */
 function dmRules(worldId) {
-  return { ...skills.bundle(worldId), wiki: wikiPages() };
+  return { ...skills.bundle(worldId), hiddenClasses: [...skills.hiddenClasses(worldId)], wiki: wikiPages() };
 }
 
 module.exports = { setRules, setClassListOverride, seedSample, getRaw, wikiPages, getClass, getSkill, getBoost, playerRulesFor, dmRules };

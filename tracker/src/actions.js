@@ -793,13 +793,20 @@ function logRemove(user, p) {
 
 // ===== Pemain baru (DM) =====
 
+/** Class yang boleh dipakai karakter: ada, dan bukan "DM saja" (belum terbit untuk pemain). */
+function openClass(name, world) {
+  const cls = rules.getClass(String(name || ''), world);
+  if (!cls) throw new ActionError('Class tidak dikenal.');
+  if (skills.hiddenClasses(world).has(cls.name)) throw new ActionError(`Class ${cls.name} masih "DM saja". Ubah "Tampil untuk" di editor class-nya dulu.`);
+  return cls;
+}
+
 /** DM menambah karakter pemain + kode login. HP/MP awal dari class. Ikut tersinkron ke Sheet. */
 function charAdd(user, p) {
   requireDM(user);
   const charName = cleanText(p.charName, 60, 'Nama karakter');
   const playerName = String(p.playerName ?? '').trim().slice(0, 60);
-  const cls = rules.getClass(String(p.cls || ''), worldOf(cid(user)));
-  if (!cls) throw new ActionError('Class tidak dikenal.');
+  const cls = openClass(p.cls, worldOf(cid(user)));
   const level = parseIntIn(p.level ?? 1, 1, 99, 'Level');
   const dmPlayed = p.dmPlayed === true;
   const kit = p.kit === false ? { items: [], money: 0 } : starterKit.kitOf(worldOf(cid(user)), cls.name);
@@ -1844,8 +1851,7 @@ function classPlan(user, p) {
   requireDM(user);
   const ch = charIn(user, p.charId);
   const world = worldOf(cid(user));
-  const cls = rules.getClass(String(p.cls || ''), world);
-  if (!cls) throw new ActionError('Class tidak dikenal.');
+  const cls = openClass(p.cls, world);
   if (cls.name === ch.class) throw new ActionError(`Class-nya sudah ${cls.name}.`);
   const keepLearned = p.keepLearned === true;
   const learned = keepLearned ? [] : charSkills.q.owned.all(ch.id).filter((r) => r.origin === 'learn');

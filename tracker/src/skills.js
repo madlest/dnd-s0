@@ -420,6 +420,16 @@ function extrasOf(worldId, cls) {
     .map((r) => ({ id: r.id, name: r.name, passive: r.slot === 'Passive', mp: charge ? 0 : r.mp, tier: charge && !r.hp_pct ? r.tier ?? (r.slot === 'Passive' ? 0 : 1) : null, hpPct: r.hp_pct, hp: r.hp, level: r.level_req ?? r.level, desc: r.descr, descMd: r.descr_md, ex: exOf(r) }));
 }
 
+/**
+ * Class yang "Tampil untuk: DM saja" (kv classlist_hidden = { <id dokumen>: nama }, ditulis classlist-source.js): Set nama.
+ * Pemain & tamu tidak menerima apa pun tentang class ini (wiki, skill, logo, daftar pelajari).
+ */
+function hiddenClasses(worldId) {
+  if (ruleWorld(worldId) !== firstWorldId()) return new Set(); // Class Lists = dunia pertama
+  return new Set(Object.values(JSON.parse(kvHidden.get()?.value || '{}')));
+}
+const kvHidden = db.prepare("SELECT value FROM kv WHERE key = 'classlist_hidden'");
+
 /** Dunia ini sudah punya class/skill dari sumber? */
 function hasClassData(worldId) {
   return worldId != null && (q.classCount.get(worldId).n > 0 || q.skillCount.get(worldId).n > 0);
@@ -429,5 +439,5 @@ module.exports = {
   CLASS_ROLES, rolesOf, setClassRoles, exOf, usesCharge, tierOf, upTierOf,
   q, rowsFor, skillInWorld, lc, metaOf,
   bundle, getSkill, getBoost, findSkill, ruleWorld, firstWorldId, hasClassData,
-  importClassList, importExtra, clearCache, extrasOf,
+  importClassList, importExtra, clearCache, extrasOf, hiddenClasses,
 };

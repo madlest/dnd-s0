@@ -157,6 +157,34 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
     }
     return out;
   }
+  // ===== Tampil untuk (permintaan pemilik repo 2026-12-26): class "DM saja" = kv classlist_hidden { <id>: nama }; dibaca skills.hiddenClasses =====
+  const readHidden = () => JSON.parse(kvGet.get('classlist_hidden')?.value || '{}');
+  const isHidden = (id) => id in readHidden();
+  /** Nama mengikuti dokumennya; class tersembunyi yang dihapus lalu dibuat / dipulihkan lagi (id baru) tetap tersembunyi. */
+  function keepHidden(list) {
+    const old = readHidden();
+    if (!Object.keys(old).length) return;
+    const ids = new Set(list.map((d) => d.id)); const next = { ...old };
+    const gone = new Map(Object.entries(old).filter(([id]) => !ids.has(id)).map(([id, n]) => [n.toLowerCase(), id]));
+    for (const d of list) {
+      const name = cd.nameOf(d.title); const from = gone.get(name.toLowerCase());
+      if (d.id in old) next[d.id] = name;
+      else if (from) { delete next[from]; next[d.id] = name; }
+    }
+    kvSet.run('classlist_hidden', JSON.stringify(next));
+  }
+  function setHidden(id, on) {
+    if (!owned()) throw new ClassListError('Class Lists masih di HackMD.');
+    const d = docOne(id);
+    if (d.id === cd.RULES_ID) throw new ClassListError('Aturan umum selalu tampil. Pakai draf untuk mengubahnya diam-diam.');
+    const name = cd.nameOf(d.title);
+    const used = on ? charsOf(name) : [];
+    if (used.length) throw new ClassListError(`${name} dipakai ${used.join(', ')}, jadi tidak bisa disembunyikan. Pakai "Buat draf" untuk mengubah isinya tanpa terlihat pemain.`);
+    const all = readHidden();
+    if (on) all[d.id] = name; else delete all[d.id];
+    kvSet.run('classlist_hidden', JSON.stringify(all));
+  }
+
   /** Simpan dokumen + teks rakitannya, lalu pakai aturannya. revision = catat juga sebagai versi baru Class Lists. */
   function commit(list, { text, at, data, extra, warnings }, { author = '', note = '', revision = false } = {}) {
     const v = version() + (revision ? 1 : 0);
@@ -169,6 +197,7 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
         kvSet.run('classlist_version', String(v));
       }
       kvSet.run('classlist_docs', JSON.stringify(list));
+      keepHidden(list);
       kvSet.run('classlist_raw', text);
       kvSet.run('classlist', JSON.stringify(data));
       kvSet.run('classlist_owner', 'tracker');
@@ -306,7 +335,7 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
   /** Nama karakter (semua campaign, juga arsip) yang memakai class ini. */
   const charsOf = (name) => db.prepare('SELECT id, char_name FROM characters WHERE class = ? ORDER BY id').all(name).map((c) => c.char_name || c.id);
   /** Class baru di akhir grupnya. Nama yang pernah ada (dihapus) → isinya diambil dari versi terakhir yang memuatnya. */
-  function addClass({ title, group }, author) {
+  function addClass({ title, group, hidden = false }, author) {
     if (!owned()) throw new ClassListError('Class Lists masih di HackMD.');
     const t = cd.cleanTitle(title);
     const name = cd.nameOf(t);
@@ -322,7 +351,9 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
     const id = `c${1 + Math.max(Number(kvGet.get('classlist_docs_last')?.value || 0), 0, ...list.map((d) => Number(/^c(\d+)$/.exec(d.id)?.[1] || 0)))}`;
     list.push({ id, group: g, title: t, body: old ? old.body : cd.TEMPLATE });
     const made = cd.compose(list);
-    commit(list, { ...made, ...check(made.text) }, { author, note: `Class baru: ${name}`, revision: true });
+    const ready = check(made.text);
+    if (hidden) kvSet.run('classlist_hidden', JSON.stringify({ ...readHidden(), [id]: name }));
+    commit(list, { ...made, ...ready }, { author, note: `Class baru: ${name}`, revision: true });
     return { id, name, restored: !!old };
   }
   /** Hapus class (ditolak kalau masih dipakai karakter). Isinya tetap ada di riwayat: buat class bernama sama = isinya kembali. */
@@ -452,7 +483,7 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
   }
 
   return {
-    owned, check, saveText, docs, docOne, docRoom, checkDoc, saveDoc, saveLive, draftOf, draftNames, startDraft, saveDraft, dropDraft, publishDraft, addClass, removeClass, moveToTracker, backToHackmd, docKey, version, lastAuthor,
+    owned, check, saveText, docs, docOne, docRoom, checkDoc, saveDoc, saveLive, draftOf, draftNames, startDraft, saveDraft, dropDraft, publishDraft, isHidden, setHidden, addClass, removeClass, moveToTracker, backToHackmd, docKey, version, lastAuthor,
     doc: () => ({ text: kvGet.get('classlist_raw')?.value ?? '', version: version(), owned: owned(), url, ...lastAuthor() }),
     refresh,
     start(ms = 30 * 60 * 1000) { if (!timer) timer = setInterval(refresh, ms); },
