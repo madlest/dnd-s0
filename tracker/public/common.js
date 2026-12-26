@@ -172,7 +172,7 @@ function costLabel(c) {
 
 /**
  * Spell Charge di kartu (pengganti meter MP): satu baris per tier (titik terisi = sisa), − / +, Long Rest & Rest.
- * Rest biasa = pilih satu: +10 HP, atau Charge T1 +2 / T2 +1 / T3 +1.
+ * Rest biasa = pilih satu: +10 HP, +2 Charge T1, +1 Charge T2, atau +1 Charge T3.
  */
 function createCharges(getChar, send, { dm = false, camp = () => null } = {}) {
   const price = () => ({ rest: camp()?.restCost ?? 0, long: camp()?.longRestCost ?? 0 }); // harga dalam Saturation
@@ -198,13 +198,13 @@ function createCharges(getChar, send, { dm = false, camp = () => null } = {}) {
     clearTimeout(armed); armed = null; showPrice(long, 'Long Rest', price().long);
     send('rest', { charId: getChar().id, kind: 'long' });
   });
-  // Rest: pilih satu, HP atau Charge (angkanya = REST di actions.js).
-  const pick = (give, label, title) => el('button', { type: 'button', class: 'small', title,
-    onclick: async () => { if (await send('rest', { charId: getChar().id, kind: 'rest', give })) toggle(false); } }, label);
-  const restHp = pick('hp', '+10 HP', 'Pulihkan 10 HP');
-  const restCharge = pick('charge', 'Spell Charge: T1 +2, T2 +1, T3 +1', 'Pulihkan Spell Charge di semua tier');
-  const pickBox = el('div', { class: 'rest-pick', role: 'group', 'aria-label': 'Rest: pilih satu', hidden: true }, el('span', { class: 'muted small' }, 'Pilih satu:'), restHp, restCharge);
-  const short = el('button', { type: 'button', class: 'ghost small', 'aria-expanded': 'false', title: 'Pilih pulihkan HP atau Spell Charge', onclick: () => toggle(pickBox.hidden) }, 'Rest');
+  // Rest: pilih satu, HP atau Charge satu tier (angkanya = REST di actions.js).
+  const pick = (what, label, title) => el('button', { type: 'button', class: 'small', title,
+    onclick: async () => { if (await send('rest', { charId: getChar().id, kind: 'rest', ...what })) toggle(false); } }, label);
+  const restHp = pick({ give: 'hp' }, '+10 HP', 'Pulihkan 10 HP');
+  const restCharge = [[1, 2], [2, 1], [3, 1]].map(([tier, n]) => ({ tier, node: pick({ give: 'charge', tier }, `+${n} Charge T${tier}`, `Pulihkan ${n} Charge Tier ${tier}`) }));
+  const pickBox = el('div', { class: 'rest-pick', role: 'group', 'aria-label': 'Rest: pilih satu', hidden: true }, el('span', { class: 'muted small' }, 'Pilih satu:'), restHp, restCharge.map((r) => r.node));
+  const short = el('button', { type: 'button', class: 'ghost small', 'aria-expanded': 'false', title: 'Pilih pulihkan HP atau Charge satu tier', onclick: () => toggle(pickBox.hidden) }, 'Rest');
   const toggle = (on) => { pickBox.hidden = !on; short.setAttribute('aria-expanded', String(on)); };
   // Saturation: didapat dari item (Efek Pakai), dipakai untuk "membeli" istirahat; hanya DM yang mengubah langsung.
   const sat = createSideRow('Saturation', 'meat', 'Didapat dari item; dipakai untuk Rest & Long Rest', dm ? (value, mode) => send('adjust', { charId: getChar().id, stat: 'saturation', value, mode }) : null);
@@ -227,10 +227,10 @@ function createCharges(getChar, send, { dm = false, camp = () => null } = {}) {
       long.disabled = lack(p.long);
       short.disabled = lack(p.rest);
       long.title = lack(p.long) ? `Butuh ${p.long} Saturation` : `Semua Charge penuh, harga ${p.long} Saturation (klik dua kali)`;
-      short.title = lack(p.rest) ? `Butuh ${p.rest} Saturation` : `Pilih pulihkan HP atau Spell Charge, harga ${p.rest} Saturation`;
+      short.title = lack(p.rest) ? `Butuh ${p.rest} Saturation` : `Pilih pulihkan HP atau Charge satu tier, harga ${p.rest} Saturation`;
       if (lack(p.rest)) toggle(false);
       restHp.disabled = ch.hp >= ch.hp_max;
-      restCharge.disabled = [1, 2, 3].every((t) => ch[`charge${t}`] >= ch[`charge${t}_max`]);
+      for (const r of restCharge) r.node.disabled = ch[`charge${r.tier}`] >= ch[`charge${r.tier}_max`];
     },
   };
 }

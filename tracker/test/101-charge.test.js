@@ -55,26 +55,28 @@ module.exports = async (t) => {
   check('Charge habis → Cast ditolak, tidak ada yang berkurang', /Tier 2 habis/.test((await cast('Echo')).error || '') && left() === '4/0/1');
   check('Uptier ke tier yang habis juga ditolak', /Tier 2 habis/.test((await cast('Leap', up.find((b) => b.tier === 2).id)).error || '') && left() === '4/0/1');
 
-  const restK1 = (give, who = p1) => who.emit2('rest', { charId: 'K1', kind: 'rest', give });
-  check('Rest tanpa Saturation ditolak, tidak ada yang berubah', /Saturation kurang: Rest butuh 1, sekarang 0/.test((await restK1('charge')).error || '') && left() === '4/0/1');
+  const restK1 = (give, tier) => p1.emit2('rest', { charId: 'K1', kind: 'rest', give, tier });
+  check('Rest tanpa Saturation ditolak, tidak ada yang berubah', /Saturation kurang: Rest butuh 1, sekarang 0/.test((await restK1('charge', 1)).error || '') && left() === '4/0/1');
   await dm.emit2('defSave', { kind: 'item', values: { name: 'Roti Uji', useEffect: '+3 saturation', consumable: true, usable: true } });
   await dm.emit2('setItemQty', { charId: 'K1', item: 'Roti Uji', qty: 1 });
   check('item: +3 Saturation', (await p1.emit2('useItem', { charId: 'K1', item: 'Roti Uji' })).ok && me().saturation === 3 && /\+3 Saturation \(0 → 3\)/.test(p1.last().log[0].change), p1.last().log[0].change);
   check('Long Rest butuh 5 Saturation', /Long Rest butuh 5, sekarang 3/.test((await p1.emit2('rest', { charId: 'K1', kind: 'long' })).error || '') && me().saturation === 3);
-  check('Rest Charge: T1 +2, T2 +1, T3 +1 (tidak lewat maks), −1 Saturation', (await restK1('charge')).ok && left() === '5/1/2' && me().saturation === 2 && /-1 Saturation \(3 → 2\)/.test(p1.last().log[0].change), left());
+  check('Rest Charge: hanya tier yang dipilih, −1 Saturation', (await restK1('charge', 2)).ok && left() === '4/1/1' && me().saturation === 2 && /-1 Saturation \(3 → 2\)/.test(p1.last().log[0].change), left());
   check('Saturation hanya diubah DM', !!(await p1.emit2('adjust', { charId: 'K1', stat: 'saturation', value: 9 })).error && (await dm.emit2('adjust', { charId: 'K1', stat: 'saturation', value: 60, mode: 'set' })).ok && me().saturation === 60);
   check('Rest tanpa pilihan / cara lama ditolak', !!(await restK1()).error && !!(await p1.emit2('rest', { charId: 'K1', kind: 'rest', tier: 2 })).error);
+  check('Rest Charge tanpa tier / tier ngawur ditolak', /Pilih tier/.test((await restK1('charge')).error || '') && !!(await restK1('charge', 4)).error && !!(await restK1('charge', '1')).error && left() === '4/1/1' && me().saturation === 60);
+  check('Rest T1 +2 tidak lewat maks; T3 +1; tier penuh ditolak tanpa membayar', (await restK1('charge', 1)).ok && (await restK1('charge', 3)).ok && left() === '5/1/2' && /Charge T1 sudah penuh/.test((await restK1('charge', 1)).error || '') && me().saturation === 58);
   await dm.emit2('adjust', { charId: 'K1', stat: 'hp', value: 33, mode: 'set' });
   check('Rest HP: hanya +10 HP, Charge tetap', (await restK1('hp')).ok && me().hp === 43 && left() === '5/1/2' && /\+10 HP \(33 → 43\)/.test(p1.last().log[0].change));
-  check('Rest HP dibatasi maks; penuh ditolak', (await restK1('hp')).ok && me().hp === 50 && /penuh/.test((await restK1('hp')).error || '') && me().saturation === 58); // gagal = tidak membayar
+  check('Rest HP dibatasi maks; penuh ditolak', (await restK1('hp')).ok && me().hp === 50 && /penuh/.test((await restK1('hp')).error || '') && me().saturation === 56); // gagal = tidak membayar
   check('pemain lain tidak bisa', !!(await p2.emit2('rest', { charId: 'K1', kind: 'long' })).error && !!(await p2.emit2('adjust', { charId: 'K1', stat: 'charge1', value: -1, mode: 'delta' })).error);
-  check('Long Rest: penuh semua', (await dm.emit2('rest', { charId: 'K1', kind: 'long' })).ok && left() === '5/3/2' && me().saturation === 53);
-  check('Long Rest oleh DM bisa dibatalkan', (await dm.emit2('undo', {})).ok && left() === '5/1/2' && me().saturation === 58, left());
-  check('Rest Charge saat semua penuh ditolak', (await dm.emit2('rest', { charId: 'K1', kind: 'long' })).ok && /sudah penuh/.test((await restK1('charge')).error || ''));
+  check('Long Rest: penuh semua', (await dm.emit2('rest', { charId: 'K1', kind: 'long' })).ok && left() === '5/3/2' && me().saturation === 51);
+  check('Long Rest oleh DM bisa dibatalkan', (await dm.emit2('undo', {})).ok && left() === '5/1/2' && me().saturation === 56, left());
+  check('Rest Charge saat semua penuh ditolak', (await dm.emit2('rest', { charId: 'K1', kind: 'long' })).ok && /sudah penuh/.test((await restK1('charge', 2)).error || ''));
   await dm.emit2('campaignEdit', { restCost: 0, longRestCost: 2 });
   await dm.emit2('adjust', { charId: 'K1', stat: 'charge1', value: 1, mode: 'set' });
   await dm.emit2('adjust', { charId: 'K1', stat: 'saturation', value: 2, mode: 'set' });
-  check('harga istirahat bisa diubah per campaign (0 = gratis)', (await restK1('charge')).ok && me().saturation === 2 && (await p1.emit2('rest', { charId: 'K1', kind: 'long' })).ok && me().saturation === 0 && p1.last().campaign.longRestCost === 2);
+  check('harga istirahat bisa diubah per campaign (0 = gratis)', (await restK1('charge', 1)).ok && left() === '3/3/2' && me().saturation === 2 && (await p1.emit2('rest', { charId: 'K1', kind: 'long' })).ok && me().saturation === 0 && p1.last().campaign.longRestCost === 2);
   await dm.emit2('campaignEdit', { restCost: 1, longRestCost: 5 });
   await p1.emit2('adjust', { charId: 'K1', stat: 'charge2', value: 1, mode: 'set' });
   await p1.emit2('adjust', { charId: 'K1', stat: 'charge1', value: 99, mode: 'delta' });

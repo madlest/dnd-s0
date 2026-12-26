@@ -139,7 +139,7 @@ function setCharges(ch, next) {
   return row;
 }
 
-/** Rest biasa: pilih SATU, HP atau Charge (semua tier sekaligus). Keputusan pemilik repo 2026-12-26; angkanya hanya di sini. */
+/** Rest biasa: pilih SATU, HP atau Charge SATU tier (T1, T2, atau T3). Keputusan pemilik repo 2026-12-26; angkanya hanya di sini. */
 const REST = { hp: 10, charge: { 1: 2, 2: 1, 3: 1 } };
 
 /**
@@ -187,7 +187,7 @@ function clearTempHp(user, encId) {
 }
 
 /**
- * Istirahat (Spell Charge). p = { charId, kind: 'long' } = semua Charge penuh; { charId, kind: 'rest', give: 'hp' | 'charge' } = REST.
+ * Istirahat (Spell Charge). p = { charId, kind: 'long' } = semua Charge penuh; { charId, kind: 'rest', give: 'hp' } atau { …, give: 'charge', tier: 1|2|3 } = REST.
  * Harga dalam Saturation milik campaign (rest_cost / long_rest_cost; 0 = gratis). TODO(rules): Long Rest belum memulihkan HP.
  */
 function rest(user, p) {
@@ -197,6 +197,7 @@ function rest(user, p) {
   const long = p.kind === 'long';
   if (!long && p.kind !== 'rest') throw new ActionError('Jenis istirahat tidak valid.');
   if (!long && !['hp', 'charge'].includes(p.give)) throw new ActionError('Pilih pulihkan HP atau Spell Charge.');
+  if (!long && p.give === 'charge' && ![1, 2, 3].includes(p.tier)) throw new ActionError('Pilih tier Spell Charge: T1, T2, atau T3.');
   return db.transaction(() => {
     const c = stmt.getChar.get(ch.id);
     const parts = [];
@@ -209,10 +210,10 @@ function rest(user, p) {
       stmt.setHpMp.run({ id: c.id, hp, mp: c.mp });
       parts.push(`+${hp - c.hp} HP (${c.hp} → ${hp})`);
     } else {
-      const tiers = [1, 2, 3];
+      const tiers = long ? [1, 2, 3] : [p.tier];
       const after = setCharges(c, Object.fromEntries(tiers.map((t) => [t, long ? c[`charge${t}_max`] : c[`charge${t}`] + REST.charge[t]])));
       parts.push(...tiers.filter((t) => after[`charge${t}`] !== c[`charge${t}`]).map((t) => `Charge T${t} ${c[`charge${t}`]} → ${after[`charge${t}`]}`));
-      if ((!long || price) && !parts.length) throw new ActionError('Spell Charge sudah penuh.');
+      if ((!long || price) && !parts.length) throw new ActionError(long ? 'Spell Charge sudah penuh.' : `Charge T${p.tier} sudah penuh.`);
     }
     if (price) parts.push(addSaturation(c.id, -price));
     stmt.insertLog.run(cid(user), ch.id, actorName(user), long ? 'Long Rest' : 'Rest', parts.join(', ') || 'Charge sudah penuh');
