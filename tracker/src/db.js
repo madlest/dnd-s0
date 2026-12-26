@@ -96,9 +96,18 @@ addColumnIfMissing('characters', 'archived', 'INTEGER NOT NULL DEFAULT 0');
 addColumnIfMissing('characters', 'dm_played', 'INTEGER NOT NULL DEFAULT 0');
 // Spell Charge (2026-12-21, pengganti MP): sisa & maks per tier. Angka awal dari note Class Lists "Aturan Spell Charge".
 // Kolom mp/mp_max dibiarkan (dipakai selama Class Lists dunia itu masih format MP; lihat skills.usesCharge).
-for (const [tier, max] of [[1, 5], [2, 3], [3, 3]]) {
-  addColumnIfMissing('characters', `charge${tier}`, `INTEGER NOT NULL DEFAULT ${max}`);
-  addColumnIfMissing('characters', `charge${tier}_max`, `INTEGER NOT NULL DEFAULT ${max}`);
+const CHARGE_MAX = { 1: 5, 2: 3, 3: 2 }; // Charge maksimal per tier (Tier 3: 3 → 2, keputusan pemilik repo 2026-12-26)
+for (const tier of [1, 2, 3]) {
+  addColumnIfMissing('characters', `charge${tier}`, `INTEGER NOT NULL DEFAULT ${CHARGE_MAX[tier]}`);
+  addColumnIfMissing('characters', `charge${tier}_max`, `INTEGER NOT NULL DEFAULT ${CHARGE_MAX[tier]}`);
+}
+// Sekali: karakter lama yang Tier 3-nya masih 3 → 2 (sisa ikut dibatasi). Karakter baru: insertChar.
+db.exec('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+if (!db.prepare("SELECT 1 FROM kv WHERE key = 'charge3_max_2'").get()) {
+  db.transaction(() => {
+    db.exec('UPDATE characters SET charge3_max = 2, charge3 = MIN(charge3, 2) WHERE charge3_max = 3');
+    db.exec("INSERT INTO kv (key, value) VALUES ('charge3_max_2', '1')");
+  })();
 }
 
 // ===== Encounter (DM-ONLY, kecuali urutan giliran yang sedang berjalan) =====
@@ -281,8 +290,8 @@ const stmt = {
   setDmPlayed: db.prepare(`UPDATE characters SET dm_played = ?, updated_at = datetime('now') WHERE id = ?`),
   setHpMp: db.prepare(`UPDATE characters SET hp = @hp, mp = @mp, updated_at = datetime('now') WHERE id = @id`),
   setCharges: db.prepare(`UPDATE characters SET charge1 = @charge1, charge2 = @charge2, charge3 = @charge3, updated_at = datetime('now') WHERE id = @id`),
-  insertChar: db.prepare(`INSERT INTO characters (id, campaign_id, player_name, char_name, class, level, hp, hp_max, mp, mp_max, dm_played)
-                          VALUES (@id, @campaign_id, @player_name, @char_name, @class, @level, @hp, @hp_max, @mp, @mp_max, @dm_played)`),
+  insertChar: db.prepare(`INSERT INTO characters (id, campaign_id, player_name, char_name, class, level, hp, hp_max, mp, mp_max, dm_played, charge1, charge1_max, charge2, charge2_max, charge3, charge3_max)
+                          VALUES (@id, @campaign_id, @player_name, @char_name, @class, @level, @hp, @hp_max, @mp, @mp_max, @dm_played, ${[1, 2, 3].map((t) => `${CHARGE_MAX[t]}, ${CHARGE_MAX[t]}`).join(', ')})`),
   getAccess: db.prepare('SELECT * FROM access WHERE code = ?'),
   countAccess: db.prepare("SELECT COUNT(*) AS n FROM access WHERE role <> 'Admin'"),
   // insertAccess(code, role, campaign_id, char_id)

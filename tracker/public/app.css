@@ -1724,7 +1724,7 @@ body.wp-noanim .wiki-panel, body.wp-noanim main.wiki-main, body.wp-noanim .wp-ch
 .charge-num { font-weight: 700; font-variant-numeric: tabular-nums; }
 .charge-btn { min-width: 44px; font-size: 18px; font-weight: 700; padding: 2px 0; line-height: 1; }
 .charge-rest { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-.rest-pick { display: inline-flex; gap: 6px; }
+.rest-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-basis: 100%; }
 .rest-pick[hidden], .charges[hidden], .stat[hidden] { display: none; }
 .mini-charges { display: flex; gap: 14px; margin-top: 8px; font-size: 13px; color: var(--muted); }
 .mini-charges b { color: var(--text); }

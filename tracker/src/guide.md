@@ -14,7 +14,7 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar d
 ## Kartu karakter
 
 - **HP & Spell Charge** di atas kartu. Kalau DM mengubahnya, angkanya langsung berubah di layarmu juga.
-- **Spell Charge** (pengganti MP): Tier 1, 2, dan 3, titik terisi = sisa. **Long Rest** (klik dua kali) mengisi semuanya; **Rest** memberi +1 Charge ke tier yang kamu pilih.
+- **Spell Charge** (pengganti MP): Tier 1, 2, dan 3, titik terisi = sisa. **Long Rest** (klik dua kali) mengisi semuanya; **Rest** = pilih satu: **+10 HP**, atau **Spell Charge** (Tier 1 +2, Tier 2 +1, Tier 3 +1). Maksimal: Tier 1 = 5, Tier 2 = 3, Tier 3 = 2.
 - **Stat** (STR, DEX, …) di kanan atas kartu. Hanya DM yang bisa mengubahnya.
 - **Status** (Stun, Regen, …) tampil satu per baris, dengan garis warna sesuai kelompoknya: "2 turn" = sisa turn (− / + untuk mengubah), :ic-x: = lepas. Status bertumpuk punya baris **stack** ("×3"). Di laptop, arahkan kursor ke chip untuk membaca keterangannya; daftar lengkap ada di note Status Effects.
 - Klik **nama status** untuk membaca keterangannya di wiki (tab baru).

@@ -39,28 +39,33 @@ module.exports = async (t) => {
   await fetch(`http://127.0.0.1:${WIKI.fakePort}/_classlist`, { method: 'PUT', body: NOTE });
   await dm.emit2('refreshSources', {});
   check('format baru → pindah ke Spell Charge (pemain & DM)', p1.last().rules.charge === true && dm.last().rules.charge === true, JSON.stringify(dm.last().classlist.error));
-  check('Charge awal 5/3/3', left() === '5/3/3' && me().charge1_max === 5);
+  check('Charge awal 5/3/2', left() === '5/3/2' && me().charge1_max === 5);
   check('Unlockable Skill tidak terkirim', !JSON.stringify([p1.last(), dm.last()]).includes('Jurus Rahasia'));
   await dm.emit2('adjust', { charId: 'K1', stat: 'hp', value: 50, mode: 'set' });
   const hp0 = me().hp;
 
-  check('cantrip gratis', (await cast('Shove')).ok && left() === '5/3/3' && skill('Shove').tier === 0);
-  check('spell Tier 1: −1 Charge T1 + biaya HP', (await cast('Leap')).ok && left() === '4/3/3' && me().hp === hp0 - 5);
+  check('cantrip gratis', (await cast('Shove')).ok && left() === '5/3/2' && skill('Shove').tier === 0);
+  check('spell Tier 1: −1 Charge T1 + biaya HP', (await cast('Leap')).ok && left() === '4/3/2' && me().hp === hp0 - 5);
   check('riwayat mencatat Charge', /-1 Charge T1 \(5 → 4\), -5 HP/.test(p1.last().log[0].change), p1.last().log[0].change);
-  check('spell Tier 2: −1 Charge T2', (await cast('Echo')).ok && left() === '4/2/3');
+  check('spell Tier 2: −1 Charge T2', (await cast('Echo')).ok && left() === '4/2/2');
   const up = p1.last().rules.boosts.filter((b) => b.skill === skill('Leap').id);
-  check('Uptier memakai Charge tier-nya saja', up.length === 2 && (await cast('Leap', up.find((b) => b.tier === 3).id)).ok && left() === '4/2/2');
+  check('Uptier memakai Charge tier-nya saja', up.length === 2 && (await cast('Leap', up.find((b) => b.tier === 3).id)).ok && left() === '4/2/1');
   check('Uptier skill lain ditolak', !!(await cast('Echo', up[0].id)).error);
   await p1.emit2('adjust', { charId: 'K1', stat: 'charge2', value: 0, mode: 'set' });
-  check('Charge habis → Cast ditolak, tidak ada yang berkurang', /Tier 2 habis/.test((await cast('Echo')).error || '') && left() === '4/0/2');
-  check('Uptier ke tier yang habis juga ditolak', /Tier 2 habis/.test((await cast('Leap', up.find((b) => b.tier === 2).id)).error || '') && left() === '4/0/2');
+  check('Charge habis → Cast ditolak, tidak ada yang berkurang', /Tier 2 habis/.test((await cast('Echo')).error || '') && left() === '4/0/1');
+  check('Uptier ke tier yang habis juga ditolak', /Tier 2 habis/.test((await cast('Leap', up.find((b) => b.tier === 2).id)).error || '') && left() === '4/0/1');
 
-  check('Rest: +1 Charge di tier pilihan', (await p1.emit2('rest', { charId: 'K1', kind: 'rest', tier: 2 })).ok && left() === '4/1/2');
-  check('Rest tanpa tier / tier salah ditolak', !!(await p1.emit2('rest', { charId: 'K1', kind: 'rest' })).error && !!(await p1.emit2('rest', { charId: 'K1', kind: 'rest', tier: 4 })).error);
+  const restK1 = (give, who = p1) => who.emit2('rest', { charId: 'K1', kind: 'rest', give });
+  check('Rest Charge: T1 +2, T2 +1, T3 +1 (tidak lewat maks)', (await restK1('charge')).ok && left() === '5/1/2', left());
+  check('Rest tanpa pilihan / cara lama ditolak', !!(await restK1()).error && !!(await p1.emit2('rest', { charId: 'K1', kind: 'rest', tier: 2 })).error);
+  await dm.emit2('adjust', { charId: 'K1', stat: 'hp', value: 33, mode: 'set' });
+  check('Rest HP: hanya +10 HP, Charge tetap', (await restK1('hp')).ok && me().hp === 43 && left() === '5/1/2' && /\+10 HP \(33 → 43\)/.test(p1.last().log[0].change));
+  check('Rest HP dibatasi maks; penuh ditolak', (await restK1('hp')).ok && me().hp === 50 && /penuh/.test((await restK1('hp')).error || ''));
   check('pemain lain tidak bisa', !!(await p2.emit2('rest', { charId: 'K1', kind: 'long' })).error && !!(await p2.emit2('adjust', { charId: 'K1', stat: 'charge1', value: -1, mode: 'delta' })).error);
-  check('Long Rest: penuh semua', (await dm.emit2('rest', { charId: 'K1', kind: 'long' })).ok && left() === '5/3/3');
-  check('Long Rest oleh DM bisa dibatalkan', (await dm.emit2('undo', {})).ok && left() === '4/1/2', left());
-  check('Rest di tier penuh ditolak', (await p1.emit2('rest', { charId: 'K1', kind: 'rest', tier: 1 })).ok && /sudah penuh/.test((await p1.emit2('rest', { charId: 'K1', kind: 'rest', tier: 1 })).error || ''));
+  check('Long Rest: penuh semua', (await dm.emit2('rest', { charId: 'K1', kind: 'long' })).ok && left() === '5/3/2');
+  check('Long Rest oleh DM bisa dibatalkan', (await dm.emit2('undo', {})).ok && left() === '5/1/2', left());
+  check('Rest Charge saat semua penuh ditolak', (await dm.emit2('rest', { charId: 'K1', kind: 'long' })).ok && /sudah penuh/.test((await restK1('charge')).error || ''));
+  await p1.emit2('adjust', { charId: 'K1', stat: 'charge2', value: 1, mode: 'set' });
   await p1.emit2('adjust', { charId: 'K1', stat: 'charge1', value: 99, mode: 'delta' });
   check('tidak lewat maksimum; stat ngawur ditolak', left() === '5/1/2' && !!(await p1.emit2('adjust', { charId: 'K1', stat: 'charge4', value: 1 })).error);
 
@@ -69,7 +74,7 @@ module.exports = async (t) => {
   await dm.emit2('setItemQty', { charId: 'K1', item: 'Herb Uji Charge', qty: 1 });
   check('item: +1 Charge T2', (await p1.emit2('useItem', { charId: 'K1', item: 'Herb Uji Charge' })).ok && left() === '5/2/2', left());
   const mate = p2.last().party.find((x) => x.id === 'K1');
-  check('tab Party: Charge teman terlihat', JSON.stringify(mate.charges) === '[[5,5],[2,3],[2,3]]');
+  check('tab Party: Charge teman terlihat', JSON.stringify(mate.charges) === '[[5,5],[2,3],[2,2]]');
 
   const cookie = (await login(codes.K1)).cookie;
   const page = await (await fetch(`${BASE}/api/wiki/class-warrior`, { headers: { cookie } })).json();

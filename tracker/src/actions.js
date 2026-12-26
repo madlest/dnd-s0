@@ -137,22 +137,35 @@ function setCharges(ch, next) {
   return row;
 }
 
+/** Rest biasa: pilih SATU, HP atau Charge (semua tier sekaligus). Keputusan pemilik repo 2026-12-26; angkanya hanya di sini. */
+const REST = { hp: 10, charge: { 1: 2, 2: 1, 3: 1 } };
+
 /**
- * Istirahat (Spell Charge). p = { charId, kind: 'long' } = semua Charge penuh; { charId, kind: 'rest', tier } = +1 Charge tier itu.
- * TODO(rules): tier untuk Rest biasa (sementara dipilih pemakai) dan pemulihan HP belum ada aturannya — HP tidak diubah.
+ * Istirahat (Spell Charge). p = { charId, kind: 'long' } = semua Charge penuh; { charId, kind: 'rest', give: 'hp' | 'charge' } = REST.
+ * TODO(rules): Long Rest belum memulihkan HP; harga rest (saturation) belum diputuskan.
  */
 function rest(user, p) {
   const ch = charIn(user, p.charId);
   if (!canEdit(user, ch.id)) throw new ActionError('Tidak boleh mengubah karakter ini.');
   if (!skills.usesCharge(wid(user))) throw new ActionError('Campaign ini belum memakai Spell Charge.');
-  if (p.kind !== 'long' && p.kind !== 'rest') throw new ActionError('Jenis istirahat tidak valid.');
-  const tier = p.kind === 'rest' ? parseIntIn(p.tier, 1, 3, 'Tier') : null;
+  const long = p.kind === 'long';
+  if (!long && p.kind !== 'rest') throw new ActionError('Jenis istirahat tidak valid.');
+  if (!long && !['hp', 'charge'].includes(p.give)) throw new ActionError('Pilih pulihkan HP atau Spell Charge.');
   return db.transaction(() => {
     const c = stmt.getChar.get(ch.id);
-    if (tier && c[`charge${tier}`] >= c[`charge${tier}_max`]) throw new ActionError(`Charge Tier ${tier} sudah penuh.`);
-    const after = setCharges(c, tier ? { [tier]: c[`charge${tier}`] + 1 } : { 1: c.charge1_max, 2: c.charge2_max, 3: c.charge3_max });
-    const parts = [1, 2, 3].filter((t) => after[`charge${t}`] !== c[`charge${t}`]).map((t) => `Charge T${t} ${c[`charge${t}`]} → ${after[`charge${t}`]}`);
-    stmt.insertLog.run(cid(user), ch.id, actorName(user), tier ? 'Rest' : 'Long Rest', parts.join(', ') || 'Charge sudah penuh');
+    const parts = [];
+    if (!long && p.give === 'hp') {
+      const hp = Math.min(c.hp_max, c.hp + REST.hp);
+      if (hp <= c.hp) throw new ActionError('HP sudah penuh.');
+      stmt.setHpMp.run({ id: c.id, hp, mp: c.mp });
+      parts.push(`+${hp - c.hp} HP (${c.hp} → ${hp})`);
+    } else {
+      const tiers = [1, 2, 3];
+      const after = setCharges(c, Object.fromEntries(tiers.map((t) => [t, long ? c[`charge${t}_max`] : c[`charge${t}`] + REST.charge[t]])));
+      parts.push(...tiers.filter((t) => after[`charge${t}`] !== c[`charge${t}`]).map((t) => `Charge T${t} ${c[`charge${t}`]} → ${after[`charge${t}`]}`));
+      if (!long && !parts.length) throw new ActionError('Spell Charge sudah penuh.');
+    }
+    stmt.insertLog.run(cid(user), ch.id, actorName(user), long ? 'Long Rest' : 'Rest', parts.join(', ') || 'Charge sudah penuh');
     return ch.id;
   })();
 }

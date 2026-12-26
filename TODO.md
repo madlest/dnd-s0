@@ -133,3 +133,5 @@ Keputusan: tidak memakai Kanka/Quartz/alat baru; wiki tracker diperbaiki, data d
 - Tidak masuk item box (tempat simpan sendiri): gold, quest item, collectible.
 - Slot dasar 10 untuk semua class. Nanti ada slot tambahan dari item (backpack / pouch) → simpan slot dasar & tambahan terpisah.
 - Belum diputuskan: tipe untuk item yang sudah ada, item yang sekarang sudah melebihi slot.
+- Saturation (2026-12-26): didapat dari consumable, dipakai seperti mata uang untuk "membeli" Rest / Long Rest. Belum diputuskan: maksimal, harga Rest & Long Rest, nilai per item.
+- Temp HP di halaman pemain. Belum diputuskan: cara simpan, bertumpuk atau tidak, kapan hilang.

@@ -172,7 +172,7 @@ function costLabel(c) {
 
 /**
  * Spell Charge di kartu (pengganti meter MP): satu baris per tier (titik terisi = sisa), − / +, Long Rest & Rest.
- * TODO(rules): Rest biasa = +1 Charge, tier dipilih sendiri (menunggu Vnan).
+ * Rest biasa = pilih satu: +10 HP, atau Charge T1 +2 / T2 +1 / T3 +1.
  */
 function createCharges(getChar, send) {
   const rows = [1, 2, 3].map((tier) => {
@@ -192,22 +192,27 @@ function createCharges(getChar, send) {
     clearTimeout(armed); armed = null; long.textContent = 'Long Rest';
     send('rest', { charId: getChar().id, kind: 'long' });
   });
-  const picks = [1, 2, 3].map((tier) => el('button', { type: 'button', class: 'small', title: `+1 Charge Tier ${tier}`,
-    onclick: async () => { if (await send('rest', { charId: getChar().id, kind: 'rest', tier })) toggle(false); } }, `+1 T${tier}`));
-  const pickBox = el('span', { class: 'rest-pick', hidden: true }, picks);
-  const short = el('button', { type: 'button', class: 'ghost small', 'aria-expanded': 'false', title: '+1 Charge, pilih tier-nya', onclick: () => toggle(pickBox.hidden) }, 'Rest');
+  // Rest: pilih satu, HP atau Charge (angkanya = REST di actions.js).
+  const pick = (give, label, title) => el('button', { type: 'button', class: 'small', title,
+    onclick: async () => { if (await send('rest', { charId: getChar().id, kind: 'rest', give })) toggle(false); } }, label);
+  const restHp = pick('hp', '+10 HP', 'Pulihkan 10 HP');
+  const restCharge = pick('charge', 'Spell Charge: T1 +2, T2 +1, T3 +1', 'Pulihkan Spell Charge di semua tier');
+  const pickBox = el('div', { class: 'rest-pick', role: 'group', 'aria-label': 'Rest: pilih satu', hidden: true }, el('span', { class: 'muted small' }, 'Pilih satu:'), restHp, restCharge);
+  const short = el('button', { type: 'button', class: 'ghost small', 'aria-expanded': 'false', title: 'Pilih pulihkan HP atau Spell Charge', onclick: () => toggle(pickBox.hidden) }, 'Rest');
   const toggle = (on) => { pickBox.hidden = !on; short.setAttribute('aria-expanded', String(on)); };
   const node = el('div', { class: 'stat charges' }, el('div', { class: 'label' }, el('span', { class: 'name', text: 'SPELL CHARGE' })),
     rows.map((r) => r.node), el('div', { class: 'charge-rest' }, long, short, pickBox));
   return {
     node,
     set(ch) {
-      rows.forEach((r, i) => {
+      rows.forEach((r) => {
         const v = ch[`charge${r.tier}`]; const max = ch[`charge${r.tier}_max`];
         r.pips.replaceChildren(...Array.from({ length: max }, (_, k) => el('i', { class: k < v ? 'on' : '' })));
         r.num.textContent = `${v}/${max}`;
-        r.minus.disabled = v <= 0; r.plus.disabled = picks[i].disabled = v >= max;
+        r.minus.disabled = v <= 0; r.plus.disabled = v >= max;
       });
+      restHp.disabled = ch.hp >= ch.hp_max;
+      restCharge.disabled = [1, 2, 3].every((t) => ch[`charge${t}`] >= ch[`charge${t}_max`]);
     },
   };
 }
