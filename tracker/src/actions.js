@@ -2078,6 +2078,17 @@ function dmCodeAdd(user, p) {
   return { broadcast: ADMIN, message: `Kode DM baru untuk "${c.name}": ${code}`, data: { code } };
 }
 
+/** Admin: nama orang di balik kode DM (tampil di riwayat wiki & komentar; kosong = "DM"). */
+function dmCodeName(user, p) {
+  requireAdmin(user);
+  const acc = stmt.getAccess.get(String(p.code || '').toUpperCase());
+  if (!acc || acc.role !== 'DM') throw new ActionError('Kode DM tidak ditemukan.');
+  const name = String(p.name ?? '').replace(/\s+/g, ' ').trim();
+  if (name.length > 40) throw new ActionError('Nama maksimal 40 huruf.');
+  db.prepare('UPDATE access SET name = ? WHERE id = ?').run(name, acc.id);
+  return { broadcast: ADMIN, message: name ? `Nama kode DM disimpan: ${name}` : 'Nama kode DM dikosongkan.' };
+}
+
 /** Admin: cabut satu kode DM (minimal satu kode DM harus tetap ada). */
 function dmCodeRemove(user, p) {
   requireAdmin(user);
@@ -2100,7 +2111,7 @@ module.exports = {
   cast, adjust, rest, skillUpgrade, useItem, setItemQty,
   enemyAdd, enemyAdjust, enemyEdit, enemyHide, enemyRemove, enemyStatSet, enemySkillUse, enemyDescUnlock, wikiUnlock,
   statusAdd, statusUpdate, statusRemove, statusBulk,
-  campaignCreate, campaignEdit, dmCodeAdd, dmCodeRemove, worldGuest,
+  campaignCreate, campaignEdit, dmCodeAdd, dmCodeName, dmCodeRemove, worldGuest,
   defSave, defBulk, defDelete, defImport, skillLink, skillCopy, skillGrant, skillRevoke, skillLock, charLevel,
   skillOrder, skillPoints, skillRequest, skillRequestCancel, skillRequestResolve, skillRespec, loreUnlock, itemEvolve,
   statCopyWorld, statSet, charText, charRename, charClass, classPlan, charWikiHidden, walletAdjust, walletRequest, walletRequestCancel, walletRequestResolve,

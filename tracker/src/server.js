@@ -575,6 +575,7 @@ function adminState() {
       archived: !!c.archived,
       createdAt: c.created_at,
       dmCodes: stmt.dmCodes.all(c.id).map((r) => r.code),
+      dmNames: Object.fromEntries(stmt.dmCodes.all(c.id).map((r) => [r.code, r.name || ''])),
       characters: count('SELECT COUNT(*) AS n FROM characters WHERE campaign_id = ? AND archived = 0', c.id),
       enemies: count('SELECT COUNT(*) AS n FROM enemies WHERE campaign_id = ?', c.id),
     })),
@@ -716,7 +717,7 @@ io.on('connection', (socket) => {
   for (const ev of ['cast', 'adjust', 'rest', 'skillUpgrade', 'useItem', 'setItemQty', 'enemyAdd', 'enemyAdjust', 'enemyEdit', 'enemyHide', 'enemyRemove',
     'statusAdd', 'statusUpdate', 'statusRemove', 'statusBulk', 'charAdd', 'charArchive', 'charDelete', 'charSetDmPlayed', 'charCodeRenew',
     'actionReport', 'reportResolve', 'enemyMove', 'logRemove',
-    'campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeRemove', 'worldGuest', 'defSave', 'defBulk', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillOrder', 'skillPoints', 'skillRequest', 'skillRequestCancel', 'skillRequestResolve', 'skillRespec', 'loreUnlock', 'itemEvolve',
+    'campaignCreate', 'campaignEdit', 'dmCodeAdd', 'dmCodeName', 'dmCodeRemove', 'worldGuest', 'defSave', 'defBulk', 'defDelete', 'defImport', 'skillLink', 'skillCopy', 'skillGrant', 'skillRevoke', 'skillLock', 'charLevel', 'skillOrder', 'skillPoints', 'skillRequest', 'skillRequestCancel', 'skillRequestResolve', 'skillRespec', 'loreUnlock', 'itemEvolve',
     'statCopyWorld', 'statSet', 'charText', 'charRename', 'charClass', 'charWikiHidden', 'walletAdjust', 'walletRequest', 'walletRequestCancel', 'walletRequestResolve',
     'enemyStatSet', 'enemySkillUse', 'enemyDescUnlock', 'wikiUnlock',
     'encCreate', 'encEdit', 'encDelete', 'encAddChar', 'encAddEnemy', 'encRemovePart', 'encSetInitiative', 'encStart', 'encNext', 'encPrev', 'encEnd', 'encAction', 'turnEffectResolve']) {

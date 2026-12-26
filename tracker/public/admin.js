@@ -19,8 +19,13 @@ function campaignCard(c) {
   const cat = createCampCatPicker(c.category);
   const catSave = el('button', { type: 'button', class: 'small' }, 'Simpan kategori');
   catSave.addEventListener('click', () => send('campaignEdit', { id: c.id, category: cat.value() }));
+  const dmName = (code) => {
+    const input = el('input', { value: c.dmNames[code], maxlength: 40, placeholder: 'Nama DM', 'aria-label': `Nama DM untuk kode ${code}`, title: 'Tersimpan saat Enter atau pindah kotak' });
+    input.addEventListener('change', () => send('dmCodeName', { code, name: input.value }));
+    return input;
+  };
   const codes = el('ul', { class: 'admin-codes' }, c.dmCodes.map((code) => el('li', {},
-    el('code', {}, code),
+    dmName(code), el('code', {}, code),
     c.dmCodes.length > 1 ? twoClick('Cabut', 'Yakin?', 'ghost danger small', () => send('dmCodeRemove', { code })) : '')));
   return el('div', { class: `card admin-camp${c.archived ? ' archived' : ''}` },
     el('div', { class: 'admin-head' },

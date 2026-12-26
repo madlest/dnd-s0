@@ -325,7 +325,7 @@ const stmt = {
   countAccess: db.prepare("SELECT COUNT(*) AS n FROM access WHERE role <> 'Admin'"),
   // insertAccess(code, role, campaign_id, char_id)
   insertAccess: db.prepare('INSERT INTO access (code, role, campaign_id, char_id) VALUES (?, ?, ?, ?)'),
-  dmCodes: db.prepare("SELECT code FROM access WHERE role = 'DM' AND campaign_id = ? ORDER BY id"),
+  dmCodes: db.prepare("SELECT code, name FROM access WHERE role = 'DM' AND campaign_id = ? ORDER BY id"),
   // Campaign
   campAll: db.prepare('SELECT * FROM campaigns ORDER BY id'),
   campGet: db.prepare('SELECT * FROM campaigns WHERE id = ?'),

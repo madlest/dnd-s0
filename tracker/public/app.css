@@ -1050,12 +1050,14 @@ label.check { display: inline-flex; flex-direction: row; align-items: center; ga
 .camp-code code { font-size: 22px; letter-spacing: 3px; color: var(--accent); }
 /* Halaman Admin */
 .admin-main { max-width: 900px; margin: 0 auto; padding: 16px; }
-.admin-list { display: grid; gap: 12px; }
+.admin-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .admin-camp.archived { opacity: .65; }
 .admin-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.admin-head input { font-weight: 600; font-size: 16px; }
-.admin-codes { list-style: none; padding: 0; margin: 4px 0 10px; display: flex; flex-wrap: wrap; gap: 6px 14px; }
-.admin-codes li { display: flex; align-items: center; gap: 6px; }
+.admin-head input { font-weight: 600; font-size: 16px; min-width: 200px; }
+.admin-codes { list-style: none; padding: 0; margin: 4px 0 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.admin-codes li { display: flex; align-items: center; gap: 10px; min-height: 34px; }
+.admin-actions + .small { margin-top: 10px; }
+.admin-codes input { flex: 0 1 220px; min-width: 0; padding: 6px 10px; font-size: 14px; }
 .admin-codes code { font-size: 15px; letter-spacing: 2px; color: var(--accent); }
 .admin-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 /* Tab Data (item & status milik dunia) */

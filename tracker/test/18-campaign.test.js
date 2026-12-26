@@ -95,6 +95,9 @@ module.exports = async (t) => {
   const add = await adm.emit2('dmCodeAdd', { id: idB });
   const codeB2 = add.data && add.data.code;
   check('Admin membuat kode DM tambahan', /^D[A-Z0-9]{5}$/.test(codeB2 || '') && (await t.login(codeB2)).body.role === 'DM');
+  const nameOf = () => A().campaigns.find((c) => c.id === idB).dmNames[codeB2];
+  check('nama kode DM: awalnya kosong, Admin memberi nama', nameOf() === '' && (await adm.emit2('dmCodeName', { code: codeB2, name: '  Bu   Dina ' })).ok && nameOf() === 'Bu Dina');
+  check('nama kode DM hanya oleh Admin, maks. 40 huruf, bukan kode pemain', !!(await dm2.emit2('dmCodeName', { code: codeB2, name: 'X' })).error && !!(await adm.emit2('dmCodeName', { code: codeB2, name: 'x'.repeat(41) })).error && !!(await adm.emit2('dmCodeName', { code: beaCode, name: 'X' })).error && nameOf() === 'Bu Dina');
   check('Admin mencabut kode DM tambahan', (await adm.emit2('dmCodeRemove', { code: codeB2 })).ok && (await t.login(codeB2)).status === 401);
   check('kode DM terakhir tidak bisa dicabut', !!(await adm.emit2('dmCodeRemove', { code: codeB })).error);
   await adm.emit2('campaignEdit', { id: idB, archived: true });
