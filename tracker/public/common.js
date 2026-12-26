@@ -2,6 +2,9 @@
 /* global io */
 
 /** Buat elemen. Teks selalu lewat textContent (aman dari HTML berbahaya). */
+/** Bintang "bisa di-upgrade": Unlockable Skill yang di note punya versi Ex. */
+const exStar = () => el('span', { class: 'ex-star', role: 'img', 'aria-label': 'Bisa di-upgrade', title: 'Bisa di-upgrade' }, icon('star-fill'));
+
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -773,7 +776,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
         const short = x.level != null && ch.level < x.level;
         return el('div', { class: 'skill extra' },
           el('div', { class: 'head' },
-            el('span', { class: 'title' }, el('span', { class: 'name', text: x.name }), x.level != null ? el('span', { class: 'tag', text: `Lv ${x.level}` }) : ''),
+            el('span', { class: 'title' }, el('span', { class: 'name' }, x.name, x.hasEx ? [' ', exStar()] : ''), x.level != null ? el('span', { class: 'tag', text: `Lv ${x.level}` }) : ''),
             el('span', { class: 'cost', text: x.passive ? 'Pasif' : costLabel(x) }),
             has ? el('span', { class: 'tag owned', text: 'Dimiliki' })
               : el('button', { type: 'button', class: 'small', disabled: short || null, title: short ? `Butuh Level ${x.level}` : 'Berikan ke karakter ini',
@@ -860,7 +863,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
       el('summary', { class: 'head' },
         el('span', { class: 'title' },
           el('span', { class: 'slot', text: skill.slot === 'Extra Skill' && skill.tier ? `T${skill.tier}` : shortSlot(skill.slot), title: skill.slot }),
-          el('span', { class: 'name' }, skill.name, originTag ? ' ' : '', originTag || '',
+          el('span', { class: 'name' }, skill.name, skill.hasEx ? [' ', exStar()] : '', originTag ? ' ' : '', originTag || '',
             upBox ? [' ', el('span', { class: 'origin up', title: 'Skill ini punya upgrade' }, 'Upgrade')] : '',
             boosts.length ? [' ', el('span', { class: 'has-boost', title: skill.tier != null ? 'Punya Uptier' : 'Punya Boost', text: skill.tier != null ? '+U' : '+B' })] : '')), // tanda ikut turun baris bersama nama
         costEl,
@@ -1047,7 +1050,7 @@ function createLearnBox(send) {
       return el('div', { class: `learn-row${s.levelOk ? '' : ' locked'}` }, cb,
         el('details', { class: 'learn-skill' },
           el('summary', {},
-            el('span', { class: 'name' }, s.name, el('span', { class: 'muted small' }, ` · ${s.cls || 'Umum'} · ${s.slot}`)),
+            el('span', { class: 'name' }, s.name, s.hasEx ? [' ', exStar()] : '', el('span', { class: 'muted small' }, ` · ${s.cls || 'Umum'} · ${s.slot}`)),
             el('span', { class: 'cost' }, costLabel(s)),
             el('span', { class: `learn-cost${s.levelOk ? '' : ' muted'}`, title: s.levelOk ? 'Harga skill point' : `Butuh Level ${s.levelReq}` },
               s.levelOk ? `${s.cost} poin` : ic('lock', `Lv ${s.levelReq}`))),

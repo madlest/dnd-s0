@@ -310,6 +310,9 @@ function classPage(c, d, md, ctx) {
   };
 }
 
+/** Bintang "bisa di-upgrade": Unlockable Skill yang di note punya versi Ex. */
+const EX_STAR = `<span class="ex-star" role="img" aria-label="Bisa di-upgrade" title="Bisa di-upgrade">${icon('star-fill')}</span>`;
+
 /**
  * Bagian "Extra Skill" halaman class. Pemain yang belum mengonfirmasi hanya menerima kotak spoiler (tanpa nama/jumlah);
  * Extra Skill yang DM centang "Tampilkan di wiki" tetap terlihat. DM: semua + siapa yang sudah membuka.
@@ -326,11 +329,12 @@ function extraSection(c, md, ctx, toc) {
     const who = spoiler.openedBy(viewer.campaignId, c.name);
     out.push(`<p class="ent-spoiler-who muted">${icon('eye')} ${who.length ? `Sudah dibuka oleh: ${who.map(esc).join(', ')}` : 'Belum ada pemain campaign ini yang membuka spoiler ini.'}</p>`);
   }
+  if (list.some((x) => x.hasEx)) out.push(`<p class="ex-legend muted">${EX_STAR} = bisa di-upgrade</p>`);
   for (const x of list) {
     if (open) toc.push({ level: 3, text: x.name, id: hid(x.name) });
     const cost = costOf(x);
     const body = x.descMd ? md(x.descMd) : x.desc ? `<p>${md.plain(x.desc)}</p>` : '';
-    out.push(`<section class="ent-skill ent-extra"><div class="ent-skill-h"><span class="slot">EXTRA</span><h3 id="h-${esc(hid(x.name))}">${esc(x.name)}</h3>`
+    out.push(`<section class="ent-skill ent-extra"><div class="ent-skill-h"><span class="slot">EXTRA</span>${x.hasEx ? EX_STAR : ''}<h3 id="h-${esc(hid(x.name))}">${esc(x.name)}</h3>`
       + `${x.level ? `<span class="ent-chip">Level ${esc(x.level)}</span>` : ''}${cost ? `<span class="cost">${esc(cost)}</span>` : ''}</div>`
       + `<div class="ent-skill-body">${body}</div></section>`);
   }
@@ -478,7 +482,7 @@ function charPage(c, d, md) {
     toc.push({ level: 3, text: s.name, id: hid(s.name) });
     const cost = costOf(s);
     main.push(`<section class="ent-skill${/^passive$/i.test(s.slot) ? ' pasif' : ''}"><div class="ent-skill-h"><span class="slot">${esc(slotShort(s.slot))}</span>`
-      + `<h3 id="h-${esc(hid(s.name))}">${esc(s.name)}</h3>${cost ? `<span class="cost">${esc(cost)}</span>` : ''}</div>`
+      + `${s.hasEx ? EX_STAR : ''}<h3 id="h-${esc(hid(s.name))}">${esc(s.name)}</h3>${cost ? `<span class="cost">${esc(cost)}</span>` : ''}</div>`
       + `<div class="ent-skill-body">${skillBody(s)}</div></section>`);
   }
   const clsLink = hasClass ? `<a href="#${CLASS_PREFIX}${slugOf(c.class)}">${esc(c.class)}</a>` : esc(c.class);

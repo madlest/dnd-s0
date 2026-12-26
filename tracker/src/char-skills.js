@@ -108,7 +108,7 @@ function viewFor(ch) {
     return {
       id: s.id, cls: s.cls, slot: s.slot, name: s.name, tier: s.tier ?? null, mp: s.mp, hp: s.hp || 0, desc: s.desc, source: s.source, origin,
       costPaid, levelReq, locked, lockBy: !locked ? null : override === 'locked' ? 'dm' : 'level', lockOverride: override,
-      hpPct: s.hpPct ?? null, hpMin: s.hpMin ?? null, featKey: ups.get(s.id)?.featKey ?? null, upgrades: ups.get(s.id)?.custom ?? [],
+      hpPct: s.hpPct ?? null, hpMin: s.hpMin ?? null, hasEx: !!s.hasEx, featKey: ups.get(s.id)?.featKey ?? null, upgrades: ups.get(s.id)?.custom ?? [],
     };
   }).sort((a, c) => (a.origin === 'class' ? 0 : 1) - (c.origin === 'class' ? 0 : 1) || slotRank(a.slot) - slotRank(c.slot));
   // Urutan pilihan pemain/DM (yang tidak tercantum tetap di belakang dengan urutan bawaan).
@@ -151,7 +151,7 @@ function learnableFor(ch) {
   return list.map((s) => {
     const m = meta.get(s.id);
     return {
-      id: s.id, cls: s.cls, slot: s.slot, name: s.name, tier: s.tier ?? null, mp: s.mp, hp: s.hp, hpPct: s.hpPct ?? null, hpMin: s.hpMin ?? null, desc: s.desc, cost: m.learnCost, levelReq: m.levelReq,
+      id: s.id, cls: s.cls, slot: s.slot, name: s.name, tier: s.tier ?? null, mp: s.mp, hp: s.hp, hpPct: s.hpPct ?? null, hpMin: s.hpMin ?? null, hasEx: !!s.hasEx, desc: s.desc, cost: m.learnCost, levelReq: m.levelReq,
       levelOk: m.levelReq == null || ch.level >= m.levelReq,
       boosts: b.boosts.filter((x) => x.skill === s.id).map((x) => (x.tier ? `(Tier ${x.tier}) ${x.effect}` : `(${x.repeatable ? 'Per ' : '+'}${x.mp} MP) ${x.effect}`)),
       feats: b.feats.filter((x) => x.skill === s.id).map((x) => `${x.level ? `Level ${x.level}: ` : ''}${x.effect}`),

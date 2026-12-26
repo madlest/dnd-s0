@@ -75,7 +75,7 @@ const DATA_KINDS = {
     catAll: 'Semua class',
     columns: ['Nama', 'Class', 'Slot', 'Biaya', 'Syarat', 'Pelajari', 'Sumber'],
     cells: (s) => [
-      el('strong', {}, s.name, s.missing ? el('span', { class: 'chip warn', title: 'Tidak ada lagi di sumbernya. Sambungkan ke skill baru atau hapus.' }, ic('alert-triangle', 'hilang')) : ''),
+      el('strong', {}, s.name, s.hasEx ? [' ', exStar()] : '', s.missing ? el('span', { class: 'chip warn', title: 'Tidak ada lagi di sumbernya. Sambungkan ke skill baru atau hapus.' }, ic('alert-triangle', 'hilang')) : ''),
       s.cls || 'Umum',
       s.slot || '—',
       s.slot === 'Passive' ? '—' : costLabel(s),
@@ -372,7 +372,7 @@ function createDataTab(host, send) {
       const r = res.data;
       const line = (label, arr) => (arr.length ? el('p', {}, el('b', {}, `${label} (${arr.length}): `), arr.join(', ')) : '');
       out.replaceChildren(el('p', {}, go ? `${r.total} Unlockable Skill disimpan. Nama & isinya tetap hanya terlihat DM sampai diberikan atau dibuka.` : `${r.total} Unlockable Skill terbaca.`),
-        line('Baru', r.added), line('Tidak ada lagi di note', r.gone), line('Dilewati (versi Ex)', r.skipped), line('Perlu dicek', r.warnings));
+        line('Baru', r.added), line('Tidak ada lagi di note', r.gone), line('Diberi bintang (bisa di-upgrade)', r.starred), line('Versi Ex (isinya tidak disimpan)', r.skipped), line('Perlu dicek', r.warnings));
       apply.disabled = go;
     };
     link.addEventListener('input', () => { apply.disabled = true; });

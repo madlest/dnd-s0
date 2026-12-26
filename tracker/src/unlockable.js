@@ -4,7 +4,8 @@
 // (di sana bagian ini ditolak). Setelah impor pertama, sumbernya = note (kv extra_owner = 'note'): tab ExtraSkill Sheet tidak
 // dipakai lagi supaya tidak saling menimpa. Skill dikenali dari Class + Nama → yang sudah dimiliki karakter tetap menempel.
 // Format: di bawah "### Unlockable Skill", ":::spoiler Level N", baris "* Nama (biaya) : deskripsi".
-// biaya: Tier 1–3 · Gratis · Pasif · "25% HP, min. 10 HP". Versi "… Ex" (Uptier) dilewati: belum lengkap (Vnan, 2026-12-21).
+// biaya: Tier 1–3 · Gratis · Pasif · "25% HP, min. 10 HP". Versi "… Ex" (Uptier) tidak disimpan: belum lengkap (Vnan, 2026-12-21);
+// skill dasarnya hanya ditandai hasEx (kolom has_ex) → ikon bintang "bisa di-upgrade" di wiki, kartu, dan tab Data.
 const { db } = require('./db');
 const { plain } = require('./classlist');
 const { isSpoilerHead } = require('./spoiler-head');
@@ -55,6 +56,12 @@ function parse(markdown) {
     if (cost.unsure) warnings.push(`baris ${n + 1}: ${cls}/${name}: "${m[2].trim()}" tanpa tier, dianggap Tier ${cost.tier}`);
     list.push({ cls, level, name, mp: 0, tier: cost.tier, passive: cost.passive, hpPct: cost.hpPct, hpMin: cost.hpMin, desc: plain(m[3]).slice(0, 1000), descMd: m[3].trim().slice(0, 2000) });
   });
+  for (const full of skipped) { // "Warrior/Nama Ex" → tandai "Warrior/Nama"
+    const base = full.replace(/\s+Ex$/i, '').toLowerCase();
+    const skill = list.find((x) => `${x.cls}/${x.name}`.toLowerCase() === base);
+    if (skill) skill.hasEx = true;
+    else warnings.push(`${full}: skill dasarnya tidak ditemukan, tidak ada yang diberi bintang`);
+  }
   return { list, warnings, skipped };
 }
 
@@ -95,7 +102,7 @@ async function run(worldId, p, actor) {
   if (p.apply) db.transaction(() => { skills.importExtra(worldId, list, actor); kvSet.run(); })();
   return {
     total: list.length, added: list.filter((x) => !had.has(key(x))).map((x) => `${x.cls}/${x.name}`),
-    gone: now.filter((x) => !next.has(key(x))).map((x) => `${x.cls}/${x.name}`), warnings: warnings.slice(0, 50), skipped, applied: !!p.apply,
+    gone: now.filter((x) => !next.has(key(x))).map((x) => `${x.cls}/${x.name}`), warnings: warnings.slice(0, 50), skipped, starred: list.filter((x) => x.hasEx).map((x) => `${x.cls}/${x.name}`), applied: !!p.apply,
   };
 }
 

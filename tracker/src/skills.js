@@ -81,6 +81,7 @@ addCol('boost_defs', 'effect_md', "TEXT NOT NULL DEFAULT ''");
 addCol('skill_defs', 'tier', 'INTEGER'); // Unlockable Skill: tier Charge dari note (kosong = dari slot)
 addCol('skill_defs', 'hp_pct', 'INTEGER'); // Unlockable Skill: biaya % HP maksimum
 addCol('skill_defs', 'hp_min', 'INTEGER');
+addCol('skill_defs', 'has_ex', 'INTEGER NOT NULL DEFAULT 0'); // Unlockable Skill: note punya versi "… Ex" (tanda bintang)
 addCol('boost_defs', 'tier', 'INTEGER'); // Uptier (Spell Charge): tier Charge yang dipakai; kosong = Boost lama ber-MP
 addCol('feat_defs', 'effect_md', "TEXT NOT NULL DEFAULT ''");
 
@@ -101,7 +102,7 @@ const q = {
     VALUES (@world_id, @source, @cls, @slot, @name, @mp, @hp, @descr, @level, @ord, @descr_md)`),
   skillContent: db.prepare(`UPDATE skill_defs SET cls = @cls, slot = @slot, name = @name, mp = @mp, hp = @hp, descr = @descr, level = @level,
     ord = @ord, descr_md = @descr_md, missing = 0 WHERE id = @id`),
-  extraCost: db.prepare('UPDATE skill_defs SET tier = ?, hp_pct = ?, hp_min = ? WHERE id = ?'),
+  extraCost: db.prepare('UPDATE skill_defs SET tier = ?, hp_pct = ?, hp_min = ?, has_ex = ? WHERE id = ?'),
   skillMissing: db.prepare('UPDATE skill_defs SET missing = 1 WHERE id = ?'),
   boosts: db.prepare('SELECT b.* FROM boost_defs b JOIN skill_defs s ON s.id = b.skill_id WHERE s.world_id = ? ORDER BY b.skill_id, b.ord, b.id'),
   boostsOf: db.prepare('SELECT * FROM boost_defs WHERE skill_id = ? ORDER BY ord, id'),
@@ -130,7 +131,7 @@ function skillOut(r) {
   return { tier: null, id: r.id, cls: r.cls, slot: r.slot, name: r.name, mp: r.mp, hp: r.hp, desc: r.descr, source: r.source };
 }
 function extraOut(r) {
-  return { id: r.id, cls: r.cls, level: r.level_req ?? r.level, name: r.name, mp: r.mp, desc: r.descr, tier: null, rawTier: r.tier, passive: r.slot === 'Passive', hpPct: r.hp_pct, hpMin: r.hp_min };
+  return { id: r.id, cls: r.cls, level: r.level_req ?? r.level, name: r.name, mp: r.mp, desc: r.descr, tier: null, rawTier: r.tier, passive: r.slot === 'Passive', hpPct: r.hp_pct, hpMin: r.hp_min, hasEx: !!r.has_ex };
 }
 const boostOut = (b) => ({ id: b.id, skill: b.skill_id, tier: b.tier, mp: b.mp, repeatable: !!b.repeatable, effect: b.effect });
 const featOut = (f) => ({ skill: f.skill_id, level: f.level, effect: f.effect });
@@ -365,7 +366,7 @@ function importExtra(worldId, list, actor = 'Sheet ExtraSkill') {
       if (seen.has(key)) return;
       seen.add(key);
       const row = { world_id: worldId, source: 'extra', cls: x.cls, slot: x.passive ? 'Passive' : 'Extra Skill', name: x.name, mp: x.mp || 0, hp: 0, descr: x.desc || '', level: numOrNull(x.level), ord, descr_md: x.descMd || '' };
-      const cost = [x.tier ?? null, x.hpPct ?? null, x.hpMin ?? null];
+      const cost = [x.tier ?? null, x.hpPct ?? null, x.hpMin ?? null, x.hasEx ? 1 : 0];
       const cur = old.get(key);
       if (!cur) { q.extraCost.run(...cost, q.skillInsert.run(row).lastInsertRowid); if (!first) changes.push(`Extra Skill baru: ${x.cls}/${x.name}`); return; }
       q.extraCost.run(...cost, cur.id);
@@ -402,7 +403,7 @@ function publicExtras(worldId) {
   const w = ruleWorld(worldId);
   if (w == null) return [];
   return q.skillsOf.all(w, 'extra').filter((r) => r.wiki_public && !r.missing)
-    .map((r) => ({ id: r.id, cls: r.cls, name: r.name, mp: r.mp, level: r.level_req ?? r.level, desc: r.descr }));
+    .map((r) => ({ id: r.id, cls: r.cls, name: r.name, mp: r.mp, level: r.level_req ?? r.level, desc: r.descr, hasEx: !!r.has_ex }));
 }
 
 /** Dunia ini sudah punya class/skill dari sumber? */

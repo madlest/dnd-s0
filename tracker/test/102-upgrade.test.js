@@ -14,6 +14,7 @@ Lompat.
 :::spoiler Level 6
 * Rahasia Darah (25% HP, min. 10 HP) : ==Korbankan HP==
 * **Rahasia Satu Ex** (Tier 3) : belum lengkap
+* Rahasia Hantu Ex (Tier 2) : tanpa skill dasar
 * Rahasia Bingung (dua ekor ayam) : aneh
 :::
 ### Item
@@ -28,11 +29,14 @@ module.exports = async (t) => {
   check('pemain tidak bisa impor', !!(await p1.emit2('unlockableImport', { text: BODY })).error);
   check('link selain HackMD ditolak', /hackmd/.test((await imp({ link: 'http://169.254.169.254/latest' })).error || ''));
   const pre = await imp({ text: BODY });
-  check('periksa: ringkasan, belum tersimpan', pre.ok && pre.data.total === 3 && pre.data.skipped.join() === 'Warrior/Rahasia Satu Ex' && pre.data.warnings.length === 1 && !extra('Rahasia Satu'), JSON.stringify(pre));
+  check('periksa: ringkasan, belum tersimpan', pre.ok && pre.data.total === 3 && pre.data.skipped.join() === 'Warrior/Rahasia Satu Ex,Warrior/Rahasia Hantu Ex' && pre.data.starred.join() === 'Warrior/Rahasia Satu' && pre.data.warnings.length === 2 && !extra('Rahasia Satu'), JSON.stringify(pre));
   WIKI.notes['note-unlock'] = BODY;
   const ap = await imp({ link: `${WIKI.url}/note-unlock`, apply: true });
   check('terapkan dari link', ap.ok && ap.data.applied && extra('Rahasia Satu')?.tier === 2 && extra('Rahasia Satu').level === 3 && extra('Rahasia Pasif').passive && extra('Rahasia Darah').hpPct === 25, JSON.stringify(ap));
   check('pemain tidak menerima satu pun', !JSON.stringify([p1.last(), p2.last()]).includes('Rahasia Satu') && !JSON.stringify(p1.last()).includes('Rahasia Darah'));
+  check('bintang "bisa di-upgrade": hanya skill yang punya versi Ex', extra('Rahasia Satu').hasEx === true && !extra('Rahasia Darah').hasEx && D().skillDefs.find((s) => s.name === 'Rahasia Satu').hasEx);
+  const wikiHtml = async (code) => (await (await fetch(`${t.BASE}/api/wiki/class-warrior`, { headers: { cookie: (await t.login(code)).cookie } })).json()).html || '';
+  check('wiki: DM melihat satu bintang, pemain tanpa konfirmasi spoiler tidak', ((await wikiHtml(codes.DM)).match(/<\/svg><\/span><h3/g) || []).length === 1 && !/ex-star/.test(await wikiHtml(codes.K2)));
   const lvl = async (n) => dm.emit2('charLevel', { charId: 'K1', level: n });
   await lvl(2);
   check('beri ditolak kalau level kurang', /Level 3/.test((await dm.emit2('skillGrant', { charId: 'K1', skillId: extra('Rahasia Satu').id })).error || ''));
@@ -44,7 +48,7 @@ module.exports = async (t) => {
   await dm.emit2('skillPoints', { charId: 'K1', value: 2, mode: 'set' });
   await p1.emit2('skillRequest', { skillIds: [extra('Rahasia Satu').id] });
   await dm.emit2('skillRequestResolve', { id: D().skillRequests[0].id, approve: true });
-  check('dibeli → menempel, poin berkurang', mine('Rahasia Satu')?.origin === 'learn' && p1.last().character.skill_points === 0);
+  check('dibeli → menempel, poin berkurang', mine('Rahasia Satu')?.origin === 'learn' && mine('Rahasia Satu').hasEx && p1.last().character.skill_points === 0);
   await p1.emit2('rest', { charId: 'K1', kind: 'long' });
   check('Cast memakai tier dari note', (await p1.emit2('cast', { charId: 'K1', skillId: mine('Rahasia Satu').id })).ok && p1.last().character.charge2 === 2);
   await dm.emit2('skillGrant', { charId: 'K1', skillId: extra('Rahasia Darah').id });
@@ -71,4 +75,6 @@ module.exports = async (t) => {
   check('dihapus DM; kosong ditolak', (await up({ removeId: mine('Leap').upgrades[0].id })).ok && !mine('Leap').upgrades.length && !!(await up({ text: '  ' })).error);
   check('skill yang tidak dimiliki ditolak', !!(await dm.emit2('skillUpgrade', { charId: 'K2', skillId: leap, text: 'x' })).error);
   check('impor ulang: kepemilikan tetap', (await imp({ text: BODY, apply: true })).ok && mine('Rahasia Satu')?.origin === 'learn' && mine('Leap').featKey === 'B');
+  await imp({ text: BODY.replace(/.*Rahasia Satu Ex.*\n/, ''), apply: true });
+  check('versi Ex hilang dari note → bintang hilang', mine('Rahasia Satu')?.hasEx === false);
 };

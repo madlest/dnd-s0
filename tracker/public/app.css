@@ -563,6 +563,10 @@ details.skill[open] > summary { border-bottom: 1px solid var(--border); }
 details.skill .skill-body { padding: 4px 12px 12px; }
 details.skill .skill-body > p:first-child { margin-top: 8px; }
 details.skill.passive > summary .cost { color: var(--muted); }
+.ex-star { color: var(--accent); display: inline-flex; vertical-align: -2px; flex: none; }
+.ex-star svg { margin: 0; }
+.ent-skill-h .ex-star { margin-right: -3px; }
+.ex-legend { font-size: 13px; margin: -4px 0 10px; }
 .has-boost { font-size: 10px; font-weight: 700; color: var(--mp); flex: none; }
 /* Skill terkunci (syarat level / dikunci DM): redup, tanpa tombol Cast */
 details.skill.locked > summary .name, details.skill.locked > summary .slot, details.skill.locked > summary .cost { opacity: .55; }

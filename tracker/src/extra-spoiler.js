@@ -34,7 +34,7 @@ function extrasOf(worldId, cls) {
   if (w == null) return [];
   const charge = skills.usesCharge(w);
   return skills.q.skillsOf.all(w, 'extra').filter((r) => !r.missing && r.cls === cls)
-    .map((r) => ({ id: r.id, name: r.name, mp: charge ? 0 : r.mp, tier: charge && !r.hp_pct ? r.tier ?? (r.slot === 'Passive' ? 0 : 1) : null, hpPct: r.hp_pct, hp: r.hp, level: r.level_req ?? r.level, desc: r.descr, descMd: r.descr_md, pub: !!r.wiki_public }));
+    .map((r) => ({ id: r.id, name: r.name, mp: charge ? 0 : r.mp, tier: charge && !r.hp_pct ? r.tier ?? (r.slot === 'Passive' ? 0 : 1) : null, hpPct: r.hp_pct, hp: r.hp, level: r.level_req ?? r.level, desc: r.descr, descMd: r.descr_md, pub: !!r.wiki_public, hasEx: !!r.has_ex }));
 }
 
 /** Penonton ini sudah membuka spoiler Extra Skill class itu? (DM/Admin selalu.) */
