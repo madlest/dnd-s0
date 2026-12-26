@@ -239,9 +239,11 @@ module.exports = async (t) => {
     sheet.read = realRead;
     st = await run();
     check('pulih setelah jaringan kembali', !st.error);
-
-    db.close();
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    // Ditutup saat proses uji selesai: uji sesudahnya (mis. 103) memuat modul src/ yang memakai koneksi db yang sama di proses ini.
+    process.once('exit', () => {
+      try { require('../src/db').db.close(); } catch { /* sudah tertutup */ }
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
   }
 };
