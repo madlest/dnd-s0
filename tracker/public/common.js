@@ -1804,3 +1804,18 @@ function initStatusTips(host) {
   document.addEventListener('click', hide); // di HP: diketuk = pindah ke halamannya
   window.addEventListener('scroll', () => { if (on && on.isConnected) show(on); else if (on) hide(); }, { passive: true, capture: true });
 }
+
+/**
+ * Letakkan kotak kecil (.sel-pop) di dekat teks yang disorot. Layar sentuh / sempit: menempel di bawah layar (menu salin bawaan HP muncul
+ * di dekat sorotan). Layar lebar: di atas sorotan, atau di bawahnya kalau tidak muat.
+ */
+function placeSelPop(pop, range) {
+  const docked = window.matchMedia('(hover: none), (max-width: 720px)').matches;
+  pop.classList.toggle('docked', docked);
+  if (docked) { pop.style.left = ''; pop.style.top = ''; return; }
+  const r = range.getBoundingClientRect();
+  const w = pop.offsetWidth;
+  const h = pop.offsetHeight;
+  pop.style.left = `${window.scrollX + Math.max(8, Math.min(r.left + r.width / 2 - w / 2, document.documentElement.clientWidth - w - 8))}px`;
+  pop.style.top = `${window.scrollY + (r.top - h - 8 > 0 ? r.top - h - 8 : r.bottom + 8)}px`;
+}

@@ -1259,18 +1259,7 @@ function showSelPop() {
   });
   selPop.replaceChildren(...(isGuest() ? [] : [talk]), fav, link);
   selPop.hidden = false;
-  // Layar sentuh / sempit: menempel di bawah layar (menu salin bawaan HP muncul di dekat sorotan; sorotan bisa di tepi bawah).
-  // Layar lebar: di atas sorotan, atau di bawahnya kalau tidak muat.
-  const docked = window.matchMedia('(hover: none), (max-width: 720px)').matches;
-  selPop.classList.toggle('docked', docked);
-  if (docked) { selPop.style.left = ''; selPop.style.top = ''; } else {
-    const r = range.getBoundingClientRect();
-    const w = selPop.offsetWidth;
-    const h = selPop.offsetHeight;
-    const above = r.top - h - 8 > 0;
-    selPop.style.left = `${window.scrollX + Math.max(8, Math.min(r.left + r.width / 2 - w / 2, document.documentElement.clientWidth - w - 8))}px`;
-    selPop.style.top = `${window.scrollY + (above ? r.top - h - 8 : r.bottom + 8)}px`;
-  }
+  placeSelPop(selPop, range);
 }
 let selTimer = null;
 document.addEventListener('selectionchange', () => {

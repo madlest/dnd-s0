@@ -435,6 +435,57 @@ $('preview').addEventListener('click', (e) => {
   }
 });
 
+// ===== "Edit dari sini": sorot teks di pratinjau → editor melompat ke teks itu (md-locate.js) =====
+const selPop = el('div', { class: 'sel-pop', role: 'toolbar', 'aria-label': 'Teks yang disorot', hidden: true },
+  el('button', { type: 'button', class: 'ghost small', onclick: () => editFromHere() }, ic('pencil', 'Edit dari sini')));
+document.body.append(selPop);
+/** Sorotan di pratinjau yang isinya = isi editor (bukan versi lama yang sedang dilihat, bukan note yang belum dipindah), atau null. */
+function previewRange() {
+  const s = window.getSelection();
+  if (!ed || viewing || $('split').classList.contains('not-stored') || !s || s.isCollapsed || !s.rangeCount || !s.toString().trim()) return null;
+  const range = s.getRangeAt(0);
+  return $('preview').contains(range.commonAncestorContainer) ? range : null;
+}
+function showSelPop() {
+  const range = previewRange();
+  selPop.hidden = !range;
+  if (range) placeSelPop(selPop, range);
+}
+function editFromHere() {
+  const range = previewRange();
+  selPop.hidden = true;
+  if (!range) return;
+  // Judul terdekat di atas sorotan & teks sesudahnya: pembeda kalau teks yang sama ada di beberapa tempat (mis. "Suplex").
+  let head = null;
+  for (const h of $('preview').querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+    if (h.contains(range.startContainer)) break;
+    if (h.compareDocumentPosition(range.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING) head = h; else break;
+  }
+  const rest = document.createRange();
+  rest.selectNodeContents($('preview'));
+  rest.setStart(range.endContainer, range.endOffset);
+  const card = (range.endContainer.nodeType === 1 ? range.endContainer : range.endContainer.parentElement).closest('.ent-skill');
+  const body = card && card.querySelector('.ent-skill-h')?.contains(range.endContainer) ? card.querySelector('.ent-skill-body')?.textContent : '';
+  const hit = window.MdLocate.locate(ed.getText(), { text: window.getSelection().toString(), before: head ? head.textContent : '', after: body || rest.toString().slice(0, 200) });
+  if (!hit) { toast('Teks ini tidak ditulis di halaman ini; isinya diambil dari data (mis. tab Data).', 'error'); return; }
+  if (mode === 'view') setMode('raw', false); // editornya sedang tersembunyi
+  const { view } = ed;
+  window.getSelection().removeAllRanges();
+  view.dispatch({ selection: { anchor: hit.from, head: hit.to } });
+  view.focus();
+  const go = () => { view.scrollDOM.scrollTop = Math.max(0, view.lineBlockAt(hit.from).top - view.scrollDOM.clientHeight / 3); };
+  go();
+  requestAnimationFrame(() => { go(); requestAnimationFrame(go); }); // baris di luar layar tingginya baru perkiraan sampai digambar
+}
+let selTimer = null;
+let selDragging = false;
+document.addEventListener('selectionchange', () => { clearTimeout(selTimer); selTimer = setTimeout(() => { if (!selDragging) showSelPop(); }, 250); });
+$('preview').addEventListener('mousedown', () => { selDragging = true; selPop.hidden = true; });
+document.addEventListener('mouseup', () => { if (selDragging) { selDragging = false; setTimeout(showSelPop, 0); } });
+selPop.addEventListener('mousedown', (e) => e.preventDefault()); // klik tombol tidak menghapus sorotan
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') selPop.hidden = true; });
+$('previewPane').addEventListener('scroll', () => { if (!selPop.hidden) showSelPop(); }, { passive: true });
+
 // ===== Saran [[ =====
 let linksCache = null;
 async function links() {
