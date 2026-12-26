@@ -650,27 +650,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawe
 // Link daftar isi di halaman yang sama tidak mengganti alamat kalau sama → tutup laci juga saat diklik.
 document.querySelector('.wiki-nav').addEventListener('click', (e) => { if (e.target.closest('a[href^="#"]')) closeDrawer(); });
 
-// ===== Keterangan status (nama status di halaman data): muncul saat disorot / fokus; diklik = ke halaman Status =====
-const tip = el('div', { class: 'stl-tip', role: 'tooltip', hidden: true });
-document.body.append(tip);
-let tipFor = null;
-function showTip(t) {
-  tipFor = t;
-  const [head, ...rest] = t.dataset.tip.split('\n');
-  tip.replaceChildren(el('strong', {}, head), ...(rest.length ? [el('div', {}, rest.join(' '))] : []));
-  tip.hidden = false;
-  const r = t.getBoundingClientRect();
-  const w = tip.offsetWidth;
-  tip.style.left = `${Math.max(8, Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - w - 8))}px`;
-  tip.style.top = `${window.scrollY + r.bottom + 6}px`;
-}
-function hideTip() { tip.hidden = true; tipFor = null; }
-$('content').addEventListener('mouseover', (e) => { const t = e.target.closest('.stl[data-tip]'); if (t) showTip(t); });
-$('content').addEventListener('mouseout', (e) => { if (e.target.closest('.stl[data-tip]')) hideTip(); });
-$('content').addEventListener('focusin', (e) => { const t = e.target.closest('.stl[data-tip]'); if (t) showTip(t); });
-$('content').addEventListener('focusout', hideTip);
-document.addEventListener('click', hideTip); // nama status = link ke halaman Status (diketuk di HP → pindah ke sana)
-window.addEventListener('scroll', () => { if (!tip.hidden && tipFor) showTip(tipFor); }, { passive: true });
+initStatusTips($('content')); // keterangan status saat disorot (common.js)
 $('reload').addEventListener('click', () => { route(true); loadIndex(); });
 
 // ===== Ditautkan dari (backlink, seperti Obsidian): catatan lain yang menulis [[halaman ini]] — disaring di server =====

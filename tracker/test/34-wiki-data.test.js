@@ -29,6 +29,13 @@ module.exports = async (t) => {
   check('Unlockable Skill di halaman class + daftar isi', w.html.includes(extra.name) && JSON.stringify(w.toc).includes(extra.name));
   check('skill buatan DM TIDAK di wiki', !w.html.includes('Jurus Buatan DM') && !(await get('/api/wiki/skill')).html.includes('Jurus Buatan DM'));
   check('karakter class ini tertaut (Aldric)', w.html.includes('href="#karakter-K1"'));
+  const wd = require('../src/wiki-data');
+  const list = [{ name: 'Stun', category: 'Debuff', desc: 'Diam', groupCls: 'st-debuff' }, { name: 'Mark', category: '', desc: '', groupCls: 'st-class' }];
+  const tl = (h) => wd.linkStatuses(h, list);
+  const auto = tl('Kena Stun.').match(/<a[^>]*>/)[0];
+  check('status yang ditulis sebagai link = bentuk & keterangan yang sama dengan yang otomatis', ['/wiki#x/Stun', 'https://hackmd.io/abc#Stun'].every((u) => tl(`<a href="${u}" title="lama"><strong>Stun</strong></a>`) === `${auto}<strong>Stun</strong></a>`));
+  check('istilah lain: keterangan dari link-nya, tujuan tetap', tl('<a href="/wiki#x/Dodge" title="Kena &quot;D&quot;">Dodge</a>') === '<a class="stl st-term" href="/wiki#x/Dodge" data-tip="Dodge&#10;Kena &quot;D&quot;">Dodge</a>' && tl('<a href="/wiki#x/Mark" title="T">Marked</a>').includes('stl st-class'));
+  check('link luar, link berkelas, dan link tanpa keterangan tidak diubah', ['<a href="https://example.com" title="t">Stun</a>', '<a class="wl" href="/wiki#a">Stun</a>', '<a href="/wiki#a">Dodge</a>'].every((h) => tl(h) === h));
   check('nama status → link ke halaman Status + keterangan', /<a class="stl st-debuff" href="#status\/Stun" data-tip="Stun · Debuff[^"]*">Stun<\/a>/.test(w.html));
   check('pemain tidak mendapat tombol Edit', !w.editUrl);
   check('keterangan status tanpa <br> di dalam data-tip (teks polos)', !/data-tip="[^"]*&lt;br|data-tip="[^"]*<br/.test(w.html + (await get('/api/wiki/item')).html));

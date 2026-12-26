@@ -423,6 +423,7 @@ async function createPage(title) {
   schedulePreview();
 }
 // Pratinjau: link wiki dibuka di tab baru (tulisan di editor tidak hilang); link merah = buat halaman itu.
+initStatusTips($('preview'));
 $('preview').addEventListener('click', (e) => {
   const neu = e.target.closest('.wl-new[data-new]');
   if (neu) { e.preventDefault(); createPage(neu.dataset.new); return; }

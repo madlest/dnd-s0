@@ -1780,3 +1780,27 @@ function createCampCatPicker(current = '') {
   sel.addEventListener('change', () => { other.hidden = sel.value !== '*'; if (!other.hidden) other.focus(); });
   return { node: el('span', { class: 'cat-picker' }, sel, other), value: () => (sel.value === '*' ? other.value.trim() : sel.value), set };
 }
+
+/** Keterangan status & istilah (.stl[data-tip]) saat disorot / fokus; diklik = ke halamannya. Dipakai halaman wiki dan pratinjau editor. */
+function initStatusTips(host) {
+  const tip = el('div', { class: 'stl-tip', role: 'tooltip', hidden: true });
+  document.body.append(tip);
+  let on = null;
+  const show = (t) => {
+    on = t;
+    const [head, ...rest] = t.dataset.tip.split('\n');
+    tip.replaceChildren(el('strong', {}, head), ...(rest.length ? [el('div', {}, rest.join(' '))] : []));
+    tip.hidden = false;
+    const r = t.getBoundingClientRect();
+    tip.style.left = `${Math.max(8, Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - tip.offsetWidth - 8))}px`;
+    tip.style.top = `${window.scrollY + r.bottom + 6}px`;
+  };
+  const hide = () => { tip.hidden = true; on = null; };
+  const at = (e) => e.target.closest('.stl[data-tip]');
+  host.addEventListener('mouseover', (e) => { const t = at(e); if (t) show(t); });
+  host.addEventListener('mouseout', (e) => { if (at(e)) hide(); });
+  host.addEventListener('focusin', (e) => { const t = at(e); if (t) show(t); });
+  host.addEventListener('focusout', hide);
+  document.addEventListener('click', hide); // di HP: diketuk = pindah ke halamannya
+  window.addEventListener('scroll', () => { if (on && on.isConnected) show(on); else if (on) hide(); }, { passive: true, capture: true });
+}

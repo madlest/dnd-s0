@@ -199,7 +199,7 @@ function linkStatuses(html, statuses) {
   const names = [...byName.keys()].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const re = new RegExp(`(^|[^\\p{L}\\p{N}])(${names.join('|')})(?![\\p{L}\\p{N}])`, 'gu');
   let inA = 0;
-  return html.split(/(<[^>]+>)/).map((part) => {
+  return linkTerms(html, statuses).split(/(<[^>]+>)/).map((part) => {
     if (part.startsWith('<')) {
       if (/^<(a|h[1-6]|summary|code|pre)[\s>]/i.test(part)) inA += 1;
       else if (/^<\/(a|h[1-6]|summary|code|pre)>/i.test(part)) inA = Math.max(0, inA - 1);
@@ -208,10 +208,37 @@ function linkStatuses(html, statuses) {
     if (inA) return part;
     return part.replace(re, (all, pre, name) => {
       const s = byName.get(name);
-      const tip = [s.category ? `${s.name} · ${s.category}` : s.name, s.desc].filter(Boolean).join('\n');
-      return `${pre}<a class="stl ${s.groupCls}" href="#status/${encodeURIComponent(hid(s.name))}" data-tip="${esc(tip).replace(/\r?\n/g, '&#10;')}">${name}</a>`; // &#10;: baris baru di atribut tidak ikut jadi <br> (md.plain)
+      return `${pre}${statusTag(s)}${name}</a>`;
     });
   }).join('');
+}
+
+/** Tanda pembuka nama status: warna kelompok + keterangan dari tab Data. &#10;: baris baru di atribut tidak ikut jadi <br> (md.plain). */
+function statusTag(s) {
+  const tip = [s.category ? `${s.name} · ${s.category}` : s.name, s.desc].filter(Boolean).join('\n');
+  return `<a class="stl ${s.groupCls}" href="#status/${encodeURIComponent(hid(s.name))}" data-tip="${esc(tip).replace(/\r?\n/g, '&#10;')}">`;
+}
+/**
+ * Status & istilah yang DITULIS sebagai link di note ([**Dazed**](…#Dazed "Tidak bisa Action")) → bentuk yang sama dengan yang ditandai
+ * otomatis, supaya kotak keterangannya seragam: nama status = keterangan dari tab Data; istilah lain (Bonus Action, Dodge, Marked, …)
+ * = keterangan yang ditulis di link-nya, tujuan link tetap. Hanya link ke wiki / HackMD tanpa kelas sendiri.
+ */
+function linkTerms(html, statuses) {
+  const byName = new Map(statuses.map((s) => [s.name.toLowerCase(), s]));
+  const byId = new Map(statuses.map((s) => [hid(s.name).toLowerCase(), s]));
+  return html.replace(/<a ([^>]*)>((?:(?!<\/a>)[\s\S])*)<\/a>/g, (all, attrs, inner) => {
+    const href = /(?:^|\s)href="([^"]*)"/.exec(attrs)?.[1] || '';
+    if (/(?:^|\s)class="/.test(attrs) || !/^(?:\/wiki)?#|^https:\/\/hackmd\.io\//.test(href)) return all;
+    const text = inner.replace(/<[^>]+>/g, '').trim();
+    const s = byName.get(text.toLowerCase());
+    if (s) return `${statusTag(s)}${inner}</a>`;
+    const title = /(?:^|\s)title="([^"]*)"/.exec(attrs)?.[1];
+    if (!title || !text) return all;
+    let id = href.split(/[#/]/).pop();
+    try { id = decodeURIComponent(id); } catch { /* alamat apa adanya */ }
+    const near = byId.get(id.toLowerCase()); // "Marked" → warna Mark
+    return `<a class="stl ${near ? near.groupCls : 'st-term'}" ${attrs.replace(/\s*\btitle="[^"]*"/, '')} data-tip="${text}&#10;${title}">${inner}</a>`;
+  });
 }
 
 /** linkStatuses dengan status dunia ini — untuk catatan wiki biasa (halaman data sudah memakainya di build). */

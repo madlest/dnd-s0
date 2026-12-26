@@ -1365,8 +1365,8 @@ button.wallet-chip, button.chip-btn { cursor: pointer; min-height: 0; }
 .stl.st-kondisi { color: #9b7be0; }
 :root[data-theme="light"] .stl.st-kondisi { color: #7552c4; }
 .stl.st-dot { color: #e07a3a; }
-.stl.st-class { color: var(--accent); }
-.stl, .stl.st-debuff, .stl.st-buff, .stl.st-kondisi, .stl.st-dot, .stl.st-class { background: transparent; border: 0; }
+.stl.st-class, .stl.st-term { color: var(--accent); }
+.stl, .stl.st-debuff, .stl.st-buff, .stl.st-kondisi, .stl.st-dot, .stl.st-class, .stl.st-term { background: transparent; border: 0; }
 .stl-tip { position: absolute; z-index: 60; max-width: 260px; padding: 8px 10px; font-size: 13px; line-height: 1.45; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); pointer-events: none; white-space: pre-line; }
 .stl-tip strong { display: block; margin-bottom: 2px; }
 /* Pratinjau link saat disorot, backlink, link ke halaman yang belum ada (DM) */
