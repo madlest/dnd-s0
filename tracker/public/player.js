@@ -166,9 +166,10 @@ for (const a of document.querySelectorAll('#tabLinks a')) a.addEventListener('cl
 
 /** Meter kecil hanya-baca (tab Party). */
 function miniMeter(label, kind, v, max, temp = 0) {
+  const pct = (n) => (max ? (n / Math.max(max, v + temp)) * 100 : 0);
   return el('div', { class: 'mini-meter' },
     el('div', { class: 'label' }, el('span', {}, label), el('span', { class: 'v' }, String(v), temp ? el('span', { class: 'temp-plus', title: 'Temp HP' }, ` +${temp}`) : '', ` / ${max}`)),
-    el('div', { class: `bar ${kind}` }, el('div', { style: `width:${max ? Math.round((v / max) * 100) : 0}%` })));
+    el('div', { class: `bar ${kind}` }, el('div', { style: `width:${pct(v)}%` }), temp ? el('div', { class: 'temp-fill', style: `width:${pct(temp)}%` }) : ''));
 }
 let partySig = '';
 function renderParty(state) {

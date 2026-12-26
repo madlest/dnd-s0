@@ -269,7 +269,7 @@ function build(meta, ctx) {
   if (meta.data === 'item-index') return itemIndex(itemsFor(viewer), md, viewer);
   if (meta.data === 'status-index') return statusIndex(statuses, md, viewer);
   if (meta.data === 'bestiary-index') return bestiaryIndex(bestiaryFor(viewer), md, viewer);
-  if (meta.data === 'char-index') return charIndex(ctx.chars || [], viewer);
+  if (meta.data === 'char-index') return charIndex(ctx.chars || [], viewer, load(viewer.worldId).classes);
   if (meta.data === 'char') return charPage(meta.char, d, md);
   const c = d.classes.find((x) => x.name === meta.name);
   if (!c) return { html: '<p class="muted">Class ini tidak ada lagi.</p>', toc: [], tags: [], head: {} };
@@ -278,6 +278,9 @@ function build(meta, ctx) {
 
 /** Teks pengantar class (di bawah judulnya di Class Lists) sebagai teks polos: kartu = link, jadi tidak boleh berisi link lain. */
 const introText = (c, md) => (c.intro_md ? md(c.intro_md).replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<br>|<\/(?:p|li|h\d|div)>/g, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() : ''); // sudah di-escape oleh md
+
+/** Label kategori class (DPS, Healer, …) untuk kartu; kosong = tidak tampil. */
+const rolesHtml = (c) => { const r = skills.rolesOf(c); return r.length ? `<span class="ent-roles">${r.map((x) => `<span class="ent-chip role role-${slugOf(x)}">${esc(x)}</span>`).join('')}</span>` : ''; };
 
 /** Kartu per class: kiri nama, alias, pengantar, stats; kanan logo unggahan DM (tanpa logo = huruf depan). */
 function classIndex(d, md, viewer, rules, linkRules, canEdit) {
@@ -295,7 +298,7 @@ function classIndex(d, md, viewer, rules, linkRules, canEdit) {
       const logo = logos.get(c.name);
       const intro = introText(c, md);
       out.push('<div class="ent-class">');
-      out.push(`<a class="ent-card" href="#${CLASS_PREFIX}${slugOf(c.name)}"><span class="ent-card-main"><strong>${esc(c.name)}</strong>${c.alias ? ` <span class="ent-alias">// ${esc(c.alias)}</span>` : ''}${intro ? `<span class="ent-card-desc">${intro}</span>` : ''}`
+      out.push(`<a class="ent-card" href="#${CLASS_PREFIX}${slugOf(c.name)}"><span class="ent-card-main"><strong>${esc(c.name)}</strong>${c.alias ? ` <span class="ent-alias">// ${esc(c.alias)}</span>` : ''}${rolesHtml(c)}${intro ? `<span class="ent-card-desc">${intro}</span>` : ''}`
         + `<span class="ent-card-stats"><span>HP <b>${c.hp_max}</b></span>${c.mp_max != null ? `<span>MP <b>${c.mp_max}</b></span>` : ''}${c.ac != null ? `<span>AC <b>${c.ac}</b></span>` : ''}</span>`
         + `<span class="ent-card-n">${n} skill</span></span>`
         + `<span class="ent-card-logo${logo ? '' : ' none'}" aria-hidden="true">${logo ? `<img src="${esc(logo.url)}" alt="" loading="lazy">` : esc(c.name.slice(0, 1))}</span></a>`);
@@ -444,8 +447,8 @@ function classPage(c, d, md, ctx) {
   return {
     html: `<div class="ent"><div class="ent-main">${main.join('')}</div>${info.join('')}</div>`,
     toc,
-    tags: ['class', slugOf(c.grp || 'lainnya')].filter(Boolean),
-    head: { alias: c.alias || '', chips: c.grp ? [{ text: c.grp, cls: 'grp' }] : [], crumb: [{ text: 'Class', id: CLASS_INDEX }, ...(c.grp ? [{ text: c.grp, id: `${CLASS_INDEX}/${hid(c.grp)}` }] : [])] },
+    tags: ['class', slugOf(c.grp || 'lainnya'), ...skills.rolesOf(c).map(slugOf)].filter(Boolean),
+    head: { alias: c.alias || '', chips: [...(c.grp ? [{ text: c.grp, cls: 'grp' }] : []), ...skills.rolesOf(c).map((r) => ({ text: r, cls: `role role-${slugOf(r)}` }))], crumb: [{ text: 'Class', id: CLASS_INDEX }, ...(c.grp ? [{ text: c.grp, id: `${CLASS_INDEX}/${hid(c.grp)}` }] : [])] },
   };
 }
 
@@ -574,7 +577,7 @@ function bestiaryIndex(foes, md, viewer) {
 
 // ===== Karakter =====
 
-function charIndex(chars, viewer) {
+function charIndex(chars, viewer, classes = []) {
   const logos = images.classLogos(viewer.worldId);
   const toc = [];
   const out = ['<div class="ent-index">'];
@@ -587,7 +590,7 @@ function charIndex(chars, viewer) {
       const c = p.char;
       const logo = logos.get(c.class); // susunan kartu sama dengan kartu class: kiri isi, kanan logo class-nya (tanpa logo = huruf depan)
       const about = String(c.descr || '').replace(/\s+/g, ' ').trim();
-      out.push(`<a class="ent-card" href="#${encodeURIComponent(p.id)}"><span class="ent-card-main"><strong>${esc(p.title)}</strong>`
+      out.push(`<a class="ent-card" href="#${encodeURIComponent(p.id)}"><span class="ent-card-main"><strong>${esc(p.title)}</strong>${rolesHtml(classes.find((x) => x.name === c.class))}`
         + `<span class="ent-card-desc${about ? '' : ' none'}">${about ? esc(about) : 'Belum ada deskripsi.'}</span>`
         + `<span class="ent-card-stats"><span>${esc(c.class)}</span><span>Level <b>${c.level}</b></span></span>`
         + `<span class="ent-card-n">${c.dmPlayed ? 'Dimainkan DM' : c.player ? `Pemain: ${esc(c.player)}` : 'Pemain'}</span></span>`
@@ -625,9 +628,10 @@ function charPage(c, d, md) {
       + `<div class="ent-skill-body">${skillBody(s)}</div></section>`);
   }
   const clsLink = hasClass ? `<a href="#${CLASS_PREFIX}${slugOf(c.class)}">${esc(c.class)}</a>` : esc(c.class);
+  const roles = rolesHtml(d.classes.find((x) => x.name === c.class)); // mengikuti class-nya
   const row = (label, value) => `<div><small>${label}</small><b>${value}</b></div>`;
   const info = ['<aside class="ent-info"><h3 class="ent-info-h">Profil</h3><div class="ent-stat-rows">',
-    row('Class', clsLink), row('Level', c.level), c.dmPlayed ? row('Dimainkan', 'DM') : row('Pemain', esc(c.player || '—')), row('Campaign', esc(c.campaign)), '</div></aside>'];
+    row('Class', clsLink), roles ? row('Kategori', roles) : '', row('Level', c.level), c.dmPlayed ? row('Dimainkan', 'DM') : row('Pemain', esc(c.player || '—')), row('Campaign', esc(c.campaign)), '</div></aside>'];
   return {
     html: `${hatnote(c)}<div class="ent"><div class="ent-main">${main.join('')}</div>${info.join('')}</div>`,
     toc,

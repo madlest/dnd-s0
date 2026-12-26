@@ -129,7 +129,16 @@ module.exports = async (t) => {
     check('riwayat class memuat isi class itu saja', await (async () => { const h = await req(`/api/wiki-history/${nw.id}`, dmC); const r = await req(`/api/wiki-history/${nw.id}/${h.versions[0].version}`, dmC); return r.body.includes('Akar') && !r.body.includes('Pukul Baru'); })());
     const mvg = await req('/api/class-group', dmC, { id: nw.id, group: 'ranged' });
     check('pindah grup', mvg.group === 'Ranged' && await waitState(() => dm.last().rules.classes['Druid Uji']?.group === 'Ranged'), JSON.stringify(mvg));
+    const rl = await req('/api/class-roles', dmC, { id: nw.id, roles: ['Healer', 'DPS', 'Ngawur'] });
+    const seen = await req('/api/wiki/class-druid-uji', k1C);
+    check('kategori class: boleh lebih dari satu, urut tetap, yang tidak dikenal dibuang, tanpa versi baru', rl.roles.join() === 'DPS,Healer' && (await req(`/api/wiki-src/${nw.id}`, dmC)).roles.join() === 'DPS,Healer', JSON.stringify(rl));
+    check('kategori tampil ke pemain di kartu & halaman class', /role-dps">DPS<[\s\S]*role-healer">Healer</.test((await req('/api/wiki/class', k1C)).html) && JSON.stringify(seen).includes('role role-healer') && seen.tags.includes('healer'), JSON.stringify([seen.tags, seen.head]));
+    check('kategori: pemain ditolak; Aturan umum tidak punya', (await req('/api/class-roles', k1C, { id: nw.id, roles: [] })).status === 403 && (await req('/api/class-roles', dmC, { id: 'class:aturan', roles: ['DPS'] })).status === 400);
+    await req('/api/class-roles', dmC, { id: 'class:Warrior', roles: ['Defend'] });
+    check('karakter mengikuti kategori class-nya', [await req('/api/wiki/karakter', k1C), await req('/api/wiki/karakter-K1', k1C)].every((p) => p.html.includes('role-defend">Defend<')));
+    await req('/api/class-roles', dmC, { id: 'class:Warrior', roles: [] });
     const rn = await req('/api/wiki-title', dmC, { id: nw.id, title: 'Druid Baru // Hutan' });
+    check('ganti nama: kategori ikut', (await req(`/api/wiki-src/${nw.id}`, dmC)).roles.join() === 'DPS,Healer');
     check('ganti nama class yang belum dipakai; id tetap', rn.title === 'Druid Baru // Hutan' && (await req(`/api/wiki-src/${nw.id}`, dmC)).name === 'Druid Baru', JSON.stringify(rn));
     const no = await req('/api/wiki-title', dmC, { id: 'class:Warrior', title: 'Prajurit // Petarung' });
     check('nama class yang dipakai karakter tidak bisa diganti, julukannya bisa', no.status === 400 && /dipakai/.test(no.error) && (await req('/api/wiki-title', dmC, { id: 'class:Warrior', title: 'Warrior // Jagoan' })).ok && (await req('/api/wiki-title', dmC, { id: 'class:Warrior', title: 'Warrior // Petarung' })).ok, JSON.stringify(no));

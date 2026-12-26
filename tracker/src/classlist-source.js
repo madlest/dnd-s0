@@ -243,6 +243,10 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
     if (JSON.stringify(c.next) === JSON.stringify(c.cur)) return { version: cur, unchanged: true, warnings: c.warnings };
     if (cd.nameOf(c.next.title) !== cd.nameOf(c.cur.title)) db.prepare("UPDATE OR IGNORE wiki_images SET name = ? WHERE kind = 'class' AND name = ?").run(cd.nameOf(c.next.title), cd.nameOf(c.cur.title)); // logo ikut
     const r = commit(c.list, { ...c.made, ...c.res }, { author, note: note || cd.nameOf(c.next.title), revision: true });
+    if (cd.nameOf(c.next.title) !== cd.nameOf(c.cur.title)) { // kategori ikut ke nama baru
+      db.prepare("UPDATE class_defs SET roles = (SELECT o.roles FROM class_defs o WHERE o.world_id = class_defs.world_id AND o.name = @from) WHERE name = @to AND EXISTS (SELECT 1 FROM class_defs o WHERE o.world_id = class_defs.world_id AND o.name = @from)")
+        .run({ from: cd.nameOf(c.cur.title), to: cd.nameOf(c.next.title) });
+    }
     return { version: r.version, unchanged: false, warnings: c.warnings, counts: c.res.docCounts || null };
   }
   /**

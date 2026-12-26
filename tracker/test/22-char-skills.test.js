@@ -48,6 +48,7 @@ module.exports = async (t) => {
   await dm.emit2('defSave', { kind: 'skill', values: { name: 'Jurus Umum Uji', slot: 'Lainnya', mp: '1' } });
   const umum = def('Jurus Umum Uji', 'manual');
   await dm.emit2('skillGrant', { charId: 'K1', skillId: umum.id });
+  for (let i = 0; i < 20 && !mine('Jurus Umum Uji'); i++) await new Promise((r) => setTimeout(r, 50)); // state menyusul sesudah jawaban
   check('skill umum diberikan → muncul', !!mine('Jurus Umum Uji'));
   await dm.emit2('defDelete', { kind: 'skill', id: umum.id });
   check('skill dihapus dari daftar → hilang dari karakter', !mine('Jurus Umum Uji'));

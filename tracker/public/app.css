@@ -217,8 +217,8 @@ details[open] > summary { margin-bottom: 8px; }
 /* Slider HP/MP sekaligus bar: bagian terisi berwarna (--pct dari JS), sisanya gelap. */
 .slider { -webkit-appearance: none; appearance: none; --c: var(--hp); }
 .slider.mp { --c: var(--mp); }
-.slider::-webkit-slider-runnable-track { height: 10px; border-radius: 999px; background: linear-gradient(to right, var(--c) var(--pct, 0%), var(--panel-3) var(--pct, 0%)); }
-.slider::-moz-range-track { height: 10px; border-radius: 999px; background: linear-gradient(to right, var(--c) var(--pct, 0%), var(--panel-3) var(--pct, 0%)); }
+.slider::-webkit-slider-runnable-track { height: 10px; border-radius: 999px; background: linear-gradient(to right, var(--c) var(--pct, 0%), var(--accent) var(--pct, 0%) var(--pct2, var(--pct, 0%)), var(--panel-3) var(--pct2, var(--pct, 0%))); }
+.slider::-moz-range-track { height: 10px; border-radius: 999px; background: linear-gradient(to right, var(--c) var(--pct, 0%), var(--accent) var(--pct, 0%) var(--pct2, var(--pct, 0%)), var(--panel-3) var(--pct2, var(--pct, 0%))); }
 .slider::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -4px; border-radius: 50%; background: var(--text); border: 2px solid var(--c); cursor: grab; }
 .slider::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--text); border: 2px solid var(--c); cursor: grab; }
 .slider.hp { accent-color: var(--hp); }
@@ -1263,6 +1263,15 @@ button.wallet-chip, button.chip-btn { cursor: pointer; min-height: 0; }
 .ent-alias { color: var(--muted); font-weight: 400; font-size: .8em; }
 .ent-chip { display: inline-block; vertical-align: middle; font-size: 12px; font-weight: 600; padding: 1px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); }
 .ent-chip.grp { border-color: var(--accent); color: var(--accent); }
+/* Kategori class (DPS, Defend, …): warna sendiri per kategori */
+.role { --r: var(--muted); color: var(--r); border-color: color-mix(in srgb, var(--r) 55%, transparent); }
+.role-dps { --r: var(--hp-ink); }
+.role-defend { --r: var(--mp-ink); }
+.role-debuff { --r: var(--kondisi); }
+.role-buffer { --r: var(--dot); }
+.role-healer { --r: var(--ok-ink); }
+.ent-roles { display: flex; flex-wrap: wrap; gap: 4px; }
+.ent-roles .ent-chip { font-size: 11px; padding: 0 8px; }
 #pageView.is-data #openAll, #pageView.is-data #closeAll { display: none; }
 
 .ent { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 22px; align-items: start; }
@@ -1480,6 +1489,9 @@ button.wallet-chip, button.chip-btn { cursor: pointer; min-height: 0; }
 .we-class { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 14px; }
 .we-class[hidden], .we-class [hidden] { display: none; }
 .we-class label { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: var(--muted); }
+.we-roles { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.we-roles button { min-height: 30px; padding: 2px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); background: transparent; }
+.we-roles button.role.on { color: var(--r); border-color: var(--r); background: color-mix(in srgb, var(--r) 14%, transparent); }
 .we-class select { width: auto; min-height: 36px; padding: 4px 10px; }
 .we-class #classDel { margin-left: auto; }
 .we-class #classDel.sure { color: var(--danger); border-color: var(--danger); }

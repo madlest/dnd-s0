@@ -76,6 +76,7 @@ function addCol(table, column, def) {
 addCol('class_defs', 'alias', "TEXT NOT NULL DEFAULT ''");
 addCol('class_defs', 'intro_md', "TEXT NOT NULL DEFAULT ''");
 addCol('class_defs', 'more_md', "TEXT NOT NULL DEFAULT ''");
+addCol('class_defs', 'roles', "TEXT NOT NULL DEFAULT ''"); // kategori class, dipisah koma (CLASS_ROLES); milik tracker, tidak ditulis di Class Lists
 addCol('skill_defs', 'descr_md', "TEXT NOT NULL DEFAULT ''");
 addCol('boost_defs', 'effect_md', "TEXT NOT NULL DEFAULT ''");
 addCol('skill_defs', 'tier', 'INTEGER'); // Unlockable Skill: tier Charge dari note (kosong = dari slot)
@@ -84,6 +85,16 @@ addCol('skill_defs', 'hp_min', 'INTEGER');
 addCol('skill_defs', 'ex_json', "TEXT NOT NULL DEFAULT ''"); // Unlockable Skill: versi upgrade-nya ("… Ex") dari note
 addCol('boost_defs', 'tier', 'INTEGER'); // Uptier (Spell Charge): tier Charge yang dipakai; kosong = Boost lama ber-MP
 addCol('feat_defs', 'effect_md', "TEXT NOT NULL DEFAULT ''");
+
+/** Kategori class (keputusan pemilik repo 2026-12-26): boleh lebih dari satu per class. Urutan = urutan tampil. */
+const CLASS_ROLES = ['DPS', 'Defend', 'Balanced', 'Debuff', 'Buffer', 'Healer'];
+const rolesOf = (c) => { const have = String((c && c.roles) || '').split(','); return CLASS_ROLES.filter((r) => have.includes(r)); };
+/** Simpan kategori satu class → daftar rapi; null = class tidak ada. Nama kategori di luar daftar dibuang. */
+function setClassRoles(worldId, name, roles) {
+  const next = CLASS_ROLES.filter((r) => Array.isArray(roles) && roles.includes(r));
+  const done = db.prepare('UPDATE class_defs SET roles = ? WHERE world_id = ? AND name = ? AND missing = 0').run(next.join(','), ruleWorld(worldId) ?? -1, name).changes;
+  return done ? next : null;
+}
 
 const q = {
   classes: db.prepare('SELECT * FROM class_defs WHERE world_id = ? ORDER BY ord, id'),
@@ -414,7 +425,8 @@ function hasClassData(worldId) {
   return worldId != null && (q.classCount.get(worldId).n > 0 || q.skillCount.get(worldId).n > 0);
 }
 
-module.exports = { exOf, usesCharge, tierOf, upTierOf,
+module.exports = {
+  CLASS_ROLES, rolesOf, setClassRoles, exOf, usesCharge, tierOf, upTierOf,
   q, rowsFor, skillInWorld, lc, metaOf,
   bundle, getSkill, getBoost, findSkill, ruleWorld, firstWorldId, hasClassData,
   importClassList, importExtra, clearCache, extrasOf,

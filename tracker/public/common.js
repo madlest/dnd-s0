@@ -269,10 +269,11 @@ function createMeter(label, kind, onAdjust, opts = {}) {
     slider.addEventListener('pointerdown', () => { dragging = true; });
     slider.addEventListener('input', () => {
       dragging = true;
+      if (Number(slider.value) > max) slider.value = String(max); // ujung slider melebar karena Temp HP; HP tetap maks. HP max
       show(Number(slider.value), true);
     });
     slider.addEventListener('change', async () => {
-      const v = Number(slider.value);
+      const v = Math.min(max, Number(slider.value));
       dragging = false;
       if (v !== cur) await onAdjust(v, 'set');
       render();
@@ -285,14 +286,17 @@ function createMeter(label, kind, onAdjust, opts = {}) {
       `${v}`, temp ? el('span', { class: 'temp-plus', title: 'Temp HP: habis duluan saat kena damage', text: ` +${temp}` }) : '', el('small', { text: ` / ${max}` }),
     );
     const pct = `${max ? Math.round((v / max) * 100) : 0}%`;
-    const full = Math.max(max, v + temp) || 1; // Temp HP membuat bar lebih penuh dari maksimum → skala ikut melebar
+    const full = Math.max(max, (slider ? cur : v) + temp) || 1; // Temp HP membuat bar lebih penuh dari maksimum → skala ikut melebar
     fill.style.width = temp ? `${(v / full) * 100}%` : pct;
     tempFill.style.width = `${(temp / full) * 100}%`;
-    if (slider) slider.style.setProperty('--pct', pct); // bagian terisi slider (warna HP/MP), sisanya gelap
+    if (slider) { // bagian terisi slider (warna HP/MP), lalu Temp HP (kuning), sisanya gelap
+      slider.style.setProperty('--pct', temp ? `${(v / full) * 100}%` : pct);
+      slider.style.setProperty('--pct2', temp ? `${((v + temp) / full) * 100}%` : pct);
+    }
   }
   function render() {
     show(cur, false);
-    if (slider && !dragging) { slider.max = String(max); slider.value = String(cur); }
+    if (slider && !dragging) { slider.max = String(Math.max(max, cur + temp)); slider.value = String(cur); }
   }
 
   const node = el('div', { class: 'stat' },

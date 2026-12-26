@@ -12,7 +12,7 @@
 //   GET  /api/wiki-tokens             saran {{…}} di editor: lore, daftar, keterangan item/status
 //   POST /api/wiki-title              { id, title }               → ganti judul halaman tracker
 //   id "class:<Nama|c3|aturan>" = halaman satu class / aturan umum (class-docs.js); POST /api/class-new { title, group },
-//        /api/class-group { id, group }, /api/class-remove { id }
+//        /api/class-group { id, group }, /api/class-roles { id, roles: ['DPS', …] }, /api/class-remove { id }
 //   POST /api/collab-apply            { id }                      → Class Lists: terapkan isi editor walau skill turun drastis ("Saya yakin")
 //   POST /api/wiki-snapshot           { name }                    → "Simpan versi" seluruh wiki;  GET /api/wiki-snapshots[?id=halaman]
 //   GET  /api/wiki-snapshot/:sid/:id  isi satu halaman di versi itu;  POST /api/wiki-snapshot-restore { sid, id? } (tanpa id = semua)
@@ -126,7 +126,7 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     if (k) {
       const d = k.doc;
       return res.json({ me: author, id: `class:${d.id}`, kind: d.id === classDocs.RULES_ID ? 'classrules' : 'class', title: d.title, name: classDocs.nameOf(d.title), group: d.group, body: d.body, stored: true,
-        version: k.cl.version(), ...k.cl.lastAuthor(), groups: classDocs.GROUPS, docs: k.cl.docs().map((x) => ({ id: `class:${x.id}`, name: classDocs.nameOf(x.title), group: x.group })) });
+        version: k.cl.version(), ...k.cl.lastAuthor(), groups: classDocs.GROUPS, allRoles: skills.CLASS_ROLES, roles: skills.rolesOf(skills.q.classes.all(skills.ruleWorld(viewer.worldId) ?? -1).find((c) => c.name === classDocs.nameOf(d.title))), docs: k.cl.docs().map((x) => ({ id: `class:${x.id}`, name: classDocs.nameOf(x.title), group: x.group })) });
     }
     const cl = clOf(viewer, req.params.id);
     if (cl) {
@@ -304,6 +304,16 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     collab.flush(k.cl.docRoom(k.doc.id));
     try { k.cl.saveDoc(k.doc.id, { group }, { author, note: `Pindah ke ${group}` }); } catch (err) { throw clFail(err); }
     res.json({ ok: true, group });
+    changed(viewer.worldId);
+  }));
+  // Kategori class (DPS, Healer, …): kolom database, bukan bagian teks → tidak membuat versi baru.
+  app.post('/api/class-roles', route((req, res, { viewer }) => {
+    const b = req.body || {};
+    const k = classDocOf(viewer, b.id);
+    if (!k || !k.doc.group) throw new DefError('Pilih class-nya.');
+    const roles = skills.setClassRoles(viewer.worldId, classDocs.nameOf(k.doc.title), b.roles);
+    if (!roles) throw new DefError('Class ini belum terbit; lengkapi Stats-nya dulu.');
+    res.json({ ok: true, roles });
     changed(viewer.worldId);
   }));
   app.post('/api/class-remove', route((req, res, { viewer, author }) => {

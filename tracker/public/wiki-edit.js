@@ -686,10 +686,23 @@ function initClassBar() {
   $('classSel').value = doc.id;
   $('groupSel').replaceChildren(...doc.groups.map((g) => el('option', { value: g }, g)));
   $('groupSel').value = doc.group;
-  $('groupField').hidden = $('classDel').hidden = rules;
+  $('groupField').hidden = $('classDel').hidden = $('roleField').hidden = rules;
+  if (!rules) drawRoles();
   $('classNote').hidden = !rules;
   $('classBar').hidden = false;
   if (!rules) $('title').title = 'Nama class // julukan (klik untuk mengubah)';
+}
+/** Kategori class: tombol nyala/mati, langsung tersimpan (boleh lebih dari satu). */
+function drawRoles() {
+  $('roleField').replaceChildren('Kategori', ...doc.allRoles.map((r) => {
+    const on = doc.roles.includes(r);
+    return el('button', { type: 'button', class: `role role-${r.toLowerCase()}${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick: async () => {
+      const { ok, data } = await api('/api/class-roles', { id: pageId, roles: on ? doc.roles.filter((x) => x !== r) : [...doc.roles, r] });
+      if (!ok) { toast(data.error || 'Gagal.', 'error'); return; }
+      doc.roles = data.roles;
+      drawRoles();
+    } }, r);
+  }));
 }
 $('classSel').addEventListener('change', (e) => {
   const d = doc.docs.find((x) => x.id === e.target.value);
