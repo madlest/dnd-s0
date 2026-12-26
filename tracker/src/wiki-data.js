@@ -334,7 +334,7 @@ function extraSection(c, md, ctx, toc) {
     if (open) toc.push({ level: 3, text: x.name, id: hid(x.name) });
     const cost = costOf(x);
     const body = x.descMd ? md(x.descMd) : x.desc ? `<p>${md.plain(x.desc)}</p>` : '';
-    out.push(`<section class="ent-skill ent-extra"><div class="ent-skill-h"><span class="slot">EXTRA</span>${x.hasEx ? EX_STAR : ''}<h3 id="h-${esc(hid(x.name))}">${esc(x.name)}</h3>`
+    out.push(`<section class="ent-skill ent-extra"><div class="ent-skill-h"><span class="slot">EXTRA</span><h3 id="h-${esc(hid(x.name))}">${esc(x.name)}${x.hasEx ? ` ${EX_STAR}` : ''}</h3>`
       + `${x.level ? `<span class="ent-chip">Level ${esc(x.level)}</span>` : ''}${cost ? `<span class="cost">${esc(cost)}</span>` : ''}</div>`
       + `<div class="ent-skill-body">${body}</div></section>`);
   }
@@ -482,7 +482,7 @@ function charPage(c, d, md) {
     toc.push({ level: 3, text: s.name, id: hid(s.name) });
     const cost = costOf(s);
     main.push(`<section class="ent-skill${/^passive$/i.test(s.slot) ? ' pasif' : ''}"><div class="ent-skill-h"><span class="slot">${esc(slotShort(s.slot))}</span>`
-      + `${s.hasEx ? EX_STAR : ''}<h3 id="h-${esc(hid(s.name))}">${esc(s.name)}</h3>${cost ? `<span class="cost">${esc(cost)}</span>` : ''}</div>`
+      + `<h3 id="h-${esc(hid(s.name))}">${esc(s.name)}${s.hasEx ? ` ${EX_STAR}` : ''}</h3>${cost ? `<span class="cost">${esc(cost)}</span>` : ''}</div>`
       + `<div class="ent-skill-body">${skillBody(s)}</div></section>`);
   }
   const clsLink = hasClass ? `<a href="#${CLASS_PREFIX}${slugOf(c.class)}">${esc(c.class)}</a>` : esc(c.class);

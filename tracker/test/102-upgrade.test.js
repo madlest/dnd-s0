@@ -36,7 +36,7 @@ module.exports = async (t) => {
   check('pemain tidak menerima satu pun', !JSON.stringify([p1.last(), p2.last()]).includes('Rahasia Satu') && !JSON.stringify(p1.last()).includes('Rahasia Darah'));
   check('bintang "bisa di-upgrade": hanya skill yang punya versi Ex', extra('Rahasia Satu').hasEx === true && !extra('Rahasia Darah').hasEx && D().skillDefs.find((s) => s.name === 'Rahasia Satu').hasEx);
   const wikiHtml = async (code) => (await (await fetch(`${t.BASE}/api/wiki/class-warrior`, { headers: { cookie: (await t.login(code)).cookie } })).json()).html || '';
-  check('wiki: DM melihat satu bintang, pemain tanpa konfirmasi spoiler tidak', ((await wikiHtml(codes.DM)).match(/<\/svg><\/span><h3/g) || []).length === 1 && !/ex-star/.test(await wikiHtml(codes.K2)));
+  check('wiki: DM melihat satu bintang, pemain tanpa konfirmasi spoiler tidak', ((await wikiHtml(codes.DM)).match(/<\/svg><\/span><\/h3>/g) || []).length === 1 && !/ex-star/.test(await wikiHtml(codes.K2)));
   const lvl = async (n) => dm.emit2('charLevel', { charId: 'K1', level: n });
   await lvl(2);
   check('beri ditolak kalau level kurang', /Level 3/.test((await dm.emit2('skillGrant', { charId: 'K1', skillId: extra('Rahasia Satu').id })).error || ''));
