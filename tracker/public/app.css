@@ -1047,9 +1047,21 @@ label.check { display: inline-flex; flex-direction: row; align-items: center; ga
 .data-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .data-table th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .data-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
-.data-table td:nth-child(3) { max-width: 360px; }
+.data-table td:nth-child(3), .data-table td:nth-child(4) { max-width: 360px; }
 .data-table tbody tr { cursor: pointer; }
 .data-table tbody tr:hover, .data-table tbody tr.on, .data-table tbody tr:focus { background: var(--panel-2); outline: none; }
+/* Judul kolom = tombol urutkan; kolom centang + bilah ubah massal */
+.data-table .th-sort { background: none; border: 0; padding: 0; min-height: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+.data-table .th-sort:hover, .data-table .th-sort.on { color: var(--accent); }
+.data-table .pick-col { width: 34px; padding: 0; vertical-align: top; }
+.data-table th.pick-col { padding: 6px 8px; }
+.data-table .pick-hit { display: block; padding: 8px 8px 7px; cursor: pointer; }
+.data-table .pick-col input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; display: block; }
+.data-bulk { position: sticky; top: calc(var(--header-h, 58px) + 6px); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; padding: 8px 12px; background: var(--panel); border: 1px solid var(--accent); border-radius: 10px; }
+.data-bulk > select { max-width: 260px; }
+.data-bulk .bulk-value input, .data-bulk .bulk-value select { min-width: 160px; }
+.data-unsaved { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 8px; }
+.data-unsaved[hidden] { display: none; }
 .data-form { margin-bottom: 12px; border-color: var(--accent); }
 .data-form-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 10px; }
 .data-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; margin-bottom: 12px; }
@@ -1396,6 +1408,9 @@ button.wallet-chip, button.chip-btn { cursor: pointer; min-height: 0; }
 .we-toolbar .tb-icon { padding: 2px 7px; }
 .we-toolbar { position: relative; }
 .we-tp { position: absolute; z-index: 30; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .3); }
+.we-up { width: 270px; max-width: calc(100vw - 32px); }
+.we-up input { width: 100%; }
+.we-up-row { display: flex; gap: 6px; margin-top: 8px; }
 .we-tp-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
 .we-tp-grid { display: grid; grid-template-columns: repeat(8, 18px); gap: 3px; }
 .we-toolbar .we-tp-cell { width: 18px; height: 18px; min-height: 0; padding: 0; border-radius: 3px; background: var(--panel-2); border: 1px solid var(--border); }

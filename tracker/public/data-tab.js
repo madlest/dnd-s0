@@ -321,6 +321,15 @@ function toCsv(headers, rows) {
  * @param {(event, payload) => Promise} send
  * @returns {{ render(state) }}
  */
+// Kolom yang bisa diubah massal (sama dengan BULK_COLS di src/actions.js); 'tags' = tambah / buang tag.
+const BULK_FIELDS = {
+  item: ['category', 'usable', 'consumable', 'price', 'loreVisibility', 'tags'],
+  status: ['category', 'classes'],
+  skill: ['learnable', 'learnCost', 'levelReq', 'learnClasses', 'tags'],
+  bestiary: ['category', 'descVisibility', 'tags'],
+};
+const CAN_DUPLICATE = ['item', 'status', 'bestiary']; // skill punya "Salin jadi skill buatan DM"
+
 function createDataTab(host, send) {
   let kind = 'item';
   let state = null;
@@ -328,10 +337,12 @@ function createDataTab(host, send) {
   let shown = PAGE;
   let pendingImport = null;
   let lastKey = '';
+  let sort = null; // { col, dir: 1|-1 } | null = urutan bawaan
+  const picked = new Set(); // id yang dicentang (ubah massal)
 
   const worldNote = el('p', { class: 'muted small' });
   const kindBtns = Object.entries(DATA_KINDS).map(([k, d]) => el('button', {
-    type: 'button', 'aria-pressed': String(k === kind), onclick: () => { kind = k; editing = null; shown = PAGE; mdOpen = false; filter.value = '*'; draw(true); },
+    type: 'button', 'aria-pressed': String(k === kind), onclick: () => guard(() => { setKind(k); draw(true); }),
   }, d.label));
   const q = el('input', { type: 'search', placeholder: 'Cari nama, deskripsi, lore, tag…', 'aria-label': 'Cari data', class: 'grow' });
   const filter = el('select', { 'aria-label': 'Saring kategori' });
@@ -340,12 +351,13 @@ function createDataTab(host, send) {
   const toolbar = el('div', { class: 'data-toolbar' },
     el('div', { class: 'data-kinds work-nav' }, kindBtns),
     q, filter,
-    el('button', { type: 'button', class: 'primary', onclick: () => openForm(null) }, '+ Tambah'),
+    el('button', { type: 'button', class: 'primary', onclick: () => guard(() => openForm(null)) }, '+ Tambah'),
     el('button', { type: 'button', onclick: exportCsv }, 'Ekspor CSV'),
     el('button', { type: 'button', onclick: () => fileIn.click() }, 'Impor CSV'),
     fileIn, count);
   const formHost = el('div');
   const importHost = el('div');
+  const bulkHost = el('div');
   // Stat: salin daftar dari dunia lain (yang namanya belum ada).
   const worldPick = el('select', { 'aria-label': 'Dunia sumber' });
   const worldBox = el('span', { class: 'data-unlock', hidden: true }, worldPick,
@@ -385,7 +397,7 @@ function createDataTab(host, send) {
   let mdOpen = false;
   const table = el('table', { class: 'data-table' });
   const more = el('button', { type: 'button', class: 'ghost', hidden: true, onclick: () => { shown += PAGE; draw(true); } }, 'Tampilkan lebih banyak');
-  host.replaceChildren(worldNote, toolbar, mdHost, unHost, importHost, formHost, el('div', { class: 'data-scroll' }, table), more);
+  host.replaceChildren(worldNote, toolbar, mdHost, unHost, importHost, formHost, bulkHost, el('div', { class: 'data-scroll' }, table), more);
 
   q.addEventListener('input', () => { shown = PAGE; draw(true); });
   filter.addEventListener('change', () => { shown = PAGE; draw(true); });
@@ -510,10 +522,40 @@ function createDataTab(host, send) {
         el('button', { type: 'button', class: 'ghost', onclick: () => { pendingImport = null; drawImport(); } }, 'Batal'))));
   }
 
-  function openForm(row) {
+  function setKind(k) {
+    kind = k; shown = PAGE; mdOpen = false; filter.value = '*'; sort = null;
+    picked.clear();
+    closeForm();
+  }
+
+  // ===== Isian belum disimpan: jangan hilang diam-diam =====
+  const formSig = (inputs) => JSON.stringify(Object.values(inputs).map((i) => (i.type === 'checkbox' ? i.checked : i.value)));
+  const dirty = () => !!(editing && editing.inputs && formSig(editing.inputs) !== editing.sig);
+  /** Jalankan next(); kalau form punya isian yang belum disimpan, tanya dulu di form (tanpa dialog browser). */
+  function guard(next) {
+    if (!dirty()) { next(); return; }
+    const bar = editing.bar;
+    bar.replaceChildren(el('span', {}, ic('alert-triangle', 'Perubahan di form ini belum disimpan.')),
+      el('button', { type: 'button', class: 'primary small', onclick: async () => { if (!editing.form.reportValidity() || !await editing.save()) return; await new Promise((r) => setTimeout(r, 200)); next(); /* tunggu data terbaru dari server */ } }, 'Simpan & lanjut'),
+      el('button', { type: 'button', class: 'danger small', onclick: () => { closeForm(); next(); } }, 'Buang'),
+      el('button', { type: 'button', class: 'ghost small', onclick: () => { bar.hidden = true; } }, 'Kembali mengedit'));
+    bar.hidden = false;
+    bar.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    bar.querySelector('button').focus({ preventScroll: true });
+  }
+  window.addEventListener('beforeunload', (e) => { if (dirty()) e.preventDefault(); });
+
+  /** Klik baris tabel. Baris yang formnya sedang terbuka dan sudah diubah: tetap di form itu. */
+  function openRow(x) {
+    if (editing && editing.id === x.id && dirty()) { editing.form.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+    guard(() => openForm(list().find((y) => y.id === x.id) || x));
+  }
+
+  /** row = entri yang diubah; null = baru (seed = isi awal, mis. dari Duplikat). */
+  function openForm(row, seed = null) {
     editing = { id: row ? row.id : null };
     const d = DATA_KINDS[kind];
-    const cur = row ? (d.prep ? d.prep(row) : row) : d.blank;
+    const cur = row ? (d.prep ? d.prep(row) : row) : seed || d.blank;
     const readOnly = kind === 'skill' && cur.source !== 'manual'; // isi skill Class Lists / Extra Skill hanya dibaca
     const inputs = {};
     const fields = fieldsOf(d).filter(([key, , , o = {}]) => !(key === 'mp' && kind === 'skill' && state.rules.charge) && !(readOnly && ['boosts', 'feats'].includes(key))
@@ -547,7 +589,7 @@ function createDataTab(host, send) {
     if (row && kind === 'skill') {
       const copyBtn = el('button', { type: 'button', onclick: async () => {
         const res = await send('skillCopy', { id: row.id });
-        if (res && res.data) { const made = list().find((x) => x.id === res.data.id); if (made) openForm(made); }
+        if (res && res.data) { const made = list().find((x) => x.id === res.data.id); if (made) guard(() => openForm(made)); }
       } }, '⧉ Salin jadi skill buatan DM');
       let linkBox = '';
       if (row.missing) {
@@ -599,13 +641,22 @@ function createDataTab(host, send) {
         if (await send('defDelete', { kind, id: row.id })) closeForm();
       });
     }
-    const form = el('form', { class: 'card data-form', onsubmit: async (e) => {
-      e.preventDefault();
+    const saveForm = async () => {
       const values = {};
       for (const [key, , type] of fieldsOf(d)) if (inputs[key] && !inputs[key].disabled) values[key] = type === 'check' ? inputs[key].checked : inputs[key].value;
       const res = await send('defSave', { kind, id: row ? row.id : null, values });
       if (res) closeForm();
-    } },
+      return !!res;
+    };
+    const bar = el('div', { class: 'data-unsaved', role: 'alert', hidden: true });
+    const dup = row && CAN_DUPLICATE.includes(kind) ? el('button', { type: 'button', title: 'Buka form baru dengan isi yang sama', onclick: () => guard(() => {
+      const now = list().find((x) => x.id === row.id) || row;
+      const src = d.prep ? d.prep(now) : now;
+      const max = (fieldsOf(d).find(([k]) => k === 'name')[3] || {}).maxlength || 60;
+      openForm(null, { ...src, id: null, name: `${src.name.slice(0, max - 10)} (salinan)` });
+      toast('Salinan dibuka. Ganti namanya, lalu Simpan.');
+    }) }, 'Duplikat') : '';
+    const form = el('form', { class: 'card data-form', onsubmit: (e) => { e.preventDefault(); saveForm(); } },
     el('div', { class: 'data-form-head' }, el('strong', {}, row ? `Ubah ${d.label}: ${row.name ?? row.title}` : `${d.label} baru${kind === 'skill' ? ' (buatan DM)' : ''}`),
       kind === 'wiki' ? el('span', { class: 'muted small' }, 'Di dalam note: :::dm … ::: = DM saja; :::terkunci Nama … ::: = "???" sampai dibuka. Note HackMD tetap bisa dibaca siapa pun yang tahu link-nya — rahasia sungguhan tulis di Lore.') : '',
       kind === 'lore' ? el('span', { class: 'muted small' }, `Tulis {{lore:${row ? row.name : 'Nama'}}} di baris sendiri di note HackMD. Buka per karakter dari halaman wiki.`) : '',
@@ -617,10 +668,12 @@ function createDataTab(host, send) {
       cur.boosts ? el('p', {}, el('strong', {}, 'Boost: '), cur.boosts.split('\n').join(' · ')) : '',
       cur.feats ? el('p', {}, el('strong', {}, 'Feat: '), cur.feats.split('\n').join(' · ')) : '') : '',
     el('div', { class: 'data-fields' }, groupSmall(fields)),
+    bar,
     el('div', { class: 'admin-actions' },
       el('button', { type: 'submit', class: 'primary' }, 'Simpan'),
       el('button', { type: 'button', class: 'ghost', onclick: closeForm }, 'Batal'),
-      del, unlockAll, skillTools));
+      dup, del, unlockAll, skillTools));
+    Object.assign(editing, { inputs, form, bar, save: saveForm, sig: seed ? '' : formSig(inputs) }); // salinan = belum disimpan
     formHost.replaceChildren(form);
     form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     form.classList.remove('flash-form'); void form.offsetWidth; form.classList.add('flash-form');
@@ -686,19 +739,89 @@ function createDataTab(host, send) {
     const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const rows = all.filter((x) => (filter.value === '*' || catOf(x) === filter.value)
       && words.every((w) => d.search(x).toLowerCase().includes(w)));
-    const key = JSON.stringify([kind, rows, shown]);
+    if (sort) {
+      const text = new Map(rows.map((x) => { const t = el('td', {}, d.cells(x, state)[sort.col]).textContent.trim(); return [x, t === '—' ? '' : t]; }));
+      rows.sort((a, b) => { // yang kosong selalu paling bawah
+        const [p1, p2] = [text.get(a), text.get(b)];
+        if (!p1 || !p2) return (p1 ? 0 : 1) - (p2 ? 0 : 1);
+        return sort.dir * p1.localeCompare(p2, 'id', { numeric: true, sensitivity: 'base' });
+      });
+    }
+    const canBulk = !!BULK_FIELDS[kind];
+    for (const id of [...picked]) if (!all.some((x) => x.id === id)) picked.delete(id);
+    visible = rows;
+    drawBulk();
+    const key = JSON.stringify([kind, rows, shown, sort]);
     if (!force && key === lastKey) return;
     lastKey = key;
     count.textContent = rows.length === all.length ? `${all.length} ${d.label.toLowerCase()}` : `${rows.length} dari ${all.length}`;
     table.replaceChildren(
-      el('thead', {}, el('tr', {}, d.columns.map((c) => el('th', {}, c)))),
+      el('thead', {}, el('tr', {}, canBulk ? el('th', { class: 'pick-col' }, pickAll) : '', d.columns.map((c, i) => {
+        const on = sort && sort.col === i;
+        return el('th', { 'aria-sort': on ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none' },
+          el('button', { type: 'button', class: `th-sort${on ? ' on' : ''}`, title: 'Klik untuk mengurutkan (A–Z, Z–A, lalu urutan bawaan)',
+            onclick: () => { sort = !on ? { col: i, dir: 1 } : sort.dir > 0 ? { col: i, dir: -1 } : null; draw(true); } }, c, on ? (sort.dir > 0 ? ' ↑' : ' ↓') : ''));
+      }))),
       el('tbody', {}, rows.slice(0, shown).map((x) => el('tr', {
         tabindex: 0, class: editing && editing.id === x.id ? 'on' : '', title: 'Klik untuk mengubah',
-        onclick: () => openForm(x), onkeydown: (e) => { if (e.key === 'Enter') openForm(x); },
-      }, d.cells(x, state).map((c) => el('td', {}, c))))),
+        onclick: () => openRow(x), onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openRow(x); },
+      }, canBulk ? el('td', { class: 'pick-col', onclick: (e) => e.stopPropagation() }, el('label', { class: 'pick-hit' }, el('input', { type: 'checkbox', 'aria-label': `Pilih ${x.name}`, checked: picked.has(x.id) || null,
+        onchange: (e) => { if (e.target.checked) picked.add(x.id); else picked.delete(x.id); drawBulk(); } }))) : '', d.cells(x, state).map((c) => el('td', {}, c))))),
     );
-    if (!rows.length) table.append(el('tbody', {}, el('tr', {}, el('td', { colspan: d.columns.length, class: 'muted' }, all.length ? 'Tidak ada yang cocok.' : `Belum ada ${d.label.toLowerCase()}. Tambah satu per satu atau impor CSV.`))));
+    if (!rows.length) table.append(el('tbody', {}, el('tr', {}, el('td', { colspan: d.columns.length + (canBulk ? 1 : 0), class: 'muted' }, all.length ? 'Tidak ada yang cocok.' : `Belum ada ${d.label.toLowerCase()}. Tambah satu per satu atau impor CSV.`))));
     more.hidden = rows.length <= shown;
+  }
+
+  // ===== Ubah massal: centang baris → pilih kolom → nilai → Terapkan (klik dua kali) =====
+  let visible = []; // baris yang lolos saringan sekarang
+  let bulkSig = '';
+  const pickAll = el('input', { type: 'checkbox', 'aria-label': 'Pilih semua yang tampil di saringan ini', title: 'Pilih semua hasil saringan', onchange: () => {
+    for (const x of visible) if (pickAll.checked) picked.add(x.id); else picked.delete(x.id);
+    draw(true);
+  } });
+  const bulkCount = el('strong', {});
+  function drawBulk() {
+    const inView = visible.filter((x) => picked.has(x.id)).length;
+    pickAll.checked = visible.length > 0 && inView === visible.length;
+    pickAll.indeterminate = inView > 0 && inView < visible.length;
+    if (!picked.size) { bulkHost.replaceChildren(); bulkSig = ''; return; }
+    bulkCount.textContent = `${picked.size} dipilih${picked.size > inView ? ` (${picked.size - inView} di luar saringan)` : ''}`;
+    if (bulkSig === kind) return; // bilah sudah ada: isian yang sedang diketik tidak digambar ulang
+    bulkSig = kind;
+    const defs = fieldsOf(DATA_KINDS[kind]).filter(([k]) => BULK_FIELDS[kind].includes(k))
+      .sort((a, b) => BULK_FIELDS[kind].indexOf(a[0]) - BULK_FIELDS[kind].indexOf(b[0]));
+    const col = el('select', { 'aria-label': 'Kolom yang diubah' }, defs.flatMap(([k, label]) => (k === 'tags'
+      ? [el('option', { value: 'tags:add' }, 'Tambah tag'), el('option', { value: 'tags:remove' }, 'Buang tag')] : [el('option', { value: k }, label)])));
+    const slot = el('span', { class: 'bulk-value' });
+    let input;
+    const build = () => {
+      const k = col.value.split(':')[0];
+      const [, , type, opt = {}] = defs.find(([x]) => x === k);
+      if (type === 'check') input = el('select', {}, el('option', { value: 'ya' }, 'Ya'), el('option', { value: 'tidak' }, 'Tidak'));
+      else if (type === 'select') input = el('select', {}, (typeof opt.options === 'function' ? opt.options(state) : opt.options).map(([v, t]) => el('option', { value: v }, t)));
+      else input = el('input', { type, maxlength: opt.maxlength, min: opt.min, max: opt.max, placeholder: k === 'tags' ? 'tag, pisah koma' : 'kosong = dikosongkan' });
+      input.setAttribute('aria-label', 'Nilai baru');
+      input.addEventListener('input', disarm);
+      slot.replaceChildren(input);
+      disarm();
+    };
+    let armed = null;
+    const go = el('button', { type: 'button', class: 'primary' }, 'Terapkan');
+    function disarm() { clearTimeout(armed); armed = null; go.textContent = 'Terapkan'; }
+    go.addEventListener('click', () => guard(async () => {
+      if (input.reportValidity && !input.reportValidity()) return;
+      if (!armed) { go.textContent = `${input.value.trim() === '' && !col.value.startsWith('tags') ? 'KOSONGKAN' : 'Ubah'} ${picked.size} data? Klik lagi`; armed = setTimeout(disarm, 4000); return; }
+      disarm();
+      const [k, tagMode] = col.value.split(':');
+      const type = defs.find(([x]) => x === k)[2];
+      const ids = [...picked];
+      const res = await send('defBulk', tagMode ? { kind, ids, tagMode, tags: input.value } : { kind, ids, values: { [k]: type === 'check' ? input.value === 'ya' : input.value } });
+      if (res) { picked.clear(); closeForm(); draw(true); }
+    }));
+    col.addEventListener('change', build);
+    build();
+    bulkHost.replaceChildren(el('div', { class: 'data-bulk' }, bulkCount, el('span', { class: 'muted' }, 'Ubah'), col, slot, go,
+      el('button', { type: 'button', class: 'ghost', onclick: () => { picked.clear(); draw(true); } }, 'Batal pilih')));
   }
 
   // Buka jenis data + form satu entri (dari tombol Edit di wiki: /dm#data/<jenis>/<nama>). Tunggu state kalau belum ada.
@@ -706,7 +829,8 @@ function createDataTab(host, send) {
   function openEntry(k, name) {
     if (!DATA_KINDS[k]) return false;
     if (!state) { pendingOpen = [k, name]; return true; }
-    kind = k; editing = null; shown = PAGE; mdOpen = false; filter.value = '*'; q.value = '';
+    if (dirty()) { guard(() => openEntry(k, name)); return true; }
+    setKind(k); q.value = '';
     draw(true);
     if (name) {
       const want = String(name).trim().toLowerCase();

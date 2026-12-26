@@ -1283,6 +1283,53 @@ function defSave(user, p) {
   return { broadcast: ALL, world: w, message: `${KIND_LABEL[p.kind]} "${r.name}" ${r.created ? 'ditambahkan' : 'disimpan'}.`, data: { id: r.id } };
 }
 
+// Kolom yang boleh diubah massal (selain tag). Isi seperti nama/deskripsi sengaja tidak: harus satu per satu.
+// "Tampil di wiki" juga tidak, supaya Extra Skill tidak terbuka untuk semua pemain karena salah centang.
+const BULK_COLS = {
+  item: { table: 'item_defs', tags: true, cols: ['category', 'usable', 'consumable', 'price', 'loreVisibility'] },
+  status: { cols: ['category', 'classes'] },
+  skill: { table: 'skill_defs', tags: true, cols: ['learnable', 'learnCost', 'levelReq', 'learnClasses'] },
+  bestiary: { table: 'enemy_defs', tags: true, cols: ['category', 'descVisibility'] },
+};
+const BULK_MAX = 500;
+
+/**
+ * Ubah satu kolom di banyak data sekaligus. Satu gagal = semua batal.
+ * p = { kind, ids: number[], values: { kolom: nilai } } atau { kind, ids, tags: 'a, b', tagMode: 'add'|'remove' }
+ */
+function defBulk(user, p) {
+  requireDM(user);
+  const w = wid(user);
+  const spec = Object.hasOwn(BULK_COLS, p.kind) ? BULK_COLS[p.kind] : null;
+  if (!spec) throw new ActionError('Jenis data ini tidak bisa diubah massal.');
+  const ids = [...new Set((Array.isArray(p.ids) ? p.ids : []).map(Number).filter(Number.isInteger))];
+  if (!ids.length) throw new ActionError('Belum ada yang dipilih.');
+  if (ids.length > BULK_MAX) throw new ActionError(`Terlalu banyak (maks. ${BULK_MAX} sekaligus).`);
+  const splitTags = (t) => String(t ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  let valuesOf;
+  let what;
+  if (p.tagMode) {
+    const tags = splitTags(p.tags);
+    if (!spec.tags || !['add', 'remove'].includes(p.tagMode)) throw new ActionError('Tag tidak bisa diubah massal di sini.');
+    if (!tags.length) throw new ActionError('Tulis tag-nya dulu.');
+    const cur = db.prepare(`SELECT tags FROM ${spec.table} WHERE id = ?`);
+    const low = new Set(tags.map((t) => t.toLowerCase()));
+    valuesOf = (id) => {
+      const rest = splitTags(cur.get(id)?.tags).filter((t) => !low.has(t.toLowerCase()));
+      return { tags: (p.tagMode === 'add' ? [...rest, ...tags] : rest).join(', ') };
+    };
+    what = `tag ${p.tagMode === 'add' ? '+' : '−'} ${tags.join(', ')}`;
+  } else {
+    const values = Object.fromEntries(spec.cols.filter((c) => p.values && Object.hasOwn(p.values, c)).map((c) => [c, p.values[c]]));
+    if (!Object.keys(values).length) throw new ActionError('Pilih kolom yang mau diubah.');
+    valuesOf = () => values;
+    what = Object.entries(values).map(([k, v]) => `${k} = ${v === true ? 'Ya' : v === false ? 'Tidak' : String(v ?? '').slice(0, 60) || '(kosong)'}`).join(', ');
+  }
+  const names = db.transaction(() => ids.map((id) => viaDefs(() => (DEF_SAVE[p.kind] ? DEF_SAVE[p.kind](w, valuesOf(id), id) : defs.save(p.kind, w, valuesOf(id), id))).name))();
+  stmt.insertLog.run(cid(user), null, actorName(user), `Data ${KIND_LABEL[p.kind]} diubah massal`, `${names.length} data, ${what}: ${names.slice(0, 10).join(', ')}${names.length > 10 ? ', …' : ''}`);
+  return { broadcast: ALL, world: w, message: `${names.length} ${KIND_LABEL[p.kind].toLowerCase()} diubah.` };
+}
+
 /** Hapus satu item atau status dari daftar dunia (isi inventori/status aktif tetap ada). */
 function defDelete(user, p) {
   requireDM(user);
@@ -1901,7 +1948,7 @@ module.exports = {
   enemyAdd, enemyAdjust, enemyEdit, enemyHide, enemyRemove, enemyStatSet, enemySkillUse, enemyDescUnlock, wikiUnlock,
   statusAdd, statusUpdate, statusRemove, statusBulk,
   campaignCreate, campaignEdit, dmCodeAdd, dmCodeRemove, worldGuest,
-  defSave, defDelete, defImport, skillLink, skillCopy, skillGrant, skillRevoke, skillLock, charLevel,
+  defSave, defBulk, defDelete, defImport, skillLink, skillCopy, skillGrant, skillRevoke, skillLock, charLevel,
   skillOrder, skillPoints, skillRequest, skillRequestCancel, skillRequestResolve, skillRespec, loreUnlock, itemEvolve,
   statCopyWorld, statSet, charText, charRename, charClass, classPlan, charWikiHidden, walletAdjust, walletRequest, walletRequestCancel, walletRequestResolve,
   canEdit, statusClassProblem, ActionError, DM_ONLY, ALL, ADMIN,

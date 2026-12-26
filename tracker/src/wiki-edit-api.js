@@ -9,6 +9,7 @@
 //   POST /api/wiki-new                { title, folder, template? }  → halaman tracker baru (kosong / dari template)
 //   GET  /api/wiki-templates          template halaman baru (bawaan + catatan di folder Template)
 //   GET  /api/wiki-links              tujuan link [[…]] untuk saran di editor
+//   GET  /api/wiki-tokens             saran {{…}} di editor: lore, daftar, keterangan item/status
 //   POST /api/wiki-title              { id, title }               → ganti judul halaman tracker
 //   POST /api/collab-apply            { id }                      → Class Lists: terapkan isi editor walau skill turun drastis ("Saya yakin")
 //   POST /api/wiki-snapshot           { name }                    → "Simpan versi" seluruh wiki;  GET /api/wiki-snapshots[?id=halaman]
@@ -394,6 +395,22 @@ function mount({ app, editorOf, changed, classList = () => null }) {
       const ref = count.get(t.name.toLowerCase()) > 1 || t.kind !== 'halaman' && /[:#|]/.test(t.name) ? `${t.kind}:${name}` : name;
       return { label: name, kind: t.kind === 'skill' && t.detail ? `skill · ${t.detail}` : t.kind, ref };
     }) });
+  }));
+  app.get('/api/wiki-tokens', route((req, res, { viewer }) => {
+    const defs = require('./defs');
+    const items = defs.items(viewer.worldId);
+    const statuses = defs.statuses(viewer.worldId);
+    const ok = (name) => !/[.{}:]/.test(name); // tanda pemisah penanda
+    const cats = (list) => [...new Set(list.map((x) => x.category).filter((c) => c && ok(c)))].sort((a, b) => a.localeCompare(b));
+    const VIS = { semua: 'lore · semua', terkunci: 'lore · terkunci', dm: 'lore · DM saja' };
+    const list = [
+      ...wikiDb.loreList(viewer.worldId).map((l) => [`lore:${l.name}`, VIS[l.visibility]]),
+      ...(items.length ? [['daftar:Item', 'tabel semua item'], ...cats(items).map((c) => [`daftar:Item:${c}`, 'tabel item'])] : []),
+      ...(statuses.length ? [['daftar:Status', 'tabel semua status'], ...cats(statuses).map((c) => [`daftar:Status:${c}`, 'tabel status'])] : []),
+      ...items.filter((i) => ok(i.name)).map((i) => [`Item.${i.name}.Deskripsi`, 'keterangan item']),
+      ...statuses.filter((s) => ok(s.name)).map((s) => [`Status.${s.name}.Deskripsi`, 'keterangan status']),
+    ];
+    res.json({ tokens: list.map(([ref, detail]) => ({ label: ref, detail, ref })) });
   }));
   return { collabDoc: (viewer, id) => collabDocRef(viewer, id) };
 }

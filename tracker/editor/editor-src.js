@@ -7,6 +7,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { syntaxHighlighting, HighlightStyle, syntaxTree } from '@codemirror/language';
 import { autocompletion, completionKeymap, startCompletion } from '@codemirror/autocomplete';
+import { search, searchKeymap, openSearchPanel, highlightSelectionMatches } from '@codemirror/search';
 import { tags as t } from '@lezer/highlight';
 import * as Y from 'yjs';
 import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
@@ -21,6 +22,19 @@ const theme = EditorView.theme({
   '.cm-gutters': { backgroundColor: 'var(--panel)', color: 'var(--faint)', border: 'none', borderRight: '1px solid var(--border)', borderRadius: '8px 0 0 8px', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: '12px' },
   '.cm-lineNumbers .cm-gutterElement': { padding: '0 8px 0 10px', minWidth: '28px' },
   '.cm-activeLineGutter': { backgroundColor: 'color-mix(in srgb, var(--accent) 12%, transparent)', color: 'var(--accent)', fontWeight: '700' },
+  '.cm-panels': { backgroundColor: 'var(--panel-2)', color: 'var(--text)', borderRadius: '8px 8px 0 0', zIndex: 3 },
+  '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--border)' },
+  '.cm-panel.cm-search': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', padding: '8px 36px 8px 10px', fontFamily: 'inherit' },
+  '.cm-panel.cm-search br': { flexBasis: '100%', width: '100%', content: '""', display: 'block', height: 0 },
+  '.cm-panel.cm-search input, .cm-panel.cm-search button, .cm-panel.cm-search label': { margin: 0, fontSize: '13px' },
+  '.cm-panel.cm-search label': { display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--muted)' },
+  '.cm-panel.cm-search input[type=checkbox]': { width: '15px', height: '15px', minHeight: 0, padding: 0 },
+  '.cm-panel.cm-search .cm-textfield': { width: '200px', minHeight: '32px', padding: '4px 8px', backgroundColor: 'var(--panel)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: '6px' },
+  '.cm-panel.cm-search .cm-button': { minHeight: '32px', padding: '4px 10px', backgroundImage: 'none', backgroundColor: 'var(--panel-3)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: '6px', textTransform: 'capitalize' },
+  '.cm-panel.cm-search [name=close]': { position: 'absolute', top: '8px', right: '8px', width: '28px', height: '28px', minHeight: 0, padding: 0, fontSize: '18px', color: 'var(--muted)' },
+  '.cm-searchMatch': { backgroundColor: 'color-mix(in srgb, var(--accent) 30%, transparent)', borderRadius: '2px' },
+  '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: 'color-mix(in srgb, var(--accent) 65%, transparent)' },
+  '.cm-selectionMatch': { backgroundColor: 'color-mix(in srgb, var(--mp) 22%, transparent)' },
   '.cm-wl': { textDecoration: 'underline dotted', textUnderlineOffset: '3px', textDecorationColor: 'var(--mp)' },
   '.cm-scroller': { lineHeight: '1.55' },
   '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--accent) 6%, transparent)' },
@@ -62,6 +76,27 @@ function linkSource(getLinks) {
     };
   };
 }
+
+/** Saran "{{": lore, daftar, dan keterangan item/status (dari opts.tokens()): { label, detail, ref }. */
+function tokenSource(getTokens) {
+  return async (ctx) => {
+    const m = ctx.matchBefore(/\{\{[^{}\n]{0,60}/);
+    if (!m) return null;
+    const tokens = await getTokens();
+    return {
+      from: m.from + 2,
+      to: ctx.state.sliceDoc(ctx.pos, ctx.pos + 2) === '}}' ? ctx.pos + 2 : ctx.pos,
+      options: tokens.map((x) => ({ label: x.label, detail: x.detail, apply: `${x.ref}}}`, type: 'text' })),
+      validFor: /^[^{}\n]*$/,
+    };
+  };
+}
+
+// Panel cari & ganti (Ctrl+F) berbahasa Indonesia.
+const PHRASES = EditorState.phrases.of({
+  Find: 'Cari', Replace: 'Ganti dengan', next: 'Berikutnya', previous: 'Sebelumnya', all: 'Pilih semua', 'match case': 'huruf besar/kecil', 'by word': 'kata utuh', regexp: 'regex',
+  replace: 'Ganti', 'replace all': 'Ganti semua', close: 'Tutup', 'current match': 'hasil sekarang', 'replaced $ matches': '$ diganti', 'replaced match on line $': 'diganti di baris $', 'on line': 'di baris',
+});
 
 // Link [[…]] diberi tanda (garis bawah tipis); Ctrl/Cmd+klik = buka tujuannya (opts.onLinkOpen(ref)).
 const WL_RE = /\[\[([^[\]\n]{1,200})\]\]/g;
@@ -186,6 +221,9 @@ function create(parent, opts = {}) {
         gutter.of(gutterExt(opts.lineNumbers !== false)),
         live.of(opts.live ? liveExt : []),
         drawSelection(),
+        PHRASES,
+        search({ top: true }),
+        highlightSelectionMatches({ minSelectionLength: 3 }),
         highlightActiveLine(),
         EditorView.lineWrapping,
         markdown({ base: markdownLanguage }), // + GFM: ~~coret~~, tabel
@@ -204,7 +242,7 @@ function create(parent, opts = {}) {
           },
         }),
         phExt(opts.placeholder || ''),
-        autocompletion({ override: [linkSource(opts.links || (async () => []))], activateOnTyping: true }),
+        autocompletion({ override: [linkSource(opts.links || (async () => [])), tokenSource(opts.tokens || (async () => []))], activateOnTyping: true }),
         keymap.of([
           { key: 'Mod-b', run: () => (wrap('**', '**', 'teks tebal'), true) },
           { key: 'Mod-i', run: () => (wrap('*', '*', 'teks miring'), true) },
@@ -212,7 +250,7 @@ function create(parent, opts = {}) {
           { key: 'Mod-Shift-x', run: () => (wrap('~~', '~~', 'teks dicoret'), true) },
           { key: 'Mod-Shift-s', run: () => { if (opts.onDraft) opts.onDraft(); return true; } },
           { key: 'Mod-s', run: () => { if (opts.onSave) opts.onSave(); return true; } },
-          ...completionKeymap, ...(opts.collab ? [] : historyKeymap), ...defaultKeymap, indentWithTab,
+          ...completionKeymap, ...searchKeymap, ...(opts.collab ? [] : historyKeymap), ...defaultKeymap, indentWithTab,
         ]),
         EditorView.updateListener.of((u) => {
           if (u.docChanged && opts.onChange) opts.onChange();
@@ -369,6 +407,7 @@ function create(parent, opts = {}) {
     getText: () => view.state.doc.toString(),
     setText: (s) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: s } }),
     wrap, prefixLines, block, insertMark, insertLink, goToLine,
+    openSearch: () => openSearchPanel(view),
     /** Teks yang sedang disorot. */
     selected: () => { const r = view.state.selection.main; return view.state.sliceDoc(r.from, r.to); },
     setLineNumbers: (on) => view.dispatch({ effects: gutter.reconfigure(gutterExt(on)) }),

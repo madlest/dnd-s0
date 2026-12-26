@@ -304,13 +304,7 @@ const TOOLS = [
   null,
   ['caret-down', 'Spoiler', 'Bagian yang bisa dibuka-tutup', () => ed.block(':::spoiler Judul', ':::', 'isi yang disembunyikan')],
   ['bolt', 'Uptier', 'Kotak Uptier skill', () => ed.block(':::spoiler Uptier (pilih satu)', ':::', '* (Tier 2) efek uptier\n* (Tier 2) efek lain')],
-  ['flare-fill', 'Upgradable', 'Penanda "Upgradable" di kanan nama skill; diklik = ke versi upgrade-nya', () => {
-    const picked = ed.selected().replace(/[*_~=+#[\]|]/g, '').trim();
-    const name = window.prompt('Nama skill versi upgrade-nya (tujuan saat diklik). Kosongkan = penanda saja.', picked && picked.length <= 60 ? `${picked} Ex` : '');
-    if (name === null) { ed.focus(); return; }
-    const to = name.replace(/[[\]|\n]/g, '').trim();
-    ed.insertMark(to ? `[[${to}|:upgradable:]]` : ':upgradable:');
-  }],
+  ['flare-fill', 'Upgradable', 'Penanda "Upgradable" di kanan nama skill; diklik = ke versi upgrade-nya', (e) => upgradePicker(e.currentTarget)],
   ['info-circle', 'Info', 'Kotak info berwarna', () => ed.block(':::info', ':::', 'catatan penting')],
   ['eye-off', 'Rahasia DM', 'Hanya DM yang melihat bagian ini', () => ed.block(':::dm', ':::', 'rahasia DM')],
   ['lock', 'Terkunci', 'Pemain melihat "???" sampai DM membuka', () => {
@@ -319,6 +313,8 @@ const TOOLS = [
     else ed.focus();
   }],
   ['table', 'Tabel', 'Sisipkan tabel (pilih ukuran)', (e) => tablePicker(e.currentTarget)],
+  null,
+  ['search', 'Cari', 'Cari & ganti (Ctrl+F)', () => ed.openSearch()],
 ];
 
 // ===== Tabel: pilih ukuran di kotak kecil (seperti Word), lalu sisipkan markdown tabel =====
@@ -357,6 +353,39 @@ function tablePicker(btn) {
 }
 document.addEventListener('mousedown', (e) => { if (tpBox && !tpBox.contains(e.target) && !e.target.closest('[aria-label^="Sisipkan tabel"]')) closeTablePicker(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tpBox) { closeTablePicker(); ed.focus(); } });
+
+// ===== Upgradable: pilih skill versi upgrade dari daftar (bukan mengetik nama) =====
+let upBox = null;
+function closeUpgradePicker() { if (upBox) { upBox.remove(); upBox = null; } }
+async function upgradePicker(btn) {
+  if (upBox) { closeUpgradePicker(); return; }
+  const chosen = ed.selected().replace(/[*_~=+#[\]|]/g, '').trim();
+  const skills = (await links()).filter((l) => /^skill/.test(l.kind));
+  if (upBox) return; // diklik lagi selagi daftar dimuat
+  const isEx = (l) => / ex( \(|$)/i.test(l.label);
+  skills.sort((a, b) => Number(isEx(b)) - Number(isEx(a))); // versi upgrade dulu
+  const guess = chosen && skills.find((l) => l.label.toLowerCase().startsWith(`${chosen.toLowerCase()} ex`));
+  const put = (mark) => { closeUpgradePicker(); ed.insertMark(mark); };
+  const input = el('input', { value: guess ? guess.label : '', placeholder: 'Cari skill versi upgrade…', maxlength: 80, 'aria-label': 'Skill versi upgrade' });
+  const apply = () => {
+    const want = input.value.trim().toLowerCase();
+    const hit = skills.find((l) => l.label.toLowerCase() === want);
+    if (!hit) { toast(want ? 'Skill itu tidak ada di daftar.' : 'Pilih skill dulu, atau tekan "Penanda saja".', 'error'); input.focus(); return; }
+    put(`[[${hit.ref}|:upgradable:]]`);
+  };
+  upBox = el('form', { class: 'we-tp we-up', onsubmit: (e) => { e.preventDefault(); apply(); } },
+    el('div', { class: 'we-tp-label' }, 'Diklik = buka skill ini'), input,
+    el('div', { class: 'we-up-row' }, el('button', { type: 'submit', class: 'primary small' }, 'Sisipkan'),
+      el('button', { type: 'button', class: 'ghost small', title: 'Tanpa tujuan klik', onclick: () => put(':upgradable:') }, 'Penanda saja')));
+  attachPicker(input, () => skills.map((l) => ({ name: l.label, desc: l.kind.replace(/^skill · /, '') })), { emptyText: 'Tidak ada skill yang cocok.' });
+  btn.parentNode.append(upBox);
+  upBox.style.left = `${Math.max(0, Math.min(btn.offsetLeft, btn.parentNode.clientWidth - upBox.offsetWidth))}px`;
+  upBox.style.top = `${btn.offsetTop + btn.offsetHeight + 4}px`;
+  if (guess) upBox.querySelector('button.primary').focus(); else input.focus();
+}
+document.addEventListener('mousedown', (e) => { if (upBox && !upBox.contains(e.target) && !e.target.closest('#toolbar button')) closeUpgradePicker(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && upBox) { closeUpgradePicker(); ed.focus(); } });
+
 function buildToolbar() {
   $('toolbar').replaceChildren(...TOOLS.map((t) => (t
     ? el('button', { type: 'button', class: `ghost small${t[1] ? '' : ' tb-icon'}`, title: t[2], 'aria-label': t[2], onmousedown: (e) => e.preventDefault(), onclick: t[3] }, ic(t[0], t[1]))
@@ -400,6 +429,18 @@ async function links() {
     linksCache = ok ? data.links : [];
   }
   return linksCache;
+}
+
+/** Saran "{{" (lore, daftar, keterangan). */
+let tokensCache = null;
+let tokensAt = 0;
+async function tokens() {
+  if (!tokensCache || Date.now() - tokensAt > 30000) { // lore baru dari tab Data ikut muncul
+    tokensAt = Date.now();
+    const { ok, data } = await api('/api/wiki-tokens');
+    tokensCache = ok ? data.tokens : [];
+  }
+  return tokensCache;
 }
 
 // ===== Simpan / bentrok =====
@@ -601,8 +642,9 @@ async function load() {
     if (!shared) { setInfo(); return; }
     ed = window.WikiEditor.create($('editor'), {
       collab: shared,
-      placeholder: 'Tulis isi halaman di sini… (ketik [[ untuk link)',
+      placeholder: 'Tulis isi halaman di sini… (ketik [[ untuk link, {{ untuk lore & data)',
       links,
+      tokens,
       onChange: () => { markPending(); schedulePreview(); checkStyleBlocks(); },
       onSave: () => toast('Isi tersimpan otomatis. "Simpan versi" mencatat seluruh wiki.'),
       onLinkOpen: (ref) => openLink(ref),
