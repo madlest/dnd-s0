@@ -395,6 +395,43 @@ function setLive(id, body, author) {
   if (b.length > 500000) throw new DefError('Isi terlalu panjang (maks. 500.000 huruf).');
   q.live.run({ id: Number(id), body: b, author: String(author || '').slice(0, 60) });
 }
+
+// ===== Draf halaman wiki (2026-12-26; sama dengan draf halaman class di classlist-source.js) =====
+// kv wiki_page_drafts = { <id>: { body, base, by, at } }, DM-ONLY. Halaman yang dihapus lalu dipulihkan (id sama) mendapat drafnya lagi.
+const kvOne = db.prepare('SELECT value FROM kv WHERE key = ?');
+const kvPut = db.prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value');
+const readDrafts = () => JSON.parse(kvOne.get('wiki_page_drafts')?.value || '{}');
+const putDraft = (id, d) => { const all = readDrafts(); if (d) all[id] = d; else delete all[id]; kvPut.run('wiki_page_drafts', JSON.stringify(all)); };
+const nowText = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
+function draftOf(id) {
+  const d = readDrafts()[id];
+  return d ? { body: d.body, by: d.by, at: d.at, stale: d.base !== (q.one.get(Number(id))?.body_md ?? '') } : null;
+}
+function startDraft(worldId, id, { author = '', body = null } = {}) {
+  const live = source(worldId, id);
+  if (live.body == null) throw new DefError('Note ini masih di HackMD. Tekan "Pindahkan ke tracker" dulu.');
+  if (readDrafts()[live.id]) throw new DefError('Halaman ini sudah punya draf.');
+  putDraft(live.id, { body: body ?? live.body, base: live.body, by: String(author).slice(0, 60), at: nowText() });
+}
+function saveDraft(id, body, { author = '' } = {}) {
+  const d = readDrafts()[id];
+  if (!d) return { error: 'Draf ini sudah tidak ada.' };
+  if (body.length > 500000) return { error: 'Isi terlalu panjang.' };
+  if (d.body !== body) putDraft(id, { ...d, body, by: String(author || d.by).slice(0, 60), at: nowText() });
+  return {};
+}
+const dropDraft = (id) => putDraft(Number(id), null);
+/** Terbitkan draf = versi baru. Yang terbit berubah sejak draf dibuat → galat code 'stale' sampai disetujui. */
+function publishDraft(worldId, id, { author = '', okStale = false } = {}) {
+  const d = draftOf(id);
+  if (!d) throw new DefError('Draf ini sudah tidak ada.');
+  if (d.stale && !okStale) throw Object.assign(new DefError('Isi yang terbit sudah berubah sejak draf ini dibuat. Kalau diterbitkan, perubahan itu tertimpa isi draf.'), { code: 'stale' });
+  const live = source(worldId, id);
+  const r = saveBody(worldId, id, { title: live.title, body: d.body, base: live.version, note: 'Draf diterbitkan' }, author);
+  dropDraft(id);
+  return r;
+}
+
 /** Ganti judul halaman tracker (editor). */
 function setTitle(worldId, id, title) {
   const r = q.one.get(Number(id));
@@ -547,5 +584,5 @@ function importLegacy(worldId, legacy) {
 module.exports = {
   setLive, setTitle,
   q, ConflictError, pageDoc, source, saveBody, history, revision, restore, freeNoteId, noteRef, noteIdFrom, list, loreList, hasPages, pagesFor, openKeys, loreByName, unlockState, setUnlocked, lockKey, noteKey,
-  save, remove, trash, untrash, importRows, saveLore, removeLore, importLore, HEADERS, LORE_HEADERS, exportRows, exportLore, importLegacy, VIS_OUT,
+  save, remove, trash, untrash, draftOf, startDraft, saveDraft, dropDraft, publishDraft, importRows, saveLore, removeLore, importLore, HEADERS, LORE_HEADERS, exportRows, exportLore, importLegacy, VIS_OUT,
 };

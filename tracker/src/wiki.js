@@ -859,7 +859,7 @@ async function page(id, viewer) {
       if (isClassListNote(meta)) {
         if (classList.owned()) Object.assign(out, { editUrl: '/wiki-edit#classlist', editLabel: 'Edit', stored: true, version: classList.version() });
         else Object.assign(out, { editUrl: meta.edit || null, editLabel: 'Edit di HackMD', canMove: true });
-      } else if (meta.stored) Object.assign(out, { editUrl: `/wiki-edit#${encodeURIComponent(meta.noteId)}`, editLabel: 'Edit', stored: true, version: meta.version, updatedBy: meta.updatedBy, updatedAt: meta.updatedAt });
+      } else if (meta.stored) Object.assign(out, { editUrl: `/wiki-edit#${encodeURIComponent(meta.noteId)}`, editLabel: wikiDb.draftOf(meta.id) ? 'Edit (draf)' : 'Edit', stored: true, version: meta.version, updatedBy: meta.updatedBy, updatedAt: meta.updatedAt });
       else Object.assign(out, { editUrl: meta.edit || null, editLabel: 'Edit di HackMD', canMove: true });
     }
     if (viewer.dm) {

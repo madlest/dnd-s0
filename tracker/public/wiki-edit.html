@@ -32,7 +32,7 @@
       </div>
     </section>
 
-    <!-- Halaman class yang punya draf: yang diedit = draf, belum terlihat pemain -->
+    <!-- Halaman yang punya draf: yang diedit = draf, belum terlihat pemain -->
     <section class="we-draft" id="draftBox" hidden>
       <p><strong>Draf</strong> — hanya DM yang bisa melihat isi ini. <span class="muted small" id="draftInfo"></span></p>
       <div class="we-draft-acts">
@@ -78,6 +78,9 @@
         <button type="submit" class="small primary">Pindahkan</button>
         <button type="button" class="small ghost" id="folderCancel">Batal</button>
       </form>
+      <label id="visField">Tampil untuk <select id="visSel" title="Terkunci: judul terlihat, isinya tidak, sampai DM membukanya. DM saja: tidak terlihat sama sekali.">
+        <option value="semua">Semua pemain</option><option value="terkunci">Terkunci (judul saja)</option><option value="dm">DM saja</option></select></label>
+      <button type="button" class="ghost small" id="pageDraft" title="Salin isi halaman ini jadi draf. Pemain tetap melihat yang sekarang sampai drafnya diterbitkan."><i data-ic="pencil"></i> Buat draf</button>
       <button type="button" class="ghost small" id="pageDel" title="Masih bisa dipulihkan dari Perawatan wiki"><i data-ic="trash"></i> Hapus halaman</button>
     </div>
 

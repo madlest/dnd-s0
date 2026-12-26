@@ -700,7 +700,6 @@ function initClassBar() {
   $('groupField').hidden = $('classDel').hidden = $('roleField').hidden = rules;
   if (!rules) drawRoles();
   $('classNote').hidden = !rules;
-  initDraft(rules);
   $('classBar').hidden = false;
   if (!rules) $('title').title = 'Nama class // julukan (klik untuk mengubah)';
 }
@@ -713,22 +712,23 @@ function reloadWith(message) {
   location.reload();
 }
 try { const m = sessionStorage.getItem('wikiEdit.toast'); if (m) { sessionStorage.removeItem('wikiEdit.toast'); setTimeout(() => toast(m), 300); } } catch { /* abaikan */ }
-function initDraft(rules) {
+function initDraft() {
+  const rules = doc.kind === 'classrules';
   const d = doc.draft;
   $('draftBox').hidden = !d;
-  $('draftStart').hidden = !!d;
+  $('draftStart').hidden = $('pageDraft').hidden = !!d || !doc.stored;
   if (!d) return;
-  $('draftInfo').textContent = `Terakhir diubah ${d.by || 'DM'}, ${when(d.at)}.${rules ? '' : ' Nama, Grup, dan Kategori tetap langsung berlaku.'}${d.stale ? ' Isi yang terbit sudah berubah sejak draf ini dibuat.' : ''}`;
-  $('draftLive').href = rules ? '/wiki#class' : `/wiki#class-${doc.slug}`;
+  $('draftInfo').textContent = `Terakhir diubah ${d.by || 'DM'}, ${when(d.at)}.${rules ? '' : isClass() ? ' Nama, Grup, dan Kategori tetap langsung berlaku.' : ' Judul, Folder, dan Tampil untuk tetap langsung berlaku.'}${d.stale ? ' Isi yang terbit sudah berubah sejak draf ini dibuat.' : ''}`;
+  $('draftLive').href = rules ? '/wiki#class' : isClass() ? `/wiki#class-${doc.slug}` : `/wiki#${encodeURIComponent(doc.id)}`;
 }
 async function draftAction(action, extra = {}) {
-  const { ok, data } = await api('/api/class-draft', { id: pageId, action, ...extra });
+  const { ok, data } = await api('/api/wiki-draft', { id: pageId, action, ...extra });
   if (ok) { pending = false; reloadWith({ start: 'Draf dibuat. Pemain tetap melihat isi yang terbit.', publish: 'Draf diterbitkan.', drop: 'Draf dibuang.' }[action]); return; }
   if (data.code === 'stale' && window.confirm(`${data.error}\n\nTetap terbitkan?`)) { draftAction(action, { ...extra, okStale: true }); return; }
   if (data.code === 'drop' && window.confirm(`${data.error.replace(/ Kalau memang disengaja.*$/, '')}\n\nMemang disengaja? Tetap terbitkan?`)) { draftAction(action, { ...extra, force: true }); return; }
   if (!data.code) toast(data.error || 'Gagal.', 'error');
 }
-$('draftStart').addEventListener('click', () => draftAction('start'));
+for (const id of ['draftStart', 'pageDraft']) $(id).addEventListener('click', () => draftAction('start'));
 $('draftPublish').addEventListener('click', () => draftAction('publish'));
 
 /** Kategori class: tombol nyala/mati, langsung tersimpan (boleh lebih dari satu). */
@@ -795,6 +795,12 @@ $('folderSel').addEventListener('change', (e) => {
 });
 $('folderNew').addEventListener('submit', (e) => { e.preventDefault(); if ($('folderName').value.trim()) moveFolder($('folderName').value); });
 $('folderCancel').addEventListener('click', drawFolders);
+$('visSel').addEventListener('change', async (e) => {
+  const { ok, data } = await api('/api/wiki-visibility', { id: pageId, visibility: e.target.value });
+  if (!ok) { toast(data.error || 'Gagal.', 'error'); e.target.value = doc.visibility; return; }
+  doc.visibility = data.visibility;
+  toast({ semua: 'Halaman ini sekarang terlihat semua pemain.', terkunci: 'Terkunci: pemain hanya melihat judulnya.', dm: 'Sekarang hanya DM yang bisa melihat halaman ini.' }[data.visibility]);
+});
 let removing = false;
 armDelete($('pageDel'), 'Hapus halaman', async () => {
   removing = true;
@@ -819,7 +825,8 @@ async function load() {
   $('title').disabled = !data.stored || data.kind === 'classlist' || data.kind === 'classrules';
   if (isClass()) initClassBar();
   $('pageBar').hidden = !!data.kind; // class & Class Lists punya barisnya sendiri
-  if (!data.kind) drawFolders();
+  if (!data.kind) { drawFolders(); $('visSel').value = data.visibility; }
+  initDraft();
   if (data.kind === 'classlist' && data.stored) { location.replace('/wiki#class'); return; } // sudah dipecah: edit di halaman class masing-masing
   if (data.kind === 'classlist') {
     $('moveText').textContent = 'Class Lists masih dibaca dari HackMD (tiap 30 menit). Pindahkan sekali ke tracker supaya class & skill diedit di sini: '

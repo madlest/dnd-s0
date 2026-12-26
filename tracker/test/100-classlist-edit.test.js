@@ -128,7 +128,7 @@ module.exports = async (t) => {
     check('versi wiki: lihat & kembalikan satu class', see.body.includes('Akar (3 MP)') && !see.body.includes('Pukul Baru') && rb.ok && await waitState(() => dm.last().rules.skills.find((x) => x.name === 'Akar')?.mp === 3), JSON.stringify([see.error, rb]));
     check('riwayat class memuat isi class itu saja', await (async () => { const h = await req(`/api/wiki-history/${nw.id}`, dmC); const r = await req(`/api/wiki-history/${nw.id}/${h.versions[0].version}`, dmC); return r.body.includes('Akar') && !r.body.includes('Pukul Baru'); })());
     // Draf: hanya DM; yang terbit berubah saat diterbitkan
-    const dr = (action, x = {}, c = dmC) => req('/api/class-draft', c, { id: nw.id, action, ...x });
+    const dr = (action, x = {}, c = dmC) => req('/api/wiki-draft', c, { id: nw.id, action, ...x });
     const live0 = (await req(`/api/wiki-src/${nw.id}`, dmC)).body;
     check('draf: pemain ditolak', (await dr('start', {}, k1C)).status === 403);
     check('draf dibuat dari isi terbit; dua kali ditolak', (await dr('start')).ok && !!(await dr('start')).error && (await req(`/api/wiki-src/${nw.id}`, dmC)).draft && (await req(`/api/wiki-src/${nw.id}`, dmC)).body === live0);

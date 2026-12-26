@@ -14,8 +14,9 @@
 //   POST /api/wiki-remove             { id }                      → hapus halaman (masuk GET /api/wiki-trash; POST /api/wiki-untrash { tid } = pulihkan)
 //   POST /api/wiki-title              { id, title }               → ganti judul halaman tracker
 //   id "class:<Nama|c3|aturan>" = halaman satu class / aturan umum (class-docs.js); POST /api/class-new { title, group },
-//        /api/class-group { id, group }, /api/class-roles { id, roles: ['DPS', …] }, /api/class-remove { id },
-//        /api/class-draft { id, action: 'start'|'publish'|'drop', okStale?, force?, body? } = draf halaman class (hanya DM sampai diterbitkan)
+//        /api/class-group { id, group }, /api/class-roles { id, roles: ['DPS', …] }, /api/class-remove { id }
+//   POST /api/wiki-draft              { id, action: 'start'|'publish'|'drop', okStale?, force?, body? } = draf halaman class / wiki (hanya DM sampai diterbitkan)
+//   POST /api/wiki-visibility         { id, visibility: 'semua'|'terkunci'|'dm' }
 //   POST /api/collab-apply            { id }                      → Class Lists: terapkan isi editor walau skill turun drastis ("Saya yakin")
 //   POST /api/wiki-snapshot           { name }                    → "Simpan versi" seluruh wiki;  GET /api/wiki-snapshots[?id=halaman]
 //   GET  /api/wiki-snapshot/:sid/:id  isi satu halaman di versi itu;  POST /api/wiki-snapshot-restore { sid, id? } (tanpa id = semua)
@@ -143,7 +144,8 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     }
     const p = pageOf(viewer, req.params.id);
     const src = wikiDb.source(viewer.worldId, p.id);
-    res.json({ me: author, id: p.noteId, title: src.title, body: src.body ?? '', stored: src.stored, version: src.version,
+    const draft = wikiDb.draftOf(p.id);
+    res.json({ draft: draft && { by: draft.by, at: draft.at, stale: draft.stale }, me: author, id: p.noteId, title: src.title, body: draft ? draft.body : src.body ?? '', stored: src.stored, version: src.version,
       folders: foldersOf(viewer), folder: src.folder, visibility: src.visibility, campaign: src.campaign || null, updatedBy: src.updatedBy, updatedAt: src.updatedAt, hackmd: src.links[0] || null });
   }));
 
@@ -274,6 +276,7 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     if (clOf(viewer, id)) throw new DefError('Class Lists sekarang diedit per class: buka halaman class-nya, lalu Edit.');
     const p = pageOf(viewer, id);
     if (!p.stored) throw new DefError('Note ini masih di HackMD. Tekan "Pindahkan ke tracker" dulu.');
+    if (wikiDb.draftOf(p.id)) return { key: `${wikiDb.pageDoc(p.id)}:draf`, adapter: { text: () => wikiDb.draftOf(p.id)?.body ?? '', publish: (t, by) => wikiDb.saveDraft(p.id, t, { author: by }) } };
     return { key: wikiDb.pageDoc(p.id), adapter: { text: () => wikiDb.source(viewer.worldId, p.id).body ?? '', publish: (t, by) => wikiDb.setLive(p.id, t, by) } };
   }
   collabDocRef = collabDoc;
@@ -315,27 +318,34 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     res.json({ ok: true, group });
     changed(viewer.worldId);
   }));
-  app.post('/api/class-draft', route((req, res, { viewer, author }) => {
+  // Draf: halaman class / Aturan umum (classlist-source) dan halaman wiki biasa (wiki-db). Isinya hanya dilihat DM sampai diterbitkan.
+  function draftOps(viewer, id) {
+    const k = classDocOf(viewer, id);
+    if (k) {
+      const { cl } = k; const did = k.doc.id; const live = cl.docRoom(did);
+      return { live, room: `${live}:draf`, start: (o) => cl.startDraft(did, o), publish: (o) => cl.publishDraft(did, o), drop: () => cl.dropDraft(did) };
+    }
+    const p = pageOf(viewer, id); const w = viewer.worldId; const live = wikiDb.pageDoc(p.id);
+    return { live, room: `${live}:draf`, start: (o) => wikiDb.startDraft(w, p.id, o), publish: (o) => wikiDb.publishDraft(w, p.id, o), drop: () => wikiDb.dropDraft(p.id) };
+  }
+  app.post('/api/wiki-draft', big, route((req, res, { viewer, author }) => {
     const b = req.body || {};
-    const k = classDocOf(viewer, b.id);
-    if (!k) throw new DefError('Draf hanya untuk halaman class.');
-    const { cl } = k; const { id } = k.doc;
-    const [live, draft] = [cl.docRoom(id), draftRoom(cl, id)];
+    const d = draftOps(viewer, b.id);
     try {
       if (b.action === 'start') {
-        collab.flush(live); // ketikan terakhir terbit dulu, lalu disalin
-        cl.startDraft(id, { author, body: typeof b.body === 'string' ? b.body.slice(0, 100000) : null });
-        collab.close(live, `${author} membuat draf halaman ini.`, { reload: true });
+        collab.flush(d.live); // ketikan terakhir terbit dulu, lalu disalin
+        d.start({ author, body: typeof b.body === 'string' ? b.body.slice(0, 100000) : null });
+        collab.close(d.live, `${author} membuat draf halaman ini.`, { reload: true });
       } else if (b.action === 'publish') {
-        collab.flush(draft);
-        cl.publishDraft(id, { author, okStale: !!b.okStale, force: !!b.force });
-        collab.close(draft, `Draf diterbitkan oleh ${author}.`, { reload: true });
+        collab.flush(d.room);
+        d.publish({ author, okStale: !!b.okStale, force: !!b.force });
+        collab.close(d.room, `Draf diterbitkan oleh ${author}.`, { reload: true });
       } else if (b.action === 'drop') {
-        cl.dropDraft(id);
-        collab.close(draft, `Draf dibuang oleh ${author}.`, { reload: true });
+        d.drop();
+        collab.close(d.room, `Draf dibuang oleh ${author}.`, { reload: true });
       } else throw new DefError('Aksi draf tidak dikenal.');
     } catch (err) {
-      if (err instanceof ClassListError) return res.status(400).json({ error: err.message, code: err.code });
+      if (err instanceof ClassListError || err.code === 'stale') return res.status(400).json({ error: err.message, code: err.code });
       throw err;
     }
     res.json({ ok: true });
@@ -566,11 +576,21 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     res.json({ ok: true, folder: wikiDb.source(viewer.worldId, p.id).folder, folders: foldersOf(viewer) });
     changed(viewer.worldId);
   }));
+  app.post('/api/wiki-visibility', route((req, res, { viewer }) => {
+    const b = req.body || {};
+    const p = pageOf(viewer, b.id);
+    if (!['semua', 'terkunci', 'dm'].includes(b.visibility)) throw new DefError('Pilih: semua, terkunci, atau dm.');
+    wikiDb.save(viewer.worldId, { visibility: b.visibility }, p.id);
+    res.json({ ok: true, visibility: b.visibility });
+    changed(viewer.worldId);
+  }));
   app.post('/api/wiki-remove', route((req, res, { viewer, author }) => {
     const p = pageOf(viewer, (req.body || {}).id);
     const key = wikiDb.pageDoc(p.id);
     collab.flush(key); // ketikan terakhir ikut tersimpan di "Baru dihapus"
+    collab.flush(`${key}:draf`);
     const title = wikiDb.remove(viewer.worldId, p.id, author);
+    collab.close(`${key}:draf`, `Halaman ini dihapus oleh ${author}.`);
     collab.close(key, `Halaman ini dihapus oleh ${author}.`);
     res.json({ ok: true, title });
     changed(viewer.worldId);

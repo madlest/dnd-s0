@@ -26,6 +26,24 @@ module.exports = async (t) => {
   check('dipulihkan: alamat, isi, folder, versi, riwayat sama', back.id === nw.id && s.body === 'Isi penting' && s.folder === 'Uji Folder/Dalam' && s.version === version && (await req(`/api/wiki-history/${nw.id}`, dmC)).versions.length === 1, JSON.stringify([back, s]));
   check('tidak bisa dipulihkan dua kali', (await req('/api/wiki-untrash', dmC, { tid: it.tid })).status === 400);
 
+  // Draf halaman biasa & Tampil untuk
+  const dr = (action, x = {}, c = dmC) => req('/api/wiki-draft', c, { id: nw.id, action, ...x });
+  const seen = async (c) => JSON.stringify([await req(`/api/wiki/${nw.id}`, c), await req('/api/wiki-index', c)]);
+  check('draf halaman: pemain ditolak', (await dr('start', {}, k1C)).status === 403);
+  await dr('start', { body: 'Isi draf-rahasia' });
+  check('draf halaman: editor = draf, pemain tetap melihat yang terbit', (await src()).body === 'Isi draf-rahasia' && !(await seen(k1C)).includes('draf') && (await seen(k1C)).includes('Isi penting') && (await req(`/api/wiki/${nw.id}`, dmC)).editLabel === 'Edit (draf)');
+  await req('/api/wiki-remove', dmC, { id: nw.id });
+  await req('/api/wiki-untrash', dmC, { tid: (await req('/api/wiki-trash', dmC)).items[0].tid });
+  check('draf ikut kembali saat halaman dipulihkan', (await src()).body === 'Isi draf-rahasia' && !!(await src()).draft);
+  await req('/api/wiki-save', dmC, { id: nw.id, title: 'Hapus Uji', body: 'Isi penting baru', base: (await src()).version });
+  check('draf halaman: yang terbit berubah → minta persetujuan', (await dr('publish')).code === 'stale');
+  check('draf halaman diterbitkan', (await dr('publish', { okStale: true })).ok && !(await src()).draft && (await seen(k1C)).includes('Isi draf-rahasia'));
+  check('tidak ada draf → terbitkan ditolak', (await dr('publish')).status === 400);
+  const vis = (visibility, c = dmC) => req('/api/wiki-visibility', c, { id: nw.id, visibility });
+  check('Tampil untuk: DM saja → hilang dari pemain; pemain & nilai ngawur ditolak', (await vis('dm')).ok && !(await seen(k1C)).includes('Isi draf-rahasia') && (await src()).visibility === 'dm' && (await vis('semua', k1C)).status === 403 && (await vis('x')).status === 400);
+  await vis('semua');
+  await req('/api/wiki-save', dmC, { id: nw.id, title: 'Hapus Uji', body: 'Isi penting', base: (await src()).version });
+
   await req('/api/wiki-remove', dmC, { id: nw.id });
   const twin = await req('/api/wiki-new', dmC, { title: 'Hapus Uji' });
   const b2 = await req('/api/wiki-untrash', dmC, { tid: (await req('/api/wiki-trash', dmC)).items.find((x) => x.title === 'Hapus Uji').tid });
