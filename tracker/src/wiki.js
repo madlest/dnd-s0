@@ -30,7 +30,7 @@ const wikiDb = require('./wiki-db');
 const wikiData = require('./wiki-data');
 const skills = require('./skills');
 const { isSpoilerHead, isUpgradeHead } = require('./spoiler-head');
-const { readSkillTitle } = require('./classlist');
+const { readSkillTitle, plain: mdPlain } = require('./classlist');
 const { outline } = require('./unlockable');
 
 // html: false → HTML mentah di catatan tidak dijalankan (aman). breaks: true seperti HackMD.
@@ -226,10 +226,37 @@ function wikiLinkTokens(line, nonce, out) {
 }
 
 const LINK_KINDS = { halaman: 'halaman', page: 'halaman', note: 'halaman', catatan: 'halaman', status: 'status', skill: 'skill', item: 'item',
-  class: 'class', bestiary: 'bestiary', musuh: 'bestiary', karakter: 'karakter', char: 'karakter' };
+  class: 'class', bestiary: 'bestiary', musuh: 'bestiary', karakter: 'karakter', char: 'karakter', istilah: 'istilah' };
 const norm = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
 // Urutan kalau jenis tidak ditulis: halaman dulu, lalu data.
-const KIND_ORDER = ['halaman', 'status', 'skill', 'item', 'class', 'bestiary', 'karakter'];
+const KIND_ORDER = ['halaman', 'status', 'skill', 'item', 'class', 'bestiary', 'karakter', 'istilah'];
+
+/**
+ * Istilah (Bonus Action, Dodge, …) = judul "## Nama" di halaman tracker yang judulnya memuat "Istilah" → [[Bonus Action]];
+ * keterangan saat disorot = paragraf pertamanya. Isi blok ::: (DM, terkunci, spoiler), kode, dan komentar tidak dibaca.
+ */
+function termTargets(pages, worldId) {
+  const out = [];
+  for (const p of pages) {
+    if (!/\bistilah\b/i.test(p.title) || p.visibility !== 'semua') continue;
+    const body = wikiDb.source(worldId, p.id).body;
+    if (!body) continue;
+    let depth = 0; let fence = false; let cur = null;
+    for (const line of body.replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/)) {
+      if (/^\s*(```|~~~)/.test(line)) { fence = !fence; continue; }
+      if (fence) continue;
+      if (/^\s*:::\s*\S/.test(line)) { depth++; continue; }
+      if (/^\s*:::\s*$/.test(line)) { depth = Math.max(0, depth - 1); continue; }
+      if (depth) continue;
+      const h = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+      if (h) {
+        cur = h[1].length === 2 && !/[[\]|{}]/.test(h[2]) ? { kind: 'istilah', name: mdPlain(h[2]), href: `${encodeURIComponent(p.noteId)}/${encodeURIComponent(hackmdSlug(h[2]))}`, cls: 'stl st-term', tip: '' } : null;
+        if (cur) { cur.tip = cur.name; out.push(cur); }
+      } else if (cur && line.trim() && !/^\s*(\{\{|\||-{3,})/.test(line)) { cur.tip += `\n${mdPlain(line)}`; cur = null; }
+    }
+  }
+  return out;
+}
 
 /** Semua tujuan link yang boleh dilihat penonton ini: { kind, name, href (tanpa /wiki#), detail?, cls?, tip? }. */
 function linkTargets(viewer) {
@@ -240,6 +267,8 @@ function linkTargets(viewer) {
     else out.push({ kind: 'halaman', name: p.title, href: encodeURIComponent(p.noteId) });
   }
   try { out.push(...wikiData.targets(viewer, chars)); } catch (err) { console.warn('[wiki] tujuan link data tidak terbaca:', err.message); }
+  const known = new Set(out.map((t) => norm(t.name)));
+  out.push(...termTargets(pages, viewer.worldId).filter((t) => !known.has(norm(t.name))));
   return out;
 }
 

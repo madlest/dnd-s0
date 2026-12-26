@@ -40,6 +40,7 @@ function plain(s) {
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(UPGRADABLE, '')
+    .replace(/\[\[([^\]\n|]+)(?:\|([^\]\n]*))?\]\]/g, (all, ref, label) => (label || ref.replace(/^[a-z]+\s*:\s*/i, '').replace(/^(?:[^#]*#)(?=.)/, '')).trim()) // [[status:Stun]] → Stun, [[Mark|Marked]] → Marked
     .replace(/==/g, '') // tanda sorotan (bisa membungkus tebal/miring, jadi dibuang saja)
     .replace(/(\*\*|__)(.+?)\1/g, '$2')
     .replace(/(\*|_)(.+?)\1/g, '$2')

@@ -1538,7 +1538,7 @@ button.wallet-chip, button.chip-btn { cursor: pointer; min-height: 0; }
 .we-preview-tools label.check { min-height: 0; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; }
 @media (max-width: 900px) { .we-preview-tools label.check { display: none; } } /* HP: satu pane terlihat, tidak perlu sinkron */
 .we-preview-head .section-title { margin: 4px 0; }
-.wiki-content a.wl { text-decoration: underline; text-underline-offset: 3px; }
+.wiki-content a.wl:not(.stl) { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 900px) {
   .we-tabs { display: flex; }
   .we-tabs button { flex: 1; }
