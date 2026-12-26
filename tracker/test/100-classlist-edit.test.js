@@ -46,7 +46,7 @@ module.exports = async (t) => {
   const s1 = await req('/api/wiki-src/classlist', dmC);
   check('isi pindahan: bagian Extra Skill format lama (tidak terbaca) dibuang, judul jadi Base Skills', s1.stored && s1.version >= 1 && s1.body.includes('Pukul Baru') && !/Extra Skill|Jurus Rahasia/.test(s1.body) && s1.body.includes('### Base Skills') && !s1.body.includes('### Skills'));
   check('state DM: owner tracker', await waitState(() => dm.last().classlist.owner === 'tracker'));
-  check('wiki class: Edit → editor tracker di class itu', (await req('/api/wiki/class-warrior', dmC)).editUrl === '/wiki-edit#classlist/Warrior');
+  check('wiki class: Edit → editor tracker di class itu', (await req('/api/wiki/class-warrior', dmC)).editUrl === '/wiki-edit#class:Warrior');
   check('pindah lagi ditolak', (await req('/api/wiki-move', dmC, { id: 'classlist' })).status === 400);
   await put(NOTE.replace('Pukul Baru (7 MP)', 'Pukul Baru (99 MP)'));
   await dm.emit2('refreshSources', {});
@@ -81,36 +81,88 @@ module.exports = async (t) => {
   const rs = await req('/api/wiki-restore', dmC, { id: 'classlist', version: v + 1, base: v + 2 });
   check('kembalikan versi → skill kembali', rs.ok && await waitState(() => dm.last().rules.skills.some((s) => s.name === 'Sapu Editor')));
 
-  // ===== Edit per class: satu dokumen, editor hanya membuka bagian class itu (class-sections.js) =====
+  // ===== Satu dokumen per class (class-docs.js); Class Lists dirakit dari semuanya =====
   {
-    const { classSections, classSection } = require('../public/class-sections');
-    const src = '---\ntitle: x\n---\n# Aturan\nUmum\n\n# Melee\n## Warrior // Petarung\n### Stats\nisi\n```\n## Bukan class\n```\n<!--\n## Tersembunyi\n-->\n## **Monk**\nb\n\n# Ranged\n## Archer\nc';
-    const secs = classSections(src);
-    check('bagian: aturan umum + tiap class', secs.map((s) => `${s.group}:${s.name}`).join() === ':Aturan umum,Melee:Warrior,Melee:Monk,Ranged:Archer', JSON.stringify(secs));
-    check('bagian tidak tumpang tindih & utuh', secs.every((s, i) => !i || s.from > secs[i - 1].to) && src.slice(secs[1].from, secs[1].to).startsWith('## Warrior') && !src.slice(secs[1].from, secs[1].to).includes('Monk') && src.slice(secs[3].from, secs[3].to) === '## Archer\nc');
-    check('class yang tidak ada', classSection(src, 'Bukan class') === null && classSection(src, 'warrior').name === 'Warrior');
-    const body = `Umum\n\n${(await req('/api/wiki-src/classlist', dmC)).body}\n## Pemanah Uji\n### Stats\n| HP | 10/10 |\n### Base Skills\n#### Cantrip 1: Aneh (x MP)\nIsi.\n`;
-    const w = classSection(body, 'Warrior');
-    const one = await req('/api/wiki-preview', dmC, { id: 'classlist', body, section: w });
-    check('pratinjau satu class: hanya class itu + jumlahnya', one.html.includes('Warrior') && !one.html.includes('Pemanah Uji') && one.parse.section && one.parse.found && one.parse.counts.classes === 1 && !one.parse.warnings.some((x) => /Pemanah|Aneh/.test(x)), JSON.stringify(one.parse));
-    const u = classSection(body, 'Pemanah Uji');
-    const two = await req('/api/wiki-preview', dmC, { id: 'classlist', body, section: u });
-    check('peringatan class itu, nomor baris dari awal bagian', two.parse.warnings.some((x) => /^baris 5: Pemanah Uji/.test(x)), JSON.stringify(two.parse));
+    const cd = require('../src/class-docs');
+    const src = '# Judul\nUmum\n\n## Melee\n- [A](#A)\n\n# Melee\n\nCatatan grup\n## Warrior // Petarung\n### Stats\nisi\n```\n## Bukan class\n```\n<!--\n## Tersembunyi\n-->\n\n---\n## **Monk**\nb\n\n# Ranged\n## Archer\nc\n';
+    const d = cd.split(src);
+    check('pecah: aturan umum + satu dokumen per class', d.map((x) => `${x.id}:${x.group}:${x.title}`).join() === 'aturan::Aturan umum,c1:Melee:Warrior // Petarung,c2:Melee:**Monk**,c3:Ranged:Archer', JSON.stringify(d));
+    check('isi utuh, pemisah & daftar link lama dibuang, catatan grup tidak hilang', d[1].body.endsWith('-->') && d[1].body.includes('## Bukan class') && d[0].body.includes('Catatan grup') && !d[0].body.includes('[A]') && d[3].body === 'c', JSON.stringify(d));
+    const made = cd.compose(d);
+    check('rakit → pecah lagi = sama (id tetap)', JSON.stringify(cd.split(made.text, d)) === JSON.stringify(d) && cd.compose(cd.split(made.text, d)).text === made.text);
+    check('judul besar di dalam class ditolak', /terlalu besar/.test(cd.problem({ id: 'c1', body: 'x\n## Druid' })) && !cd.problem(d[1]) && /Melee/.test(cd.problem({ id: 'aturan', body: '# Melee' })));
+
+    const w = await req('/api/wiki-src/class:Warrior', dmC);
+    check('sumber halaman class: hanya isi class itu', w.kind === 'class' && w.title === 'Warrior // Petarung' && w.group === 'Melee' && w.body.startsWith('### Stats') && !/^##? /m.test(w.body) && w.docs.length === 2 && /^class:c\d+$/.test(w.id), JSON.stringify(w));
+    check('pemain tidak bisa membuka / membuat / menghapus', (await req('/api/wiki-src/class:Warrior', k1C)).status === 403 && (await req('/api/class-new', k1C, { title: 'X', group: 'Melee' })).status === 403 && (await req('/api/class-remove', k1C, { id: w.id })).status === 403);
     const idx = await req('/api/wiki/class', dmC);
-    check('halaman Class: Edit = aturan umum, tiap kartu punya Edit sendiri', idx.editUrl === '/wiki-edit#classlist/~aturan' && idx.html.includes('href="/wiki-edit#classlist/Warrior"'), idx.editUrl);
-    check('pemain tidak melihat tombol Edit class', !(await req('/api/wiki/class', k1C)).html.includes('wiki-edit'));
+    check('halaman Class: Edit = aturan umum, tiap kartu punya Edit, ada Class baru', idx.editUrl === '/wiki-edit#class:aturan' && idx.html.includes('href="/wiki-edit#class:Warrior"') && idx.html.includes('data-new-class'), idx.editUrl);
+    check('pemain tidak melihat tombol Edit / Class baru', !/wiki-edit|data-new-class/.test((await req('/api/wiki/class', k1C)).html));
+
+    const nw = await req('/api/class-new', dmC, { title: 'Druid Uji // Penjaga', group: 'Extra' });
+    check('class baru langsung ada (dengan tabel Stats contoh)', nw.ok && await waitState(() => !!dm.last().rules.classes['Druid Uji']), JSON.stringify(nw));
+    check('nama kembar ditolak', (await req('/api/class-new', dmC, { title: 'druid uji', group: 'Melee' })).status === 400);
+    const s = await req(`/api/wiki-src/${nw.id}`, dmC);
+    const isi = `${s.body}\n### Base Skills\n#### Cantrip 1: Akar (3 MP)\nAkar.\n#### Cantrip 2: Aneh (x MP)\nIsi.\n`;
+    const pv1 = await req('/api/wiki-preview', dmC, { id: nw.id, body: isi });
+    const line = isi.split('\n').findIndex((l) => /Aneh/.test(l)) + 1;
+    check('pratinjau: hanya class itu, nomor baris = baris di halamannya', pv1.parse.counts.skills === 1 && pv1.parse.warnings.length === 1 && pv1.parse.warnings[0].startsWith(`baris ${line}: Druid Uji`) && !pv1.html.includes('Pukul Baru') && pv1.html.includes('Akar'), JSON.stringify([line, pv1.parse]));
+    const other = (await req('/api/wiki-src/class:Warrior', dmC)).body;
+    const nSkill = dm.last().rules.skills.length;
+    const same = await req('/api/wiki-preview', dmC, { id: 'class:Warrior', body: other });
+    check('pratinjau = halaman class-nya persis', same.html === (await req('/api/wiki/class-warrior', dmC)).html && same.html.includes('ent-skill'), same.html.slice(0, 300));
+    const draft = await req('/api/wiki-preview', dmC, { id: 'class:Warrior', body: other.replace('Sapu Editor', 'Sapu Coba') });
+    check('pratinjau tidak menyimpan apa pun', draft.html.includes('Sapu Coba') && !(await req('/api/wiki/class-warrior', dmC)).html.includes('Sapu Coba') && dm.last().rules.skills.length === nSkill && !dm.last().rules.skills.some((x) => x.name === 'Sapu Coba'));
+    const half = await req('/api/wiki-preview', dmC, { id: 'class:Warrior', body: 'Baru mulai' });
+    check('pratinjau selagi Stats belum lengkap: teks biasa + pesan', /Stats/.test(half.parse.error) && half.html.includes('Baru mulai'), JSON.stringify(half.parse));
+    const ru = await req('/api/wiki-preview', dmC, { id: 'class:aturan', body: '# Class Lists\n\n## Kapasitas Coba\nIsi' });
+    check('pratinjau Aturan umum = kotak aturan di halaman Class', ru.html.includes('ent-rules') && ru.html.includes('Kapasitas Coba') && !/<h1/.test(ru.html), ru.html);
+    const sd = await req('/api/wiki-save', dmC, { id: nw.id, body: isi.replace(/#### Cantrip 2[\s\S]*/, ''), base: s.version });
+    check('simpan satu class: skillnya berlaku, class lain tidak berubah', sd.ok && await waitState(() => dm.last().rules.skills.some((x) => x.name === 'Akar')) && (await req('/api/wiki-src/class:Warrior', dmC)).body === other, JSON.stringify(sd));
+    check('tabel Stats rusak ditolak (class tidak hilang)', /Stats/.test((await req('/api/wiki-save', dmC, { id: nw.id, body: 'kosong', force: true })).error || '') && !!dm.last().rules.classes['Druid Uji']);
+    await req('/api/wiki-snapshot', dmC, { name: 'Uji class' });
+    const sid = (await req('/api/wiki-snapshots', dmC)).versions[0].id;
+    await req('/api/wiki-save', dmC, { id: nw.id, body: sd.ok ? isi.replace(/#### Cantrip 2[\s\S]*/, '').replace('Akar (3 MP)', 'Akar (8 MP)') : '' });
+    const see = await req(`/api/wiki-snapshot/${sid}/${nw.id}`, dmC);
+    const rb = await req('/api/wiki-snapshot-restore', dmC, { sid, id: nw.id });
+    check('versi wiki: lihat & kembalikan satu class', see.body.includes('Akar (3 MP)') && !see.body.includes('Pukul Baru') && rb.ok && await waitState(() => dm.last().rules.skills.find((x) => x.name === 'Akar')?.mp === 3), JSON.stringify([see.error, rb]));
+    check('riwayat class memuat isi class itu saja', await (async () => { const h = await req(`/api/wiki-history/${nw.id}`, dmC); const r = await req(`/api/wiki-history/${nw.id}/${h.versions[0].version}`, dmC); return r.body.includes('Akar') && !r.body.includes('Pukul Baru'); })());
+    const mvg = await req('/api/class-group', dmC, { id: nw.id, group: 'ranged' });
+    check('pindah grup', mvg.group === 'Ranged' && await waitState(() => dm.last().rules.classes['Druid Uji']?.group === 'Ranged'), JSON.stringify(mvg));
+    const rn = await req('/api/wiki-title', dmC, { id: nw.id, title: 'Druid Baru // Hutan' });
+    check('ganti nama class yang belum dipakai; id tetap', rn.title === 'Druid Baru // Hutan' && (await req(`/api/wiki-src/${nw.id}`, dmC)).name === 'Druid Baru', JSON.stringify(rn));
+    const no = await req('/api/wiki-title', dmC, { id: 'class:Warrior', title: 'Prajurit // Petarung' });
+    check('nama class yang dipakai karakter tidak bisa diganti, julukannya bisa', no.status === 400 && /dipakai/.test(no.error) && (await req('/api/wiki-title', dmC, { id: 'class:Warrior', title: 'Warrior // Jagoan' })).ok && (await req('/api/wiki-title', dmC, { id: 'class:Warrior', title: 'Warrior // Petarung' })).ok, JSON.stringify(no));
+    check('class yang dipakai karakter tidak bisa dihapus', /masih dipakai/.test((await req('/api/class-remove', dmC, { id: 'class:Warrior' })).error || ''));
+    check('hapus class', (await req('/api/class-remove', dmC, { id: nw.id })).ok && await waitState(() => !dm.last().rules.classes['Druid Baru']));
+    const again = await req('/api/class-new', dmC, { title: 'Druid Baru // Hutan', group: 'Extra' });
+    check('dibuat lagi → isinya kembali dari riwayat, id baru', again.ok && again.id !== nw.id && (await req(`/api/wiki-src/${again.id}`, dmC)).body.includes('Akar'), JSON.stringify(again));
+    await req('/api/class-remove', dmC, { id: again.id });
+
+    // Dua class dibuka bersamaan: ketikan yang belum terbit di satu class tidak tertimpa saat class lain disimpan.
+    const { editor: open, wait: w8 } = require('./collab-client');
+    const rules = await open(BASE, dmC, 'class:aturan');
+    rules.set('## Aturan ketikan\n\n# Melee\n'); // ditahan
+    check('Aturan umum: judul grup ditahan', await w8(() => rules.saved.some((x) => /Melee/.test(x.error || ''))), JSON.stringify(rules.saved));
+    const cur = await req('/api/wiki-src/class:Warrior', dmC);
+    await req('/api/wiki-save', dmC, { id: 'class:Warrior', body: cur.body.replace('Sapu.', 'Sapu bersih.') });
+    check('ketikan di dokumen lain tidak hilang', rules.text.toString().includes('# Melee'));
+    rules.set('## Aturan ketikan\nIsi aturan');
+    check('Aturan umum terbit di halaman Class', await w8(() => rules.saved.some((x) => !x.error)) && /Aturan ketikan/.test((await req('/api/wiki/class', k1C)).html));
+    rules.close();
+    check('Class Lists utuh tidak lagi bisa dibuka di editor', /per class/.test((await open(BASE, dmC, 'classlist')).joined.error || ''));
   }
 
   // ===== Kolaborasi realtime (Yjs): ketikan langsung diterapkan; skill turun drastis ditahan; "Saya yakin" =====
   const { editor, wait } = require('./collab-client');
-  const ce = await editor(BASE, dmC, 'classlist');
-  check('Class Lists dibuka di editor bersama', ce.joined && ce.joined.ok && ce.text.toString().includes('Sapu Editor'), JSON.stringify(ce.joined && ce.joined.error));
+  const ce = await editor(BASE, dmC, 'class:Warrior');
+  check('halaman class dibuka di editor bersama', ce.joined && ce.joined.ok && ce.text.toString().includes('Sapu Editor'), JSON.stringify(ce.joined && ce.joined.error));
   ce.set(ce.text.toString().replace('#### Cantrip 2: Sapu Editor (4 MP)', '#### Cantrip 2: Sapu Kolab (6 MP)'));
   check('ketikan diterapkan otomatis ke skill', await wait(() => (p1.last().rules.skills || []).some((s) => s.name === 'Sapu Kolab' && s.mp === 6)));
   const before = (await req('/api/wiki-history/classlist', dmC)).versions.length;
   ce.set(ce.text.toString().replace(/#### Cantrip 1[\s\S]*?(?=#### Spell)/, '').replace(/#### Cantrip 2[\s\S]*?(?=#### Spell)/, ''));
   check('skill turun drastis: ditahan + peringatan', await wait(() => ce.saved.some((x) => x.drastic)) && dm.last().rules.skills.some((s) => s.name === 'Sapu Kolab'));
-  check('"Saya yakin" menerapkan', (await req('/api/collab-apply', dmC, { id: 'classlist' })).ok && await wait(() => !dm.last().rules.skills.some((s) => s.name === 'Sapu Kolab')));
+  check('"Saya yakin" menerapkan', (await req('/api/collab-apply', dmC, { id: 'class:Warrior' })).ok && await wait(() => !dm.last().rules.skills.some((s) => s.name === 'Sapu Kolab')));
   check('simpan otomatis tidak menambah riwayat Class Lists', (await req('/api/wiki-history/classlist', dmC)).versions.length === before);
   ce.close();
 

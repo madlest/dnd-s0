@@ -92,6 +92,7 @@ function startServer(dataDir) {
     };
     child.stdout.on('data', onData);
     child.stderr.on('data', onData);
+    if (process.env.TEST_LOG) child.stderr.on('data', (d) => process.stderr.write(d)); // TEST_LOG=1: galat server ikut tampil
     child.on('exit', (c) => { clearTimeout(timer); reject(new Error(`Server berhenti (kode ${c}):\n${out}`)); });
   });
 }

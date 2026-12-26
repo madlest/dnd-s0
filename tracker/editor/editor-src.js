@@ -2,15 +2,15 @@
 //   npm run build:editor   (esbuild; hasilnya ikut di-commit, jadi server & Docker tidak butuh esbuild)
 // Dipakai public/wiki-edit.js lewat global window.WikiEditor.
 import { EditorView, keymap, placeholder as phExt, drawSelection, highlightActiveLine, MatchDecorator, Decoration, ViewPlugin, lineNumbers, highlightActiveLineGutter, WidgetType } from '@codemirror/view';
-import { EditorState, EditorSelection, Compartment, StateField } from '@codemirror/state';
+import { EditorState, EditorSelection, Compartment } from '@codemirror/state';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { syntaxHighlighting, HighlightStyle, syntaxTree } from '@codemirror/language';
 import { autocompletion, completionKeymap, startCompletion } from '@codemirror/autocomplete';
-import { search, searchKeymap, openSearchPanel, highlightSelectionMatches, SearchQuery, setSearchQuery } from '@codemirror/search';
+import { search, searchKeymap, openSearchPanel, highlightSelectionMatches } from '@codemirror/search';
 import { tags as t } from '@lezer/highlight';
 import * as Y from 'yjs';
-import { yCollab, yUndoManagerKeymap, ySyncAnnotation } from 'y-codemirror.next';
+import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
 import { Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness';
 
 // Warna dari variabel CSS tracker (tema terang & gelap ikut).
@@ -206,86 +206,16 @@ const livePlugin = ViewPlugin.fromClass(class {
 
 const liveExt = [livePlugin, EditorView.editorAttributes.of({ class: 'cm-live' })];
 
-// ===== Mode bagian: hanya SATU bagian dokumen yang tampil & bisa diubah (mis. satu class di Class Lists) =====
-// Dokumennya tetap utuh (kolaborasi, simpan, dan pemeriksaan tidak berubah); sisanya disembunyikan dan dijaga dari ketikan,
-// Ctrl+A, dan "Ganti semua". Perubahan orang lain di luar bagian ini tetap masuk seperti biasa.
-// find(text, nama) → { key, from, to } | null ; posisi dihitung ulang setelah perubahan dari luar.
-function sectionMode(start, find) {
-  const decoOf = (state, r) => {
-    const out = [];
-    if (r.from > 0) out.push(Decoration.replace({ block: true }).range(0, r.from - 1));
-    if (r.to < state.doc.length) out.push(Decoration.replace({ block: true }).range(r.to + 1, state.doc.length));
-    return Decoration.set(out);
-  };
-  const field = StateField.define({
-    create: (state) => ({ ...start, deco: decoOf(state, start) }),
-    update(v, tr) {
-      if (!tr.docChanged) return v;
-      let r = { key: v.key, from: tr.changes.mapPos(v.from, -1), to: tr.changes.mapPos(v.to, 1) };
-      if (tr.annotation(ySyncAnnotation)) { // orang lain / Undo / versi dikembalikan: batasnya dicari lagi dari judulnya
-        const hit = find(tr.newDoc.toString(), v.key);
-        if (hit) r = { key: hit.key, from: hit.from, to: hit.to };
-      } else {
-        const m = /^##\s+([^\n]+?)\s*$/.exec(tr.newDoc.lineAt(r.from).text); // class diganti nama di sini → ikut
-        if (m && /^##\s/.test(tr.startState.doc.lineAt(v.from).text)) r.key = m[1].split('//')[0].replace(/[*_]/g, '').trim() || v.key;
-      }
-      r.from = tr.newDoc.lineAt(Math.min(r.from, tr.newDoc.length)).from;
-      r.to = Math.max(r.from, tr.newDoc.lineAt(Math.min(r.to, tr.newDoc.length)).to);
-      return { ...r, deco: decoOf(tr.state, r) };
-    },
-    provide: (f) => [EditorView.decorations.from(f, (v) => v.deco), EditorView.atomicRanges.of((view) => view.state.field(f).deco)],
-  });
-  const keep = EditorState.changeFilter.of((tr) => {
-    if (tr.annotation(ySyncAnnotation)) return true;
-    const { from, to } = tr.startState.field(field);
-    let inside = true;
-    tr.changes.iterChangedRanges((a, b) => { if (a < from || b > to) inside = false; });
-    return inside || [0, from, to, tr.startState.doc.length];
-  });
-  const clamp = EditorState.transactionFilter.of((tr) => {
-    const extra = [];
-    for (const e of tr.effects) { // Cari & ganti hanya di bagian ini
-      if (e.is(setSearchQuery) && !e.value.test) {
-        const q = e.value;
-        extra.push({ effects: setSearchQuery.of(new SearchQuery({ search: q.search, caseSensitive: q.caseSensitive, literal: q.literal, regexp: q.regexp, replace: q.replace, wholeWord: q.wholeWord,
-          test: (m, state, a, b) => { const r = state.field(field, false); return !r || (a >= r.from && b <= r.to); } })), sequential: true });
-      }
-    }
-    if (tr.selection && !tr.annotation(ySyncAnnotation)) {
-      const v = tr.startState.field(field);
-      const from = tr.changes.mapPos(v.from, -1); const to = tr.changes.mapPos(v.to, 1);
-      const fit = (p) => Math.min(to, Math.max(from, p));
-      if (tr.newSelection.ranges.some((r) => r.from < from || r.to > to)) {
-        extra.push({ selection: EditorSelection.create(tr.newSelection.ranges.map((r) => EditorSelection.range(fit(r.anchor), fit(r.head))), tr.newSelection.mainIndex), sequential: true });
-      }
-    }
-    return extra.length ? [tr, ...extra] : tr;
-  });
-  return { field, ext: [field, keep, clamp] };
-}
-
 function create(parent, opts = {}) {
-  // opts.section = { key, from, to, find } → mode bagian.
-  const sec = opts.section ? sectionMode({ key: opts.section.key, from: opts.section.from, to: opts.section.to }, opts.section.find) : null;
-  const secOf = (state) => (sec ? state.field(sec.field) : { key: null, from: 0, to: state.doc.length });
-  // Nomor baris dihitung dari awal bagian.
-  const lineNo = (n, state) => {
-    const r = state.field(sec.field, false);
-    if (!r || n > state.doc.lines) return String(n);
-    const line = state.doc.line(n);
-    return line.from < r.from || line.from > r.to ? '' : String(n - state.doc.lineAt(r.from).number + 1);
-  };
   // Nomor baris (gutter) bisa dinyalakan/dimatikan tanpa membuat ulang editor.
   const gutter = new Compartment();
   const live = new Compartment();
-  const gutterExt = (on) => (on ? [lineNumbers(sec ? { formatNumber: lineNo } : {}), highlightActiveLineGutter()] : []);
+  const gutterExt = (on) => (on ? [lineNumbers(), highlightActiveLineGutter()] : []);
   const view = new EditorView({
     parent,
     state: EditorState.create({
       doc: opts.collab ? opts.collab.ytext.toString() : opts.doc || '',
-      ...(sec ? { selection: { anchor: opts.section.from } } : {}),
       extensions: [
-        sec ? sec.ext : [],
         // Kolaborasi: undo per orang (Y.UndoManager) menggantikan history CodeMirror.
         opts.collab ? [yCollab(opts.collab.ytext, opts.collab.awareness, { undoManager: opts.collab.undoManager }), keymap.of(yUndoManagerKeymap)] : history(),
         gutter.of(gutterExt(opts.lineNumbers !== false)),
@@ -478,17 +408,13 @@ function create(parent, opts = {}) {
     setText: (s) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: s } }),
     wrap, prefixLines, block, insertMark, insertLink, goToLine,
     openSearch: () => openSearchPanel(view),
-    /** Bagian yang sedang diedit: { key, from, to } (mode biasa: seluruh isi, key null). */
-    section: () => { const r = secOf(view.state); return { key: r.key, from: r.from, to: r.to }; },
-    /** Ganti isi bagian ini saja (satu langkah Undo). */
-    setSection: (s) => { const r = secOf(view.state); view.dispatch({ changes: { from: r.from, to: r.to, insert: s }, selection: { anchor: r.from }, userEvent: 'input' }); },
     /** Teks yang sedang disorot. */
     selected: () => { const r = view.state.selection.main; return view.state.sliceDoc(r.from, r.to); },
     setLineNumbers: (on) => view.dispatch({ effects: gutter.reconfigure(gutterExt(on)) }),
     // Kelas cm-live lewat editorAttributes (CodeMirror menulis ulang class elemennya saat fokus berubah — kelas manual hilang).
     setLive: (on) => view.dispatch({ effects: live.reconfigure(on ? liveExt : []) }),
     /** Posisi kursor: { line, col } (mulai 1). */
-    cursor: () => { const pos = view.state.selection.main.head; const l = view.state.doc.lineAt(pos); const r = secOf(view.state); const first = view.state.doc.lineAt(r.from).number; return { line: l.number - first + 1, col: pos - l.from + 1, lines: view.state.doc.lineAt(r.to).number - first + 1 }; },
+    cursor: () => { const pos = view.state.selection.main.head; const l = view.state.doc.lineAt(pos); return { line: l.number, col: pos - l.from + 1, lines: view.state.doc.lines }; },
     focus: () => view.focus(),
   };
 }

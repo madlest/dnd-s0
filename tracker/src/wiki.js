@@ -27,7 +27,6 @@ const { icon, has: hasIcon } = require('./icons');
 const wikiStyle = require('./wiki-style');
 const rules = require('./rules');
 const wikiDb = require('./wiki-db');
-const { CLASS_RULES_KEY } = require('../public/class-sections');
 const wikiData = require('./wiki-data');
 const skills = require('./skills');
 const { isSpoilerHead } = require('./spoiler-head');
@@ -490,12 +489,12 @@ function mergedNote(worldId) {
 }
 
 /** Pembuka Class Lists (sebelum # Melee): aturan umum untuk halaman Class. Judul utama & daftar link class per grup tidak ikut. */
-function classRules(viewer) {
+function classRules(viewer, text = null) {
   if (!classList || !classList.owned() || skills.ruleWorld(viewer.worldId) !== skills.firstWorldId()) return '';
   // Note-nya terdaftar tapi tidak boleh dilihat penonton ini (DM saja / terkunci / campaign lain) → pembukanya juga tidak.
   if (wikiDb.list(viewer.worldId).some(isClassListNote) && !wikiDb.pagesFor(viewer).some((p) => isClassListNote(p) && !p.locked)) return '';
   const out = []; let skip = false; let style = false;
-  for (const { line, h, title } of outline(stripMeta(classList.doc().text))) {
+  for (const { line, h, title } of outline(stripMeta(text ?? classList.doc().text))) {
     if (h === 1 && /^(melee|ranged|extra)$/i.test(title.trim())) break;
     if (/^\s*<style[\s>]/i.test(line)) style = true;
     if (style) { if (/<\/style>/i.test(line)) style = false; continue; }
@@ -620,6 +619,35 @@ function viewOf(viewer) {
 
 /** Halaman data (daftar + anaknya) menurut id. */
 const dataMeta = (data, id) => data.flatMap((p) => [p, ...p.children]).find((p) => p.id === id) || null;
+
+/**
+ * Pratinjau editor = halaman class yang SEBENARNYA (keputusan pemilik repo: tampilan editor & halaman harus sama persis).
+ * Isi yang belum disimpan ditulis ke database di dalam transaksi, halamannya dirakit seperti biasa, lalu semuanya DIBATALKAN (rollback).
+ * draft = { data, extra } hasil baca Class Lists rakitan (classlist-source.checkDoc).
+ */
+function draftClassPage(viewer, name, draft) {
+  const { db } = require('./db');
+  const undo = new Error('batalkan pratinjau');
+  let out = null;
+  try {
+    db.transaction(() => {
+      const w = skills.firstWorldId();
+      skills.importClassList(w, draft.data);
+      if (draft.extra) skills.importExtra(w, draft.extra);
+      const { data, chars } = viewOf(viewer);
+      const meta = data.flatMap((p) => p.children || []).find((p) => p.data === 'class' && p.name === name);
+      out = meta ? buildData(meta, viewer, chars) : null;
+      throw undo;
+    })();
+  } catch (err) { if (err !== undo) throw err; } finally { skills.clearCache(); }
+  return out;
+}
+/** Pratinjau "Aturan umum" = kotak aturan di bawah kartu class. */
+function draftClassRules(viewer, body) {
+  const map = aliasMap(wikiDb.pagesFor(viewer), viewer);
+  const r = render(classRules(viewer, body), { map, self: 'class', classList: true }, renderView(viewer));
+  return { html: `<div class="ent-index"><div class="ent-rules">${wikiData.markStatuses(r.html, viewer.worldId)}</div></div>`, toc: r.toc };
+}
 
 /** HTML halaman data untuk penonton ini (teks berformat lewat render biasa: :::dm, lore, link note tetap berlaku). */
 function buildData(meta, viewer, chars, map) {
@@ -769,7 +797,7 @@ async function page(id, viewer) {
       let editUrl = null; let editLabel = '';
       if (viewer.dm && /^class|^skill/.test(meta.data)) {
         if (classList && classList.owned()) { // Class Lists di tracker (tahap B2) → editor: HANYA class itu / aturan umumnya
-          editUrl = `/wiki-edit#classlist${meta.name ? `/${encodeURIComponent(meta.name)}` : meta.data === 'class-index' ? `/${CLASS_RULES_KEY}` : ''}`;
+          editUrl = meta.name ? `/wiki-edit#class:${encodeURIComponent(meta.name)}` : meta.data === 'class-index' ? '/wiki-edit#class:aturan' : null; // halaman Skill: diedit di class-nya
           editLabel = meta.data === 'class-index' ? 'Edit aturan umum' : 'Edit';
         } else {
           editUrl = process.env.CLASSLIST_URL ? process.env.CLASSLIST_URL.replace(/\/download$/, '') : null;
@@ -877,4 +905,4 @@ function resolveLink(ref, viewer) {
   return hit ? hit.href : null;
 }
 
-module.exports = { backlinks, maintenance, resolveLink, render, page, tree, resolve, clearCache, index, parseTags, LOCKED_HTML, linkTargets, renderView, fetchFresh, viewOf, setClassList, isClassListNote, aliasMap, mergedNote };
+module.exports = { draftClassPage, draftClassRules, backlinks, maintenance, resolveLink, render, page, tree, resolve, clearCache, index, parseTags, LOCKED_HTML, linkTargets, renderView, fetchFresh, viewOf, setClassList, isClassListNote, aliasMap, mergedNote };

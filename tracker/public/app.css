@@ -1308,6 +1308,14 @@ button.wallet-chip, button.chip-btn { cursor: pointer; min-height: 0; }
 .ent-logo-acts { position: absolute; right: 5px; bottom: 5px; display: flex; gap: 4px; }
 .ent-logo-acts button { min-height: 0; min-width: 0; padding: 3px 7px; font-size: 11px; background: var(--panel-2); }
 .ent-logo-acts button.sure { color: var(--danger); border-color: var(--danger); }
+.ent-newclass { margin-top: 16px; }
+.ent-newclass > summary { display: inline-flex; align-items: center; min-height: 34px; padding: 4px 12px; font-size: 13px; color: var(--text); border: 1px dashed var(--border); border-radius: 8px; cursor: pointer; list-style: none; }
+.ent-newclass > summary::-webkit-details-marker { display: none; }
+.ent-newclass > summary:hover { border-color: var(--accent); color: var(--accent); }
+.ent-newclass form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin-top: 10px; }
+.ent-newclass label { margin: 0; font-size: 13px; color: var(--muted); }
+.ent-newclass input { width: 260px; max-width: 100%; }
+.ent-newclass select { width: auto; min-width: 120px; }
 .ent-card:hover { border-color: var(--accent); }
 .ent-card strong { font-size: 15px; }
 .ent-card-stats { display: flex; gap: 10px; font-size: 12px; color: var(--muted); }
@@ -1368,7 +1376,7 @@ button.wallet-chip, button.chip-btn { cursor: pointer; min-height: 0; }
 .wiki-content .wl-new:hover { text-decoration: underline; }
 
 @media (max-width: 900px) {
-  .ent { grid-template-columns: 1fr; }
+  .ent { grid-template-columns: minmax(0, 1fr); }
   .ent-info { position: static; order: -1; }
 }
 /* HP: menu samping jadi laci (tombol Menu di header) */
@@ -1450,10 +1458,12 @@ button.wallet-chip, button.chip-btn { cursor: pointer; min-height: 0; }
 .we-statusbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 2px 0; font-variant-numeric: tabular-nums; }
 .we-statusbar label.check { min-height: 0; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; }
 /* Baris mode + Cara menulis + Nomor baris (di atas editor) */
-.we-section { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 14px; }
-.we-section[hidden] { display: none; }
-.we-section label { margin: 0; font-size: 13px; color: var(--muted); }
-.we-section select { width: auto; min-width: 200px; max-width: 100%; min-height: 36px; padding: 4px 10px; }
+.we-class { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 14px; }
+.we-class[hidden], .we-class [hidden] { display: none; }
+.we-class label { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: var(--muted); }
+.we-class select { width: auto; min-height: 36px; padding: 4px 10px; }
+.we-class #classDel { margin-left: auto; }
+.we-class #classDel.sure { color: var(--danger); border-color: var(--danger); }
 .we-modebar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; }
 .we-modebar .we-tabs { margin: 0; }
 .we-modebar-tools { display: inline-flex; align-items: center; gap: 14px; }
@@ -1485,6 +1495,10 @@ button.wallet-chip, button.chip-btn { cursor: pointer; min-height: 0; }
   .we-help-panel { position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-height: 75vh; grid-template-columns: 1fr; }
 }
 .we-preview { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px; overflow-y: auto; }
+.we-preview .ent-info { top: 44px; }
+/* Mentah (setengah layar): susunan halaman class versi sempit, sama seperti di HP */
+.we-split.mode-raw .ent { grid-template-columns: minmax(0, 1fr); }
+.we-split.mode-raw .ent-info { position: static; order: -1; }
 .we-preview .wiki-toc { list-style: none; padding-left: 0; }
 .we-preview .wiki-toc .toc-l2 { padding-left: 14px; }
 .we-preview .wiki-toc .toc-l3 { padding-left: 28px; }

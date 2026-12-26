@@ -272,7 +272,7 @@ function classIndex(d, md, viewer, rules, linkRules, canEdit) {
         + `<span class="ent-card-stats"><span>HP <b>${c.hp_max}</b></span>${c.mp_max != null ? `<span>MP <b>${c.mp_max}</b></span>` : ''}${c.ac != null ? `<span>AC <b>${c.ac}</b></span>` : ''}</span>`
         + `<span class="ent-card-n">${n} skill</span></span>`
         + `<span class="ent-card-logo${logo ? '' : ' none'}" aria-hidden="true">${logo ? `<img src="${esc(logo.url)}" alt="" loading="lazy">` : esc(c.name.slice(0, 1))}</span></a>`);
-      if (viewer.dm && canEdit) out.push(`<a class="ent-class-edit" href="/wiki-edit#classlist/${encodeURIComponent(c.name)}" title="Edit halaman ${esc(c.name)}" aria-label="Edit halaman ${esc(c.name)}">${icon('pencil')} Edit</a>`);
+      if (viewer.dm && canEdit) out.push(`<a class="ent-class-edit" href="/wiki-edit#class:${encodeURIComponent(c.name)}" title="Edit halaman ${esc(c.name)}" aria-label="Edit halaman ${esc(c.name)}">${icon('pencil')} Edit</a>`);
       if (viewer.dm) {
         out.push(`<span class="ent-logo-acts"><button type="button" class="ghost small" data-logo="${esc(c.name)}" title="${logo ? 'Ganti' : 'Unggah'} logo ${esc(c.name)}" aria-label="${logo ? 'Ganti' : 'Unggah'} logo ${esc(c.name)}">${logo ? 'Logo' : '+ Logo'}</button>`
           + `${logo && logo.own ? `<button type="button" class="ghost small" data-logo-del="${esc(c.name)}" title="Hapus logo ${esc(c.name)}" aria-label="Hapus logo ${esc(c.name)}">${icon('x')}</button>` : ''}</span>`);
@@ -280,6 +280,12 @@ function classIndex(d, md, viewer, rules, linkRules, canEdit) {
       out.push('</div>');
     }
     out.push('</div>');
+  }
+  if (viewer.dm && canEdit) {
+    out.push('<details class="ent-newclass"><summary>+ Class baru</summary><form data-new-class>'
+      + '<label>Nama // julukan <input name="title" required maxlength="80" autocomplete="off" placeholder="Druid // Penjaga Hutan"></label>'
+      + `<label>Grup <select name="group">${GROUPS.map((g) => `<option>${g}</option>`).join('')}</select></label>`
+      + '<button type="submit" class="primary">Buat &amp; edit</button></form></details>');
   }
   out.push(...upgradeRules(d, viewer.worldId, toc));
   if (rules) { // pembuka Class Lists (aturan umum, ditulis di editor yang sama)

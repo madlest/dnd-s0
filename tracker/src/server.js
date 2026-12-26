@@ -797,7 +797,6 @@ io.on('connection', (socket) => {
       const p = payload && typeof payload === 'object' ? payload : {};
       require('./collab').flushAll(); // ketikan terakhir di editor Class Lists ikut
       const { merged, ...data } = await unlockable.run(defs.worldOfCampaign(current.campaign_id), p, 'Impor Unlockable Skill', { classList, author: authorOf(current) });
-      if (merged) require('./collab').external(classList.docKey(), merged);
       reply({ ok: true, data });
       if (data.applied) broadcastAll();
     } catch (err) {

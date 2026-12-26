@@ -431,7 +431,7 @@ function createDataTab(host, send) {
 
   // Tempat mengubah isi skill yang di sini hanya dibaca
   const inClassList = () => !!(state.classlist && state.classlist.unlockInText); // Unlockable Skill sudah ditulis di Class Lists tracker
-  const editAt = (s) => (s.source === 'extra' && !inClassList() ? 'note HackMD, lalu "Impor Unlockable Skill"' : state.classlist && state.classlist.owner === 'tracker' ? 'editor Class Lists (wiki → Class → Edit)' : 'note Class Lists (HackMD)');
+  const editAt = (s) => (s.source === 'extra' && !inClassList() ? 'note HackMD, lalu "Impor Unlockable Skill"' : state.classlist && state.classlist.owner === 'tracker' ? 'halaman class-nya di wiki (Edit)' : 'note Class Lists (HackMD)');
 
   function exportCsv() {
     const d = DATA_KINDS[kind];
@@ -677,7 +677,7 @@ function createDataTab(host, send) {
       ? [exStar(cur), ` Upgradable: ${cur.ex.name}${cur.ex.level ? ` (Level ${cur.ex.level})` : ''}. Hanya bisa diambil kalau ${cur.name} sudah dimiliki dan level karakter cukup; kalau ${cur.name} dilepas, versi upgrade ikut lepas.`]
       : 'Skill ini tidak punya versi upgrade.') : '',
     readOnly && cur.cls && (cur.source === 'classlist' || inClassList()) && state.classlist && state.classlist.owner === 'tracker'
-      ? el('p', { class: 'small data-ro' }, el('a', { href: `/wiki-edit#classlist/${encodeURIComponent(cur.cls)}`, target: '_blank', rel: 'noopener' }, 'Edit isinya di Class Lists')) : '',
+      ? el('p', { class: 'small data-ro' }, el('a', { href: `/wiki-edit#class:${encodeURIComponent(cur.cls)}`, target: '_blank', rel: 'noopener' }, `Edit isinya di halaman ${cur.cls}`)) : '',
     el('div', { class: 'data-fields' }, groupSmall(fields)),
     bar,
     el('div', { class: 'admin-actions' },
@@ -712,7 +712,7 @@ function createDataTab(host, send) {
     const d = DATA_KINDS[kind];
     const w = state.campaign && state.campaign.world;
     worldNote.textContent = kind === 'skill'
-      ? `Skill dunia "${w ? w.name : '?'}". Skill Class Lists ${state.classlist && state.classlist.owner === 'tracker' ? 'diedit di wiki → Class → Edit' : 'dibaca dari HackMD (tiap 30 menit)'}${inClassList() ? ' (termasuk Unlockable Skill)' : '; Unlockable Skill lewat "Impor Unlockable Skill"'}. Versi upgrade (Ex) hanya bisa diambil kalau skill dasarnya sudah dimiliki dan level cukup.`
+      ? `Skill dunia "${w ? w.name : '?'}". Skill Class Lists ${state.classlist && state.classlist.owner === 'tracker' ? 'diedit di halaman class masing-masing (wiki)' : 'dibaca dari HackMD (tiap 30 menit)'}${inClassList() ? ' (termasuk Unlockable Skill)' : '; Unlockable Skill lewat "Impor Unlockable Skill"'}. Versi upgrade (Ex) hanya bisa diambil kalau skill dasarnya sudah dimiliki dan level cukup.`
       : kind === 'wiki'
         ? `Wiki dunia "${w ? w.name : '?'}" — note HackMD yang tampil di menu Wiki semua campaign dunia ini (atau satu campaign saja). Isi note dibaca dari HackMD; note harus bisa dibaca lewat link.`
         : kind === 'lore'

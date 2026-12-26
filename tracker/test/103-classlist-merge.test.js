@@ -91,7 +91,7 @@ module.exports = async (t) => {
   check('aturan Upgradable + tabel dari database', /id="h-Skill-Upgradable"/.test(idx.html) && idx.html.includes('#class-warrior/Rahasia-Satu-Ex') && /skill dasarnya sudah dimiliki/.test(idx.html));
   check('daftar isi halaman Class', ['Skill-Upgradable', 'Aturan-Uji-Charge', 'Melee'].every((x) => idx.toc.some((h) => h.id === x)));
   const war = await req('/api/wiki/class-warrior', dmC);
-  check('halaman class: judul Base Skills, tombol Edit satu', war.html.includes('<h2 id="h-Skill">Base Skills</h2>') && war.editLabel === 'Edit' && war.editUrl === '/wiki-edit#classlist/Warrior');
+  check('halaman class: judul Base Skills, tombol Edit satu', war.html.includes('<h2 id="h-Skill">Base Skills</h2>') && war.editLabel === 'Edit' && war.editUrl === '/wiki-edit#class:Warrior');
   const pv = await req('/api/wiki-preview', dmC, { body: `[[Class Lists]] [[Class Lists#Kapasitas]] [a](${url}#Skills)` });
   check('link catatan ke Class Lists → Kompendium', pv.html.includes('href="/wiki#class"') && pv.html.includes('href="/wiki#class/Kapasitas"') && pv.html.includes('href="/wiki#class-warrior/Skill"'), pv.html);
   const pageId = ids['Penunjuk Class'];
@@ -117,7 +117,7 @@ module.exports = async (t) => {
 
   // ===== Kolaborasi realtime: ketikan di bagian Unlockable langsung dipakai, turun drastis ditahan =====
   const { editor, wait: cw } = require('./collab-client');
-  const ce = await editor(BASE, dmC, 'classlist');
+  const ce = await editor(BASE, dmC, 'class:Warrior');
   ce.set(ce.text.toString().replace('dari impor', 'dari ketikan').replace(':::spoiler Level 6', ':::spoiler Level 3\n* Rahasia B (Tier 1) : b\n* Rahasia C (Tier 1) : c\n* Rahasia D (Tier 1) : d\n:::\n:::spoiler Level 6'));
   check('ketikan → Unlockable Skill berubah', await cw(() => extra('Rahasia Satu')?.desc === 'dari ketikan' && !!extra('Rahasia D')));
   ce.set(ce.text.toString().replace(/\* Rahasia [BCD] [^\n]*\n/g, ''));

@@ -11,6 +11,8 @@
 //   GET  /api/wiki-links              tujuan link [[…]] untuk saran di editor
 //   GET  /api/wiki-tokens             saran {{…}} di editor: lore, daftar, keterangan item/status
 //   POST /api/wiki-title              { id, title }               → ganti judul halaman tracker
+//   id "class:<Nama|c3|aturan>" = halaman satu class / aturan umum (class-docs.js); POST /api/class-new { title, group },
+//        /api/class-group { id, group }, /api/class-remove { id }
 //   POST /api/collab-apply            { id }                      → Class Lists: terapkan isi editor walau skill turun drastis ("Saya yakin")
 //   POST /api/wiki-snapshot           { name }                    → "Simpan versi" seluruh wiki;  GET /api/wiki-snapshots[?id=halaman]
 //   GET  /api/wiki-snapshot/:sid/:id  isi satu halaman di versi itu;  POST /api/wiki-snapshot-restore { sid, id? } (tanpa id = semua)
@@ -27,6 +29,7 @@ const skills = require('./skills');
 const wikiStyle = require('./wiki-style');
 const { db } = require('./db');
 const collab = require('./collab');
+const classDocs = require('./class-docs');
 const templates = require('./wiki-templates');
 
 // "Simpan versi" seluruh wiki (2026-11-30, kolaborasi realtime): isi terbit otomatis; versi = foto SEMUA halaman tracker,
@@ -80,6 +83,23 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     if (!viewer.admin && viewer.worldId !== skills.firstWorldId()) throw new DefError('Class Lists milik dunia pertama; edit dari campaign dunia itu.');
     return src;
   };
+  /**
+   * Halaman class: id "class:<Nama>" / "class:c3" (id tetap) / "class:aturan" → { cl, doc } atau null (bukan halaman class).
+   * Class Lists utuh ("classlist") tidak punya editor sendiri setelah pindah ke tracker; API-nya tetap untuk pindah, impor, dan pemulihan.
+   */
+  const classDocOf = (viewer, id) => {
+    const m = /^class:(.+)$/.exec(String(id ?? ''));
+    if (!m) return null;
+    const cl = clOf(viewer, 'classlist');
+    if (!cl || !cl.owned()) throw new DefError('Class Lists masih di HackMD. Tekan "Pindahkan ke tracker" dulu.');
+    try { return { cl, doc: cl.docOne(m[1]) }; } catch (err) { throw clFail(err); }
+  };
+  /** Isi class ini di teks Class Lists utuh dari versi lama. */
+  const sectionIn = (text, doc) => {
+    const d = classDocs.split(text).find((x) => (doc.id === classDocs.RULES_ID ? x.id === doc.id : x.id !== classDocs.RULES_ID && classDocs.nameOf(x.title).toLowerCase() === classDocs.nameOf(doc.title).toLowerCase()));
+    if (!d) throw new DefError(`${classDocs.nameOf(doc.title)} belum ada di versi itu.`);
+    return d;
+  };
   const clFail = (err) => (err instanceof ClassListError ? new DefError(err.message) : err);
 
   const pageOf = (viewer, id) => {
@@ -102,6 +122,12 @@ function mount({ app, editorOf, changed, classList = () => null }) {
   };
 
   app.get('/api/wiki-src/:id', route((req, res, { viewer, author }) => {
+    const k = classDocOf(viewer, req.params.id);
+    if (k) {
+      const d = k.doc;
+      return res.json({ me: author, id: `class:${d.id}`, kind: d.id === classDocs.RULES_ID ? 'classrules' : 'class', title: d.title, name: classDocs.nameOf(d.title), group: d.group, body: d.body, stored: true,
+        version: k.cl.version(), ...k.cl.lastAuthor(), groups: classDocs.GROUPS, docs: k.cl.docs().map((x) => ({ id: `class:${x.id}`, name: classDocs.nameOf(x.title), group: x.group })) });
+    }
     const cl = clOf(viewer, req.params.id);
     if (cl) {
       const d = cl.doc();
@@ -116,12 +142,19 @@ function mount({ app, editorOf, changed, classList = () => null }) {
 
   app.post('/api/wiki-save', big, route((req, res, { viewer, author }) => {
     const b = req.body || {};
+    const k = classDocOf(viewer, b.id);
+    if (k) {
+      let r;
+      try { r = k.cl.saveDoc(k.doc.id, { body: String(b.body ?? ''), ...(b.title && k.doc.group ? { title: classDocs.cleanTitle(b.title) } : {}) }, { base: b.base, author, force: !!b.force }); } catch (err) { throw clFail(err); }
+      res.json({ ok: true, ...r });
+      if (!r.unchanged) changed(viewer.worldId);
+      return;
+    }
     const cl = clOf(viewer, b.id);
     if (cl) {
       if (!cl.owned()) throw new DefError('Class Lists masih di HackMD. Tekan "Pindahkan ke tracker" dulu.');
       let r;
       try { r = cl.saveText(b.body, { base: b.base, author, force: !!b.force }); } catch (err) { throw clFail(err); }
-      collab.external(cl.docKey(), String(b.body ?? '')); // editor yang terbuka ikut berubah
       res.json({ ok: true, ...r, warnings: r.warnings.slice(0, 50) });
       if (!r.unchanged) changed(viewer.worldId);
       return;
@@ -134,61 +167,72 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     if (!r.unchanged) changed(viewer.worldId);
   }));
 
-  /** Hasil baca untuk satu class: jumlah skill class itu + peringatan di barisnya (nomor baris dihitung dari awal bagian). */
-  function sectionParse(body, sec, data, extra, warnings) {
-    const key = String(sec.key || '').toLowerCase();
-    const mine = (x) => String(x.cls || x.class || '').toLowerCase() === key;
-    const cls = data.classes.find((c) => c.name.toLowerCase() === key);
-    const first = body.slice(0, sec.from).split('\n').length;
-    const last = first + body.slice(sec.from, sec.to).split('\n').length - 1;
-    const own = [];
-    for (const w of warnings) {
-      const m = /^baris (\d+): ([\s\S]*)$/.exec(w);
-      if (m) { if (+m[1] >= first && +m[1] <= last) own.push(`baris ${+m[1] - first + 1}: ${m[2]}`); } else if (cls && w.toLowerCase().startsWith(key)) own.push(w);
+  /**
+   * Pratinjau halaman class / Aturan umum: dirakit persis seperti halaman wiki-nya (wiki.draftClassPage). Selama isinya belum bisa
+   * dibaca (mis. tabel Stats belum lengkap) → markdown biasa + pesannya. Nomor baris peringatan = baris di halaman ini.
+   */
+  function classPreview(viewer, { cl, doc }, body, style) {
+    const rules = doc.id === classDocs.RULES_ID;
+    const out = { html: '', toc: [], unresolved: [], tags: [], parse: null, css: '' };
+    let page = null;
+    try {
+      const c = cl.checkDoc(doc.id, { body }, { force: true });
+      out.parse = { counts: c.res.docCounts || null, warnings: c.warnings.slice(0, 50) };
+      page = rules ? wiki.draftClassRules(viewer, body) : wiki.draftClassPage(viewer, classDocs.nameOf(doc.title), c.res);
+    } catch (err) {
+      if (!(err instanceof ClassListError)) throw err;
+      out.parse = { error: `${err.message} Sementara ditampilkan sebagai teks biasa.` };
     }
-    return { section: true, found: !!cls, counts: { classes: cls ? 1 : 0, skills: data.skills.filter(mine).length, boosts: data.boosts.filter(mine).length, feats: data.feats.filter(mine).length, unlockables: extra.filter(mine).length }, warnings: own.slice(0, 50) };
+    // Penanda / link yang tidak dikenal dilaporkan dari teksnya sendiri.
+    const raw = wiki.render(body, { map: wiki.aliasMap(wikiDb.pagesFor(viewer), viewer), self: 'class' }, wiki.renderView(viewer));
+    out.unresolved = raw.unresolved;
+    out.html = page ? page.html : require('./wiki-data').markStatuses(raw.html, viewer.worldId);
+    out.toc = page ? page.toc : raw.toc;
+    // Gaya = sama dengan halaman wiki-nya: gaya dunia; gaya Class Lists hanya di kotak aturan.
+    try {
+      const draft = style && typeof style === 'object';
+      const world = draft ? wikiStyle.scope(wikiStyle.clean(style.world, 'Gaya dunia')) : wikiStyle.cssFor(viewer.worldId);
+      const own = rules ? wikiStyle.cssInside(draft ? wikiStyle.clean(style.page, 'Gaya halaman') : wikiStyle.getClassList(), '.ent-rules') : '';
+      out.css = [world, own].filter(Boolean).join('\n');
+    } catch (err) { out.cssError = err.message; }
+    return out;
   }
   app.post('/api/wiki-preview', big, route((req, res, { viewer }) => {
     const b = req.body || {};
     const body = String(b.body ?? '');
     if (body.length > 500000) throw new DefError('Isi terlalu panjang.');
     const map = wiki.aliasMap(wikiDb.pagesFor(viewer), viewer);
-    // section { from, to, key }: editor sedang membuka satu bagian (satu class) → hanya bagian itu yang digambar & dilaporkan.
-    const sec = b.section && Number.isInteger(b.section.from) && Number.isInteger(b.section.to) && b.section.from >= 0 && b.section.to >= b.section.from ? b.section : null;
-    const shown = sec ? body.slice(sec.from, sec.to) : body;
-    const out = wiki.render(shown, { map, self: b.id ? String(b.id) : null }, wiki.renderView(viewer));
+    const out = wiki.render(body, { map, self: b.id ? String(b.id) : null }, wiki.renderView(viewer));
     out.html = require('./wiki-data').markStatuses(out.html, viewer.worldId); // sama dengan halaman wiki
-    const result = { html: out.html, toc: out.toc, unresolved: out.unresolved, tags: wiki.parseTags(shown) };
+    const result = { html: out.html, toc: out.toc, unresolved: out.unresolved, tags: wiki.parseTags(body) };
+    const k = b.id ? classDocOf(viewer, String(b.id)) : null;
+    if (k) return res.json(classPreview(viewer, k, body, b.style));
     const cl = b.id ? clOf(viewer, String(b.id)) : null;
     // Gaya: yang sedang diketik di panel Gaya (b.style = { page, world }, diperiksa, tidak disimpan) atau yang tersimpan.
     if (b.style && typeof b.style === 'object') {
       try { result.css = [wikiStyle.clean(b.style.world, 'Gaya dunia'), wikiStyle.clean(b.style.page, 'Gaya halaman')].filter(Boolean).map((c) => wikiStyle.scope(c)).join('\n'); } catch (err) { result.cssError = err.message; result.css = ''; }
     } else if (b.id) result.css = wikiStyle.cssFor(viewer.worldId, styleOf(viewer, String(b.id)));
     if (cl) { // hasil baca class/skill (tanpa menyimpan) supaya salah format terlihat sebelum Simpan
-      try {
-        const { data, extra, warnings } = cl.check(body, { force: true });
-        if (sec) result.parse = sectionParse(body, sec, data, extra || [], warnings);
-        else result.parse = { counts: { unlockables: extra ? extra.length : 0, classes: data.classes.length, skills: data.skills.length, boosts: data.boosts.length, feats: data.feats.length }, warnings: warnings.slice(0, 50) };
-      } catch (err) { result.parse = { error: err.message }; }
+      try { const { data, extra, warnings } = cl.check(body, { force: true }); result.parse = { counts: { unlockables: extra ? extra.length : 0, classes: data.classes.length, skills: data.skills.length, boosts: data.boosts.length, feats: data.feats.length }, warnings: warnings.slice(0, 50) }; } catch (err) { result.parse = { error: err.message }; }
     }
     res.json(result);
   }));
 
   /** Gaya halaman tersimpan (Class Lists: kv; halaman tracker: kolom style_css). */
   function styleOf(viewer, id) {
-    if (clOf(viewer, id)) return wikiStyle.getClassList();
+    if (classDocOf(viewer, id) || clOf(viewer, id)) return wikiStyle.getClassList();
     const p = wikiDb.list(viewer.worldId).find((x) => x.noteId === id);
     return p ? wikiStyle.getPage(viewer.worldId, p.noteId) : '';
   }
   app.get('/api/wiki-style/:id', route((req, res, { viewer }) => {
     const id = String(req.params.id);
-    if (!clOf(viewer, id)) pageOf(viewer, id);
+    if (!classDocOf(viewer, id) && !clOf(viewer, id)) pageOf(viewer, id);
     res.json({ page: styleOf(viewer, id), world: wikiStyle.getWorld(viewer.worldId) });
   }));
   app.post('/api/wiki-style', route((req, res, { viewer }) => {
     const b = req.body || {};
     const id = String(b.id || '');
-    const cl = clOf(viewer, id);
+    const cl = classDocOf(viewer, id) || clOf(viewer, id);
     // Periksa keduanya dulu (galat = tidak ada yang tersimpan).
     const page = wikiStyle.clean(b.page, 'Gaya halaman');
     const world = b.world === undefined ? null : wikiStyle.clean(b.world, 'Gaya dunia');
@@ -204,7 +248,6 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     if (!css) return;
     try { wikiStyle.setClassList(css); } catch { return; } // CSS tidak lolos pemeriksaan → biarkan di isi (tetap tidak tampil)
     cl.saveText(body, { base: cl.version(), author, note: 'Gaya <style> dipindah ke kolom Gaya', force: true });
-    collab.external(cl.docKey(), body);
   }
 
   /** Komentar & bookmark note Class Lists → halaman class di Kompendium. */
@@ -213,24 +256,66 @@ function mount({ app, editorOf, changed, classList = () => null }) {
   // ===== Kolaborasi realtime (collab.js) =====
   /** Dokumen kolaborasi untuk id halaman: kunci + cara membaca & menerbitkan isinya. */
   function collabDoc(viewer, id) {
-    const cl = clOf(viewer, id);
-    if (cl) {
-      if (!cl.owned()) throw new DefError('Class Lists masih di HackMD. Tekan "Pindahkan ke tracker" dulu.');
-      return { key: cl.docKey(), adapter: { text: () => cl.doc().text, publish: (t, by, o = {}) => cl.saveLive(t, { author: by, force: !!o.force }) } };
+    const k = classDocOf(viewer, id);
+    if (k) { // satu ruang kolaborasi per class
+      const did = k.doc.id;
+      const { cl } = k;
+      return { key: cl.docRoom(did), adapter: { text: () => cl.docOne(did).body, publish: (t, by, o = {}) => cl.saveLive(did, t, { author: by, force: !!o.force }) } };
     }
+    if (clOf(viewer, id)) throw new DefError('Class Lists sekarang diedit per class: buka halaman class-nya, lalu Edit.');
     const p = pageOf(viewer, id);
     if (!p.stored) throw new DefError('Note ini masih di HackMD. Tekan "Pindahkan ke tracker" dulu.');
     return { key: wikiDb.pageDoc(p.id), adapter: { text: () => wikiDb.source(viewer.worldId, p.id).body ?? '', publish: (t, by) => wikiDb.setLive(p.id, t, by) } };
   }
   collabDocRef = collabDoc;
-  app.post('/api/wiki-title', route((req, res, { viewer }) => {
+  app.post('/api/wiki-title', route((req, res, { viewer, author }) => {
     const b = req.body || {};
+    const k = classDocOf(viewer, b.id);
+    if (k) {
+      if (!k.doc.group) throw new DefError('Judul Aturan umum tetap.');
+      collab.flush(k.cl.docRoom(k.doc.id)); // ketikan terakhir ikut
+      let r;
+      try { r = k.cl.saveDoc(k.doc.id, { title: classDocs.cleanTitle(b.title) }, { author, note: 'Judul diganti' }); } catch (err) { throw clFail(err); }
+      res.json({ ok: true, title: k.cl.docOne(k.doc.id).title });
+      if (!r.unchanged) changed(viewer.worldId);
+      return;
+    }
     if (clOf(viewer, String(b.id))) throw new DefError('Judul Class Lists tetap.');
     const p = pageOf(viewer, String(b.id));
     const title = wikiDb.setTitle(viewer.worldId, p.id, b.title);
     res.json({ ok: true, title });
     changed(viewer.worldId);
   }));
+  // Class baru / pindah grup / hapus (dari halaman Class & editornya).
+  app.post('/api/class-new', route((req, res, { viewer, author }) => {
+    const b = req.body || {};
+    const cl = clOf(viewer, 'classlist');
+    if (!cl) throw new DefError('Class Lists tidak dipakai di server ini.');
+    let r;
+    try { r = cl.addClass({ title: b.title, group: b.group }, author); } catch (err) { throw clFail(err); }
+    res.json({ ok: true, id: `class:${r.id}`, message: r.restored ? `${r.name} dikembalikan dari riwayat.` : `Class ${r.name} dibuat.` });
+    changed(viewer.worldId);
+  }));
+  app.post('/api/class-group', route((req, res, { viewer, author }) => {
+    const b = req.body || {};
+    const k = classDocOf(viewer, b.id);
+    const group = classDocs.groupOf(b.group);
+    if (!k || !k.doc.group || !group) throw new DefError('Pilih class dan grupnya.');
+    collab.flush(k.cl.docRoom(k.doc.id));
+    try { k.cl.saveDoc(k.doc.id, { group }, { author, note: `Pindah ke ${group}` }); } catch (err) { throw clFail(err); }
+    res.json({ ok: true, group });
+    changed(viewer.worldId);
+  }));
+  app.post('/api/class-remove', route((req, res, { viewer, author }) => {
+    const k = classDocOf(viewer, (req.body || {}).id);
+    if (!k) throw new DefError('Class itu tidak ada.');
+    collab.flush(k.cl.docRoom(k.doc.id));
+    let r;
+    try { r = k.cl.removeClass(k.doc.id, author); } catch (err) { throw clFail(err); }
+    res.json({ ok: true, message: `Class ${r.name} dihapus.` });
+    changed(viewer.worldId);
+  }));
+
   app.post('/api/collab-apply', route((req, res, { viewer }) => {
     const { key } = collabDoc(viewer, String((req.body || {}).id));
     const r = collab.flush(key, { force: true });
@@ -265,17 +350,26 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     })();
     res.json({ ok: true, id, name, count: items.length - 1, message: `Versi "${name}" disimpan (${items.length - 1} halaman).` });
   }));
+  /** Versi wiki menyimpan Class Lists UTUH (satu item); halaman class mengambil bagiannya sendiri dari situ. */
+  function snapDoc(viewer, id) {
+    const k = classDocOf(viewer, id);
+    if (k) return { key: k.cl.docKey(), doc: k.doc, cl: k.cl };
+    const cl = clOf(viewer, id);
+    return { key: cl ? cl.docKey() : collabDoc(viewer, id).key, doc: null };
+  }
   app.get('/api/wiki-snapshots', route((req, res, { viewer }) => {
     if (req.query.id) {
-      const key = collabDoc(viewer, String(req.query.id)).key;
+      const key = snapDoc(viewer, String(req.query.id)).key;
       return res.json({ versions: qs.listDoc.all(key, viewer.worldId) });
     }
     res.json({ versions: qs.list.all(viewer.worldId).map((v) => ({ ...v, n: Math.max(0, v.n - 1) })) });
   }));
   app.get('/api/wiki-snapshot/:sid/:id', route((req, res, { viewer }) => {
     if (!qs.one.get(Number(req.params.sid), viewer.worldId)) throw new DefError('Versi itu tidak ada.');
-    const it = qs.itemOne.get(Number(req.params.sid), collabDoc(viewer, String(req.params.id)).key);
+    const { key, doc } = snapDoc(viewer, String(req.params.id));
+    const it = qs.itemOne.get(Number(req.params.sid), key);
     if (!it) throw new DefError('Halaman ini belum ada di versi itu.');
+    if (doc) { const d = sectionIn(it.body, doc); return res.json({ title: d.title, body: d.body, css: '' }); }
     res.json({ title: it.title, body: it.body, css: it.css });
   }));
   /** Kembalikan satu item versi ke isi terbit sekarang (+ editor yang terbuka ikut berubah). */
@@ -286,7 +380,6 @@ function mount({ app, editorOf, changed, classList = () => null }) {
       if (!cl.owned()) return false;
       cl.saveText(it.body, { base: cl.version(), author, note: `Dikembalikan ke versi wiki "${label}"`, force: true });
       wikiStyle.setClassList(it.css);
-      collab.external(it.doc, it.body);
       return true;
     }
     const m = /^page:(\d+)$/.exec(it.doc);
@@ -305,9 +398,15 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     collab.flushAll();
     let items = qs.items.all(snap.id);
     if (b.id) {
-      const key = collabDoc(viewer, String(b.id)).key;
+      const { key, doc, cl } = snapDoc(viewer, String(b.id));
       items = items.filter((x) => x.doc === key);
       if (!items.length) throw new DefError('Halaman ini belum ada di versi itu.');
+      if (doc) { // hanya class ini; class lain tidak tersentuh
+        const d = sectionIn(items[0].body, doc);
+        try { cl.saveDoc(doc.id, { body: d.body }, { author, note: `${classDocs.nameOf(doc.title)}: dikembalikan ke versi wiki "${snap.name}"`, force: true }); } catch (err) { throw clFail(err); }
+        changed(viewer.worldId);
+        return res.json({ ok: true, message: `${classDocs.nameOf(doc.title)} dikembalikan ke versi "${snap.name}".` });
+      }
     }
     let n = 0;
     for (const it of items) { try { if (restoreItem(viewer, it, author, snap.name) && it.doc !== 'style:world') n++; } catch (err) { throw clFail(err); } }
@@ -315,24 +414,35 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     res.json({ ok: true, message: b.id ? `Halaman dikembalikan ke versi "${snap.name}".` : `${n} halaman dikembalikan ke versi "${snap.name}".` });
   }));
 
-  const docOf = (viewer, id) => { const cl = clOf(viewer, id); return cl ? cl.docKey() : wikiDb.pageDoc(pageOf(viewer, id).id); };
+  const docOf = (viewer, id) => { const cl = classDocOf(viewer, id)?.cl || clOf(viewer, id); return cl ? cl.docKey() : wikiDb.pageDoc(pageOf(viewer, id).id); };
   app.get('/api/wiki-history/:id', route((req, res, { viewer }) => {
     res.json({ versions: wikiDb.history(docOf(viewer, req.params.id)) });
   }));
   app.get('/api/wiki-history/:id/:version', route((req, res, { viewer }) => {
     const r = wikiDb.revision(docOf(viewer, req.params.id), req.params.version);
     if (!r) throw new DefError('Versi itu tidak ada.');
+    const k = classDocOf(viewer, req.params.id);
+    if (k) { const d = sectionIn(r.body, k.doc); return res.json({ version: r.version, title: d.title, body: d.body, author: r.author, note: r.note, at: r.created_at }); }
     res.json({ version: r.version, title: r.title, body: r.body, author: r.author, note: r.note, at: r.created_at });
   }));
   app.post('/api/wiki-restore', route((req, res, { viewer, author }) => {
     const b = req.body || {};
+    const k = classDocOf(viewer, b.id);
+    if (k) {
+      const rev = wikiDb.revision(k.cl.docKey(), b.version);
+      if (!rev) throw new DefError('Versi itu tidak ada.');
+      let r;
+      try { r = k.cl.saveDoc(k.doc.id, { body: sectionIn(rev.body, k.doc).body }, { base: b.base, author, note: `${classDocs.nameOf(k.doc.title)}: dikembalikan ke versi ${rev.version}`, force: true }); } catch (err) { throw clFail(err); }
+      res.json({ ok: true, ...r });
+      changed(viewer.worldId);
+      return;
+    }
     const cl = clOf(viewer, b.id);
     if (cl) {
       const rev = wikiDb.revision(cl.docKey(), b.version);
       if (!rev) throw new DefError('Versi itu tidak ada.');
       let r;
       try { r = cl.saveText(rev.body, { base: b.base, author, note: `Dikembalikan ke versi ${rev.version}`, force: true }); } catch (err) { throw clFail(err); }
-      collab.external(cl.docKey(), rev.body);
       res.json({ ok: true, ...r });
       changed(viewer.worldId);
       return;
@@ -388,7 +498,6 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     if (!cl) throw new DefError('Class Lists tidak dipakai di server ini.');
     try { await cl.backToHackmd(); } catch (err) { throw clFail(err); }
     changed(viewer.worldId);
-    collab.external(cl.docKey(), cl.doc().text);
     res.json({ ok: true, message: 'Class Lists dibaca lagi dari HackMD.' });
   }));
 

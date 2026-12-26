@@ -9,7 +9,7 @@ const path = require('path');
 
 const NAMES = [
   // umum
-  'x', 'check', 'pencil', 'alert-triangle', 'info-circle', 'help-circle', 'external-link', 'link', 'menu-2',
+  'x', 'check', 'pencil', 'trash', 'alert-triangle', 'info-circle', 'help-circle', 'external-link', 'link', 'menu-2',
   'sun', 'moon', 'eye', 'lock', 'lock-open', 'world', 'book', 'history', 'arrow-back-up', 'rotate-2',
   'search', 'arrows-sort', 'hourglass', 'sparkles', 'flare-fill', 'coin', 'dice-5', 'bolt', 'highlight', 'chevron-left', 'chevron-right',
   // giliran / combat

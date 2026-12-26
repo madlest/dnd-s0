@@ -10,6 +10,7 @@ const rules = require('./rules');
 const { parseClassList } = require('./classlist');
 const { hasSpoilerHead } = require('./spoiler-head');
 const unlockable = require('./unlockable');
+const cd = require('./class-docs');
 
 db.exec('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
 const kvGet = db.prepare('SELECT value FROM kv WHERE key = ?');
@@ -34,6 +35,7 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
   const status = { enabled: true, url, lastCheck: null, lastOk: null, error: null, warnings: [], counts: null, owner: 'hackmd' };
   // TODO 9 tahap B2: setelah "Pindahkan ke tracker", isi Class Lists disimpan & diedit di tracker (kv classlist_owner =
   // 'tracker'); HackMD tidak dibaca lagi. Riwayat di wiki_revisions (doc "classlist:<dunia pertama>").
+  // Sejak 2026-12-26 isinya = satu dokumen per class (kv classlist_docs, class-docs.js); classlist_raw = rakitannya.
   const owned = () => kvGet.get('classlist_owner')?.value === 'tracker';
   if (owned()) status.owner = 'tracker';
   let timer = null;
@@ -132,60 +134,174 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
   const docKey = () => `classlist:${require('./skills').firstWorldId()}`;
   const version = () => Number(kvGet.get('classlist_version')?.value || 0);
 
+  // ===== Dokumen per class (class-docs.js): Class Lists dirakit dari "Aturan umum" + satu dokumen per class =====
+  const docs = () => JSON.parse(kvGet.get('classlist_docs')?.value || '[]');
+  const docOne = (id) => {
+    const key = String(id ?? '').trim().toLowerCase();
+    const list = docs();
+    const d = list.find((x) => x.id === key) || list.find((x) => x.id !== cd.RULES_ID && cd.nameOf(x.title).toLowerCase() === key);
+    if (!d) throw new ClassListError('Class itu tidak ada di Class Lists.');
+    return d;
+  };
+  const docRoom = (id) => `class:${require('./skills').firstWorldId()}:${id}`; // kunci dokumen kolaborasi
+  /** Nomor baris peringatan pembaca (teks rakitan) → nomor baris di halaman class-nya. only = id: hanya peringatan dokumen itu. */
+  function placeWarnings(warnings, list, at, only = null) {
+    const out = [];
+    for (const w of warnings) {
+      const m = /^baris (\d+): ([\s\S]*)$/.exec(w);
+      const n = m ? Number(m[1]) : 0;
+      const d = m ? list.find((x) => { const p = at.get(x.id); return p && n >= p.first - 1 && n < p.first + p.lines; })
+        : list.find((x) => x.id !== cd.RULES_ID && new RegExp(`^${cd.nameOf(x.title).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[:/]`, 'i').test(w));
+      if (only && (!d || d.id !== only)) continue;
+      out.push(m && d ? `baris ${Math.max(1, n - at.get(d.id).first + 1)}: ${m[2]}` : w);
+    }
+    return out;
+  }
+  /** Simpan dokumen + teks rakitannya, lalu pakai aturannya. revision = catat juga sebagai versi baru Class Lists. */
+  function commit(list, { text, at, data, extra, warnings }, { author = '', note = '', revision = false } = {}) {
+    const v = version() + (revision ? 1 : 0);
+    const prev = new Map(docs().map((d) => [d.id, d.body]));
+    const by = String(author).slice(0, 60);
+    const placed = placeWarnings(warnings, list, at);
+    db.transaction(() => {
+      if (revision) {
+        require('./wiki-db').q.revAdd.run(docKey(), v, 'Class Lists', text, by, String(note).slice(0, 120));
+        kvSet.run('classlist_version', String(v));
+      }
+      kvSet.run('classlist_docs', JSON.stringify(list));
+      kvSet.run('classlist_raw', text);
+      kvSet.run('classlist', JSON.stringify(data));
+      kvSet.run('classlist_owner', 'tracker');
+      kvSet.run('classlist_live_by', JSON.stringify({ by, at: new Date().toISOString().slice(0, 19).replace('T', ' ') }));
+    })();
+    const changed = JSON.stringify(data) !== JSON.stringify(good);
+    good = data;
+    rules.setClassListOverride(data);
+    const changedExtra = useExtra(extra);
+    Object.assign(status, { owner: 'tracker', warnings: placed.slice(0, 50), counts: countsWith(data, extra), error: null, lastOk: new Date().toISOString() });
+    // Editor yang sedang membuka dokumen yang BERUBAH ikut berubah (dokumen lain tidak disentuh: mungkin ada ketikan yang belum terbit).
+    const collab = require('./collab');
+    for (const d of list) if (prev.get(d.id) !== d.body) collab.external(docRoom(d.id), d.body);
+    if (changed || changedExtra) onChange();
+    return { version: v, warnings: placed, counts: countsWith(data, extra) };
+  }
+
   /**
-   * Simpan teks Class Lists dari editor tracker = versi baru + aturan langsung dipakai (class/skill di database ikut).
-   * base ≠ versi sekarang → ConflictError (wiki-db).
+   * Simpan teks Class Lists UTUH (pindah dari HackMD, impor Unlockable Skill, kembalikan versi seluruh wiki): dipecah jadi dokumen
+   * per class = versi baru + aturan langsung dipakai. base ≠ versi sekarang → ConflictError (wiki-db).
    */
   function saveText(text, { base, author = '', note = '', force = false } = {}) {
     const wikiDb = require('./wiki-db');
-    const body = String(text ?? '');
-    if (body.length > 500000) throw new ClassListError('Isi terlalu panjang.');
+    if (String(text ?? '').length > 500000) throw new ClassListError('Isi terlalu panjang.');
     const cur = version();
     if (Number(base ?? cur) !== cur) {
       throw new wikiDb.ConflictError({ version: cur, title: 'Class Lists', body: kvGet.get('classlist_raw')?.value ?? '', ...lastAuthor() });
     }
-    const { data, extra, warnings } = check(body, { force });
-    if (owned() && body === kvGet.get('classlist_raw')?.value) return { version: cur, unchanged: true, warnings, counts: countsWith(data, extra) };
-    const v = cur + 1;
-    db.transaction(() => {
-      wikiDb.q.revAdd.run(docKey(), v, 'Class Lists', body, String(author).slice(0, 60), String(note).slice(0, 120));
-      kvSet.run('classlist_version', String(v));
-      kvSet.run('classlist_raw', body);
-      kvSet.run('classlist', JSON.stringify(data));
-      kvSet.run('classlist_owner', 'tracker');
-    })();
-    const changed = JSON.stringify(data) !== JSON.stringify(good);
-    good = data;
-    rules.setClassListOverride(data);
-    const changedExtra = useExtra(extra);
-    Object.assign(status, { owner: 'tracker', warnings: warnings.slice(0, 50), counts: countsWith(data, extra), error: null, lastOk: new Date().toISOString() });
-    if (changed || changedExtra) onChange();
-    return { version: v, unchanged: false, warnings, counts: countsWith(data, extra) };
+    const list = cd.split(text, docs());
+    const made = cd.compose(list);
+    const res = check(made.text, { force });
+    if (owned() && made.text === kvGet.get('classlist_raw')?.value) return { version: cur, unchanged: true, warnings: placeWarnings(res.warnings, list, made.at), counts: countsWith(res.data, res.extra) };
+    return { unchanged: false, ...commit(list, { ...made, ...res }, { author, note, revision: true }) };
+  }
+
+  /**
+   * Periksa satu dokumen dengan perubahan { title?, group?, body? } di antara dokumen lain. Galat (ClassListError) = tidak boleh dipakai:
+   * judul # / ## di dalamnya, nama kosong/kembar, tabel Stats tanpa HP (class akan hilang), atau skill turun drastis (code 'drop', bisa dipaksa).
+   */
+  function checkDoc(id, patch, { force = false } = {}) {
+    const cur = docOne(id);
+    const next = { ...cur, ...patch };
+    if (next.body.length > 100000) throw new ClassListError('Isi terlalu panjang.');
+    const bad = cd.problem(next);
+    if (bad) throw new ClassListError(bad);
+    const isClass = cur.id !== cd.RULES_ID;
+    const name = cd.nameOf(next.title);
+    const list = docs().map((d) => (d.id === cur.id ? next : d));
+    if (isClass && !name) throw new ClassListError('Nama class wajib diisi.');
+    if (isClass && list.some((d) => d.id !== cur.id && d.id !== cd.RULES_ID && cd.nameOf(d.title).toLowerCase() === name.toLowerCase())) throw new ClassListError(`Class "${name}" sudah ada.`);
+    const made = cd.compose(list);
+    if (isClass && !parseClassList(made.text).classes.some((c) => c.name.toLowerCase() === name.toLowerCase())) throw new ClassListError('Tabel Stats belum lengkap (minimal baris HP), jadi class ini belum bisa dibaca.');
+    const res = check(made.text, { force });
+    const of = (rows, n) => rows.filter((x) => (x.cls ?? String(x.skill || '').split('/')[0]) === n).length; // boost/feat: skill "Class/Nama"
+    if (isClass) {
+      const cls = res.data.classes.find((c) => c.name.toLowerCase() === name.toLowerCase());
+      const old = cd.nameOf(cur.title);
+      const drop = [['skill', good ? of(good.skills, old) : 0, of(res.data.skills, cls.name)], ['Unlockable Skill', of(unlockable.stored(), old), res.extra ? of(res.extra, cls.name) : Infinity]]
+        .find(([, had, now]) => had > 1 && now < had * minRatio);
+      if (drop && !force) throw new ClassListError(`Jumlah ${drop[0]} ${old} turun drastis (${drop[1]} → ${drop[2]}). Kalau memang disengaja, centang "Saya yakin".`, 'drop');
+      res.docCounts = { classes: 1, skills: of(res.data.skills, cls.name), boosts: of(res.data.boosts, cls.name), feats: of(res.data.feats, cls.name), unlockables: of(res.extra || unlockable.stored(), cls.name) };
+    }
+    return { cur, next, list, made, res, warnings: placeWarnings(res.warnings, list, made.at, cur.id) };
+  }
+  /** Simpan satu dokumen sebagai versi baru (API / ganti judul / grup / kembalikan versi). */
+  function saveDoc(id, patch, { base, author = '', note = '', force = false } = {}) {
+    const cur = version();
+    if (Number(base ?? cur) !== cur) { const d = docOne(id); throw new (require('./wiki-db').ConflictError)({ version: cur, title: d.title, body: d.body, ...lastAuthor() }); }
+    const c = checkDoc(id, patch, { force });
+    const used = cd.nameOf(c.next.title) !== cd.nameOf(c.cur.title) ? charsOf(cd.nameOf(c.cur.title)) : [];
+    if (used.length) throw new ClassListError(`Nama class belum bisa diganti: dipakai ${used.join(', ')}. Yang sesudah "//" bebas diganti.`);
+    if (JSON.stringify(c.next) === JSON.stringify(c.cur)) return { version: cur, unchanged: true, warnings: c.warnings };
+    if (cd.nameOf(c.next.title) !== cd.nameOf(c.cur.title)) db.prepare("UPDATE OR IGNORE wiki_images SET name = ? WHERE kind = 'class' AND name = ?").run(cd.nameOf(c.next.title), cd.nameOf(c.cur.title)); // logo ikut
+    const r = commit(c.list, { ...c.made, ...c.res }, { author, note: note || cd.nameOf(c.next.title), revision: true });
+    return { version: r.version, unchanged: false, warnings: c.warnings, counts: c.res.docCounts || null };
   }
   /**
-   * Kolaborasi realtime: terbitkan isi dari editor TANPA versi baru. Format salah / skill turun drastis = DITAHAN
-   * (aturan tetap yang lama) dan dilaporkan ke editor; force = "Saya yakin".
+   * Kolaborasi realtime: terbitkan isi satu dokumen TANPA versi baru. Yang tidak lolos pemeriksaan = DITAHAN (aturan tetap yang lama)
+   * dan dilaporkan ke editor; force = "Saya yakin".
    */
-  function saveLive(text, { author = '', force = false } = {}) {
+  function saveLive(id, body, { author = '', force = false } = {}) {
     if (!owned()) return { error: 'Class Lists masih di HackMD.' };
-    const body = String(text ?? '');
-    if (body === kvGet.get('classlist_raw')?.value) return {};
-    let data; let extra; let warnings;
-    try { ({ data, extra, warnings } = check(body, { force })); } catch (err) {
-      return { error: err.message, drastic: /turun drastis/.test(err.message) };
+    try {
+      if (docOne(id).body === body) return {};
+      const c = checkDoc(id, { body }, { force });
+      commit(c.list, { ...c.made, ...c.res }, { author });
+      return { warnings: c.warnings.length ? c.warnings.slice(0, 20) : null };
+    } catch (err) {
+      if (!(err instanceof ClassListError)) throw err;
+      return { error: err.message, drastic: err.code === 'drop' };
     }
+  }
+  /** Nama karakter (semua campaign, juga arsip) yang memakai class ini. */
+  const charsOf = (name) => db.prepare('SELECT id, char_name FROM characters WHERE class = ? ORDER BY id').all(name).map((c) => c.char_name || c.id);
+  /** Class baru di akhir grupnya. Nama yang pernah ada (dihapus) → isinya diambil dari versi terakhir yang memuatnya. */
+  function addClass({ title, group }, author) {
+    if (!owned()) throw new ClassListError('Class Lists masih di HackMD.');
+    const t = cd.cleanTitle(title);
+    const name = cd.nameOf(t);
+    const g = cd.groupOf(group);
+    if (!name) throw new ClassListError('Nama class wajib diisi.');
+    if (!g) throw new ClassListError('Pilih grup: Melee, Ranged, atau Extra.');
+    const list = docs();
+    if (cd.groupOf(name) || list.some((d) => cd.nameOf(d.title).toLowerCase() === name.toLowerCase())) throw new ClassListError(`Class "${name}" sudah ada.`);
+    let old = null;
+    for (const r of db.prepare('SELECT body FROM wiki_revisions WHERE doc = ? ORDER BY version DESC LIMIT 200').iterate(docKey())) {
+      old = old || cd.split(r.body).find((d) => d.id !== cd.RULES_ID && cd.nameOf(d.title).toLowerCase() === name.toLowerCase());
+    }
+    const id = `c${1 + Math.max(Number(kvGet.get('classlist_docs_last')?.value || 0), 0, ...list.map((d) => Number(/^c(\d+)$/.exec(d.id)?.[1] || 0)))}`;
+    list.push({ id, group: g, title: t, body: old ? old.body : cd.TEMPLATE });
+    const made = cd.compose(list);
+    commit(list, { ...made, ...check(made.text) }, { author, note: `Class baru: ${name}`, revision: true });
+    return { id, name, restored: !!old };
+  }
+  /** Hapus class (ditolak kalau masih dipakai karakter). Isinya tetap ada di riwayat: buat class bernama sama = isinya kembali. */
+  function removeClass(id, author) {
+    const d = docOne(id);
+    if (d.id === cd.RULES_ID) throw new ClassListError('Aturan umum tidak bisa dihapus.');
+    const name = cd.nameOf(d.title);
+    const used = charsOf(name);
+    if (used.length) throw new ClassListError(`${name} masih dipakai ${used.join(', ')}; ganti class-nya dulu.`);
+    const before = docs();
+    const list = before.filter((x) => x.id !== d.id);
+    const made = cd.compose(list);
+    const res = check(made.text, { force: true });
     db.transaction(() => {
-      kvSet.run('classlist_raw', body);
-      kvSet.run('classlist', JSON.stringify(data));
-      kvSet.run('classlist_live_by', JSON.stringify({ by: String(author).slice(0, 60), at: new Date().toISOString().slice(0, 19).replace('T', ' ') }));
+      const v = version() + 1;
+      require('./wiki-db').q.revAdd.run(docKey(), v, 'Class Lists', cd.compose(before).text, String(author || '').slice(0, 60), `Sebelum ${name} dihapus`);
+      kvSet.run('classlist_version', String(v));
+      kvSet.run('classlist_docs_last', String(Math.max(...before.map((x) => Number(/^c(\d+)$/.exec(x.id)?.[1] || 0))))); // id tidak dipakai ulang
     })();
-    const changed = JSON.stringify(data) !== JSON.stringify(good);
-    good = data;
-    rules.setClassListOverride(data);
-    const changedExtra = useExtra(extra);
-    Object.assign(status, { owner: 'tracker', warnings: warnings.slice(0, 50), counts: countsWith(data, extra), error: null, lastOk: new Date().toISOString() });
-    if (changed || changedExtra) onChange();
-    return { warnings: warnings.length ? warnings.slice(0, 20) : null };
+    commit(list, { ...made, ...res }, { author, note: `${name} dihapus`, revision: true });
+    return { name };
   }
   function lastAuthor() {
     const r = require('./wiki-db').q.revLast.get(docKey());
@@ -226,12 +342,36 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
     })();
   }
   try { renameSkillsHeading(); } catch (err) { console.warn('[classlist] judul Base Skills:', err.message); }
+  /**
+   * Sekali (2026-12-26): Class Lists tracker dipecah jadi satu dokumen per class. Teks utuh sebelum dipecah dicatat sebagai versi.
+   * Juga kalau teksnya diubah tanpa dokumen (mis. server sempat kembali ke versi lama): teks yang berlaku, dokumen mengikuti.
+   */
+  function splitDocs() {
+    if (!owned()) return;
+    const old = kvGet.get('classlist_raw')?.value ?? '';
+    const had = docs();
+    if (had.length && cd.compose(had).text === old) return;
+    const list = cd.split(old, had);
+    const { text } = cd.compose(list);
+    const read = (t) => { const p = parseClassList(t); return JSON.stringify([p.classes, p.skills, p.boosts, p.feats]); };
+    if (read(text) !== read(old)) console.warn('[classlist] hasil baca berubah sesudah dipecah per class; teks lamanya ada di riwayat.');
+    db.transaction(() => {
+      const wikiDb = require('./wiki-db');
+      const v = version() + 1;
+      wikiDb.q.revAdd.run(docKey(), v, 'Class Lists', old, 'Tracker', 'Sebelum dipecah jadi satu halaman per class');
+      kvSet.run('classlist_version', String(v));
+      kvSet.run('classlist_docs', JSON.stringify(list));
+      kvSet.run('classlist_raw', text);
+    })();
+    console.log(`[classlist] Class Lists dipecah jadi ${list.length - 1} halaman class + aturan umum.`);
+  }
+  try { splitDocs(); } catch (err) { console.warn('[classlist] pecah per class:', err.message); }
   // Teks yang tersimpan dibaca ulang dengan pembaca versi sekarang (sama seperti class/skill di atas) + peringatannya untuk DM.
   if (owned()) {
     try {
       const { data, extra, warnings } = check(kvGet.get('classlist_raw')?.value ?? '');
       useExtra(extra);
-      Object.assign(status, { warnings: warnings.slice(0, 50), counts: countsWith(data, extra) });
+      Object.assign(status, { warnings: placeWarnings(warnings, docs(), cd.compose(docs()).at).slice(0, 50), counts: countsWith(data, extra) });
     } catch (err) { console.warn('[classlist] baca ulang:', err.message); }
   }
 
@@ -244,7 +384,7 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
   }
 
   return {
-    owned, check, saveText, saveLive, moveToTracker, backToHackmd, docKey, version, lastAuthor,
+    owned, check, saveText, docs, docOne, docRoom, checkDoc, saveDoc, saveLive, addClass, removeClass, moveToTracker, backToHackmd, docKey, version, lastAuthor,
     doc: () => ({ text: kvGet.get('classlist_raw')?.value ?? '', version: version(), owned: owned(), url, ...lastAuthor() }),
     refresh,
     start(ms = 30 * 60 * 1000) { if (!timer) timer = setInterval(refresh, ms); },

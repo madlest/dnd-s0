@@ -700,6 +700,18 @@ async function createFromLink(title) {
   await reloadTree();
   route(true);
 }
+// Class baru (halaman Class, DM/Admin) → langsung ke editornya.
+$('content').addEventListener('submit', async (e) => {
+  const form = e.target.closest('form[data-new-class]');
+  if (!form) return;
+  e.preventDefault();
+  const btn = form.querySelector('[type=submit]');
+  btn.disabled = true;
+  const { ok, data } = await post('/api/class-new', { title: form.elements.title.value, group: form.elements.group.value });
+  btn.disabled = false;
+  if (!ok) { toast(data.error || 'Gagal.', 'error'); return; }
+  location.href = `/wiki-edit#${data.id}`;
+});
 // Logo class (Kompendium → Class), DM/Admin: gambar dikecilkan di browser (maks. 320 px, latar transparan tetap) lalu diunggah.
 async function shrinkImage(file) {
   const bmp = await createImageBitmap(file);
