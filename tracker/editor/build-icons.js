@@ -11,7 +11,7 @@ const NAMES = [
   // umum
   'x', 'check', 'pencil', 'alert-triangle', 'info-circle', 'help-circle', 'external-link', 'link', 'menu-2',
   'sun', 'moon', 'eye', 'lock', 'lock-open', 'world', 'book', 'history', 'arrow-back-up', 'rotate-2',
-  'arrows-sort', 'hourglass', 'sparkles', 'coin', 'dice-5', 'bolt', 'highlight', 'chevron-left', 'chevron-right',
+  'arrows-sort', 'hourglass', 'sparkles', 'flare-fill', 'coin', 'dice-5', 'bolt', 'highlight', 'chevron-left', 'chevron-right',
   // giliran / combat
   'player-play', 'player-play-fill', 'player-track-prev', 'player-track-next', 'sword', 'swords', 'heart-plus',
   'message-circle', 'message-circle-fill',

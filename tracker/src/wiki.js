@@ -468,13 +468,13 @@ function extraPage(worldId, pages) {
 
 function extraMarkdown(list) {
   const out = ['---', 'tags: dnd-s0, skill', '---', 'Extra Skill yang sudah dibuka DM untuk semua pemain. Halaman ini dibuat otomatis oleh tracker.', ''];
-  if (list.some((x) => x.hasEx)) out.push(':ic-star-fill: = bisa di-upgrade', '');
+  if (list.some((x) => x.hasEx)) out.push(':ic-flare-fill: = Upgradable', '');
   const byCls = new Map();
   for (const x of list) { if (!byCls.has(x.cls)) byCls.set(x.cls, []); byCls.get(x.cls).push(x); }
   for (const [cls, arr] of byCls) {
     out.push(`## ${cls || 'Umum'}`, '');
     for (const x of arr) {
-      out.push(`**${x.name.replace(/([*_`[\]\\<>])/g, '\\$1')}**${x.hasEx ? ' :ic-star-fill:' : ''}${x.mp ? ` — ${x.mp} MP` : ''}${x.level ? ` · terbuka di Level ${x.level}` : ''}`, '', x.desc || '', '');
+      out.push(`**${x.name.replace(/([*_`[\]\\<>])/g, '\\$1')}**${x.hasEx ? ' :ic-flare-fill:' : ''}${x.mp ? ` — ${x.mp} MP` : ''}${x.level ? ` · terbuka di Level ${x.level}` : ''}`, '', x.desc || '', '');
     }
   }
   return out.join('\n');

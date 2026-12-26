@@ -5,7 +5,7 @@
 // dipakai lagi supaya tidak saling menimpa. Skill dikenali dari Class + Nama → yang sudah dimiliki karakter tetap menempel.
 // Format: di bawah "### Unlockable Skill", ":::spoiler Level N", baris "* Nama (biaya) : deskripsi".
 // biaya: Tier 1–3 · Gratis · Pasif · "25% HP, min. 10 HP". Versi "… Ex" (Uptier) tidak disimpan: belum lengkap (Vnan, 2026-12-21);
-// skill dasarnya hanya ditandai hasEx (kolom has_ex) → ikon bintang "bisa di-upgrade" di wiki, kartu, dan tab Data.
+// skill dasarnya hanya ditandai hasEx (kolom has_ex) → penanda "Upgradable" di wiki, kartu, dan tab Data.
 const { db } = require('./db');
 const { plain } = require('./classlist');
 const { isSpoilerHead } = require('./spoiler-head');
@@ -60,7 +60,7 @@ function parse(markdown) {
     const base = full.replace(/\s+Ex$/i, '').toLowerCase();
     const skill = list.find((x) => `${x.cls}/${x.name}`.toLowerCase() === base);
     if (skill) skill.hasEx = true;
-    else warnings.push(`${full}: skill dasarnya tidak ditemukan, tidak ada yang diberi bintang`);
+    else warnings.push(`${full}: skill dasarnya tidak ditemukan, tidak ada yang diberi penanda`);
   }
   return { list, warnings, skipped };
 }

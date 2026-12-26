@@ -310,8 +310,8 @@ function classPage(c, d, md, ctx) {
   };
 }
 
-/** Bintang "bisa di-upgrade": Unlockable Skill yang di note punya versi Ex. */
-const EX_STAR = `<span class="ex-star" role="img" aria-label="Bisa di-upgrade" title="Bisa di-upgrade">${icon('star-fill')}</span>`;
+/** Penanda "Upgradable" (tulisan saat disorot = CSS .ex-star::after): Unlockable Skill yang di note punya versi Ex. */
+const EX_STAR = `<span class="ex-star" role="img" aria-label="Upgradable" data-tip="Upgradable">${icon('flare-fill')}</span>`;
 
 /**
  * Bagian "Extra Skill" halaman class. Pemain yang belum mengonfirmasi hanya menerima kotak spoiler (tanpa nama/jumlah);
@@ -329,7 +329,7 @@ function extraSection(c, md, ctx, toc) {
     const who = spoiler.openedBy(viewer.campaignId, c.name);
     out.push(`<p class="ent-spoiler-who muted">${icon('eye')} ${who.length ? `Sudah dibuka oleh: ${who.map(esc).join(', ')}` : 'Belum ada pemain campaign ini yang membuka spoiler ini.'}</p>`);
   }
-  if (list.some((x) => x.hasEx)) out.push(`<p class="ex-legend muted">${EX_STAR} = bisa di-upgrade</p>`);
+  if (list.some((x) => x.hasEx)) out.push(`<p class="ex-legend muted">${EX_STAR} = Upgradable</p>`);
   for (const x of list) {
     if (open) toc.push({ level: 3, text: x.name, id: hid(x.name) });
     const cost = costOf(x);

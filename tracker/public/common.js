@@ -2,8 +2,8 @@
 /* global io */
 
 /** Buat elemen. Teks selalu lewat textContent (aman dari HTML berbahaya). */
-/** Bintang "bisa di-upgrade": Unlockable Skill yang di note punya versi Ex. */
-const exStar = () => el('span', { class: 'ex-star', role: 'img', 'aria-label': 'Bisa di-upgrade', title: 'Bisa di-upgrade' }, icon('star-fill'));
+/** Penanda "Upgradable" (tulisan saat disorot = CSS .ex-star::after): Unlockable Skill yang di note punya versi Ex. */
+const exStar = () => el('span', { class: 'ex-star', role: 'img', 'aria-label': 'Upgradable', 'data-tip': 'Upgradable' }, icon('flare-fill'));
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
