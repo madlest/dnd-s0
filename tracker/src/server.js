@@ -289,15 +289,17 @@ app.get('/api/wiki-resolve', (req, res) => {
 // ===== Editor wiki (TODO 9 tahap B): isi halaman di tracker + riwayat =====
 /** Nama penulis di riwayat: nama di kode akses, atau peran. */
 const authorOf = (user) => (user.name ? `${user.name}` : user.role);
+/** DM/Admin yang menyunting wiki dunianya, atau null (sudah dibalas). */
+function wikiEditorOf(req, res) {
+  const user = whoIs(readCookie(req.headers.cookie, COOKIE_NAME));
+  if (!user || !['DM', 'Admin'].includes(user.role)) { res.status(user ? 403 : 401).json({ error: user ? 'Hanya DM / Admin yang bisa mengedit wiki.' : 'Belum login.' }); return null; }
+  const viewer = wikiViewer(user, req, { real: true });
+  if (!viewer) { res.status(404).json({ error: 'Campaign ini belum punya dunia.' }); return null; }
+  return { user, viewer, author: authorOf(user) };
+}
 const wikiEditApi = require('./wiki-edit-api').mount({
   app,
-  editorOf(req, res) {
-    const user = whoIs(readCookie(req.headers.cookie, COOKIE_NAME));
-    if (!user || !['DM', 'Admin'].includes(user.role)) { res.status(user ? 403 : 401).json({ error: user ? 'Hanya DM / Admin yang bisa mengedit wiki.' : 'Belum login.' }); return null; }
-    const viewer = wikiViewer(user, req, { real: true });
-    if (!viewer) { res.status(404).json({ error: 'Campaign ini belum punya dunia.' }); return null; }
-    return { user, viewer, author: authorOf(user) };
-  },
+  editorOf: wikiEditorOf,
   changed: (worldId) => broadcastWorld(worldId),
   classList: () => classList,
 });
@@ -327,6 +329,19 @@ app.post('/api/wiki-unlock', (req, res) => {
     console.error(err);
     res.status(500).json({ error: 'Terjadi kesalahan di server.' });
   }
+});
+
+// Logo class di Kompendium (wiki-images.js): dibaca siapa pun yang boleh membuka wiki dunia itu (juga tamu), diganti DM/Admin.
+require('./wiki-images').mount({
+  app,
+  editorOf: wikiEditorOf,
+  viewerOf(req, res) {
+    const user = wikiUser(req, res, { guest: true });
+    const viewer = user && wikiViewer(user, req);
+    if (user && !viewer) res.status(404).json({ error: 'Campaign ini belum punya wiki.' });
+    return viewer || null;
+  },
+  changed: () => guestIdx.clear(),
 });
 
 // ===== Health check (untuk pemantau luar, mis. UptimeRobot) =====

@@ -120,6 +120,13 @@ function containerPlugin(mdi) {
   mdi.renderer.rules.container_close = (tokens, idx) => (tokens[idx].info === 'spoiler' ? '</details>\n' : '</div>\n');
 }
 
+/** Buang metadata YAML di awal catatan; juga blok kedua yang menempel sesudahnya (mis. ekspor HackMD: title/tags dua kali). */
+function stripMeta(source) {
+  let text = String(source).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
+  if (text !== String(source)) text = text.replace(/^\s*---[ \t]*\r?\n(?:[ \t]*(?:[\w-]+:[^\n]*|- [^\n]*)?\r?\n)+?---[ \t]*(?:\r?\n|$)/, '');
+  return text;
+}
+
 /**
  * Bersihkan sintaks khusus HackMD sebelum diubah ke HTML:
  * blok <style>, komentar <!-- --> dan {%hackmd ... %} dibuang; ==teks== dan ++teks++ ditandai token (jadi <mark> / <ins> = garis bawah ala HackMD setelahnya).
@@ -303,7 +310,7 @@ function render(source, links = {}, view = {}) {
   const nonce = crypto.randomBytes(4).toString('hex');
   const locks = new Set();
   const wl = [];
-  const text = preprocess(String(source).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, ''), nonce, view, locks, wl); // buang metadata YAML
+  const text = preprocess(stripMeta(source), nonce, view, locks, wl); // buang metadata YAML
 
   // Penanda diganti token dulu, lalu token diganti <span> setelah markdown diubah jadi HTML.
   // Editor kadang menulis "\{\{...\}\}", jadi garis miring terbalik diabaikan.

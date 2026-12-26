@@ -21,6 +21,7 @@ const { isSpoilerHead } = require('./spoiler-head');
 const defs = require('./defs');
 const bestiary = require('./bestiary');
 const { icon } = require('./icons');
+const images = require('./wiki-images');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const slugOf = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -196,7 +197,7 @@ function build(meta, ctx) {
   const statuses = ctx.worldId == null ? [] : statusList(ctx.worldId);
   const md = (text) => linkStatuses(ctx.md(text || ''), statuses);
   md.plain = (text) => linkStatuses(esc(text), statuses).replace(/\r?\n/g, '<br>'); // teks polos (data lama tanpa markdown)
-  if (meta.data === 'class-index') return classIndex(d);
+  if (meta.data === 'class-index') return classIndex(d, md, ctx.viewer || { worldId: ctx.worldId, dm: false });
   if (meta.data === 'skill-index') return skillIndex(d, ctx.worldId);
   const viewer = ctx.viewer || { worldId: ctx.worldId, dm: false };
   if (meta.data === 'item-index') return itemIndex(itemsFor(viewer), md, viewer);
@@ -209,7 +210,12 @@ function build(meta, ctx) {
   return classPage(c, d, md, ctx);
 }
 
-function classIndex(d) {
+/** Teks pengantar class (di bawah judulnya di Class Lists) sebagai teks polos: kartu = link, jadi tidak boleh berisi link lain. */
+const introText = (c, md) => (c.intro_md ? md(c.intro_md).replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<br>|<\/(?:p|li|h\d|div)>/g, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() : ''); // sudah di-escape oleh md
+
+/** Kartu per class: kiri nama, alias, pengantar, stats; kanan logo unggahan DM (tanpa logo = huruf depan). */
+function classIndex(d, md, viewer) {
+  const logos = images.classLogos(viewer.worldId);
   const toc = [];
   const out = ['<div class="ent-index">'];
   for (const g of [...GROUPS, '']) {
@@ -220,9 +226,18 @@ function classIndex(d) {
     out.push(`<h2 id="h-${esc(hid(title))}">${esc(title)}</h2>`, '<div class="ent-cards">');
     for (const c of list) {
       const n = d.skills.filter((s) => s.cls === c.name).length;
-      out.push(`<a class="ent-card" href="#${CLASS_PREFIX}${slugOf(c.name)}"><strong>${esc(c.name)}</strong>${c.alias ? ` <span class="ent-alias">// ${esc(c.alias)}</span>` : ''}`
+      const logo = logos.get(c.name);
+      const intro = introText(c, md);
+      out.push('<div class="ent-class">');
+      out.push(`<a class="ent-card" href="#${CLASS_PREFIX}${slugOf(c.name)}"><span class="ent-card-main"><strong>${esc(c.name)}</strong>${c.alias ? ` <span class="ent-alias">// ${esc(c.alias)}</span>` : ''}${intro ? `<span class="ent-card-desc">${intro}</span>` : ''}`
         + `<span class="ent-card-stats"><span>HP <b>${c.hp_max}</b></span>${c.mp_max != null ? `<span>MP <b>${c.mp_max}</b></span>` : ''}${c.ac != null ? `<span>AC <b>${c.ac}</b></span>` : ''}</span>`
-        + `<span class="ent-card-n">${n} skill</span></a>`);
+        + `<span class="ent-card-n">${n} skill</span></span>`
+        + `<span class="ent-card-logo${logo ? '' : ' none'}" aria-hidden="true">${logo ? `<img src="${esc(logo.url)}" alt="" loading="lazy">` : esc(c.name.slice(0, 1))}</span></a>`);
+      if (viewer.dm) {
+        out.push(`<span class="ent-logo-acts"><button type="button" class="ghost small" data-logo="${esc(c.name)}" title="${logo ? 'Ganti' : 'Unggah'} logo ${esc(c.name)}" aria-label="${logo ? 'Ganti' : 'Unggah'} logo ${esc(c.name)}">${logo ? icon('pencil') : '+ Logo'}</button>`
+          + `${logo && logo.own ? `<button type="button" class="ghost small" data-logo-del="${esc(c.name)}" title="Hapus logo ${esc(c.name)}" aria-label="Hapus logo ${esc(c.name)}">${icon('x')}</button>` : ''}</span>`);
+      }
+      out.push('</div>');
     }
     out.push('</div>');
   }

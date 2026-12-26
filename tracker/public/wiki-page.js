@@ -697,6 +697,43 @@ async function createFromLink(title) {
   await reloadTree();
   route(true);
 }
+// Logo class (Kompendium → Class), DM/Admin: gambar dikecilkan di browser (maks. 320 px, latar transparan tetap) lalu diunggah.
+async function shrinkImage(file) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 320 / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(bmp.width * k));
+  cv.height = Math.max(1, Math.round(bmp.height * k));
+  const cx = cv.getContext('2d');
+  cx.imageSmoothingQuality = 'high';
+  cx.drawImage(bmp, 0, 0, cv.width, cv.height);
+  return new Promise((ok, no) => { cv.toBlob((b) => (b ? ok(b) : no(new Error('gagal'))), 'image/webp', 0.9); }); // browser tanpa WebP → PNG
+}
+$('content').addEventListener('click', async (e) => {
+  const up = e.target.closest('button[data-logo]');
+  const del = e.target.closest('button[data-logo-del]');
+  if (del) {
+    if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = 'Yakin?'; return; }
+    del.disabled = true;
+    const { ok, data } = await post(`/api/class-logo-remove?cls=${encodeURIComponent(del.dataset.logoDel)}`, {});
+    toast(ok ? 'Logo dihapus.' : data.error || 'Gagal.', ok ? undefined : 'error');
+    return show(loadedId);
+  }
+  if (!up) return;
+  const input = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp' });
+  input.addEventListener('change', async () => {
+    if (!input.files[0]) return;
+    up.disabled = true;
+    try {
+      const blob = await shrinkImage(input.files[0]).catch(() => { throw new Error('Berkas ini tidak terbaca sebagai gambar (pakai PNG, JPG, atau WebP).'); });
+      const r = await fetch(`/api/class-logo?cls=${encodeURIComponent(up.dataset.logo)}`, { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Gagal mengunggah.');
+      toast(`Logo ${up.dataset.logo} disimpan.`);
+      show(loadedId);
+    } catch (err) { up.disabled = false; toast(err.message, 'error'); }
+  });
+  input.click();
+});
 $('content').addEventListener('click', (e) => {
   const t = e.target.closest('.wl-new[data-new]');
   if (!t) return;
