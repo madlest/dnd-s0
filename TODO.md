@@ -126,12 +126,10 @@ Keputusan: tidak memakai Kanka/Quartz/alat baru; wiki tracker diperbaiki, data d
 - [x] Batas login: hanya kode salah yang dihitung (30 / 10 menit per IP).
 - [x] Keputusan database: tetap SQLite, data diedit di tracker, Sheet = salinan; satu tracker banyak campaign; data master milik dunia.
 
-## Catatan DM: Item box (2026-12-26, belum dikerjakan; tunjukkan opsi database & aturan dulu)
+## Item box, Saturation, Temp HP (2026-12-26, selesai; belum di-deploy)
 
-- Inventori = slot seperti Minecraft, bisa ditumpuk. Slot penuh → tidak bisa membawa barang lagi.
-- 4 tipe tumpukan: resource (20 per slot), consumable (5), unstackable (1), unique (batas sendiri per item, "acak").
-- Tidak masuk item box (tempat simpan sendiri): gold, quest item, collectible.
-- Slot dasar 10 untuk semua class. Nanti ada slot tambahan dari item (backpack / pouch) → simpan slot dasar & tambahan terpisah.
-- Belum diputuskan: tipe untuk item yang sudah ada, item yang sekarang sudah melebihi slot.
-- Saturation (2026-12-26): didapat dari consumable, dipakai seperti mata uang untuk "membeli" Rest / Long Rest. Belum diputuskan: maksimal, harga Rest & Long Rest, nilai per item.
-- Temp HP di halaman pemain. Belum diputuskan: cara simpan, bertumpuk atau tidak, kapan hilang.
+- Item box: slot dihitung dari jumlah item (resource 20, consumable 5, unstackable 1, unique sendiri; quest item & collectible di luar slot), 10 slot dasar per campaign + slot tambahan per karakter.
+- Saturation: tanpa batas, Rest 1 dan Long Rest 5 (diubah per campaign), didapat dari Efek Pakai `+N Saturation`.
+- Temp HP: bertumpuk, dipotong lebih dulu saat kena damage, hilang saat encounter selesai.
+- Belum: item backpack / pouch yang otomatis menambah slot (sekarang DM mengubah "+ slot" di kartu); nilai Saturation tiap item diisi DM; Long Rest memulihkan HP atau tidak (`TODO(rules)`).
+

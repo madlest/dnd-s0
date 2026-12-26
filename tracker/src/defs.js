@@ -80,15 +80,21 @@ for (const [col, def] of [['turn_effect', "TEXT NOT NULL DEFAULT ''"], ['turn_ti
   if (!db.prepare('PRAGMA table_info(status_defs)').all().some((c) => c.name === col)) db.exec(`ALTER TABLE status_defs ADD COLUMN ${col} ${def}`);
 }
 
+// Item box (2026-12-26): jenis tumpukan item. '' = otomatis (item habis pakai = consumable, selain itu unstackable).
+// stack_max hanya untuk 'unique' (isi per slot ditentukan per item).
+for (const [col, def] of [['stack_type', "TEXT NOT NULL DEFAULT ''"], ['stack_max', 'INTEGER']]) {
+  if (!db.prepare('PRAGMA table_info(item_defs)').all().some((c) => c.name === col)) db.exec(`ALTER TABLE item_defs ADD COLUMN ${col} ${def}`);
+}
+
 const q = {
   items: db.prepare('SELECT * FROM item_defs WHERE world_id = ? ORDER BY name COLLATE NOCASE'),
   item: db.prepare('SELECT * FROM item_defs WHERE id = ?'),
   itemByName: db.prepare('SELECT * FROM item_defs WHERE world_id = ? AND name = ? COLLATE NOCASE'),
-  itemInsert: db.prepare(`INSERT INTO item_defs (world_id, name, category, effect, use_effect, heal_hp, usable, consumable, price, lore, lore_visibility, contributor, evolves_to, evolve_note, tags)
-    VALUES (@world_id, @name, @category, @effect, @use_effect, @heal_hp, @usable, @consumable, @price, @lore, @lore_visibility, @contributor, @evolves_to, @evolve_note, @tags)`),
+  itemInsert: db.prepare(`INSERT INTO item_defs (world_id, name, category, effect, use_effect, heal_hp, usable, consumable, price, lore, lore_visibility, contributor, evolves_to, evolve_note, tags, stack_type, stack_max)
+    VALUES (@world_id, @name, @category, @effect, @use_effect, @heal_hp, @usable, @consumable, @price, @lore, @lore_visibility, @contributor, @evolves_to, @evolve_note, @tags, @stack_type, @stack_max)`),
   itemUpdate: db.prepare(`UPDATE item_defs SET name = @name, category = @category, effect = @effect, use_effect = @use_effect, heal_hp = @heal_hp, usable = @usable,
     consumable = @consumable, price = @price, lore = @lore, lore_visibility = @lore_visibility, contributor = @contributor,
-    evolves_to = @evolves_to, evolve_note = @evolve_note, tags = @tags WHERE id = @id`),
+    evolves_to = @evolves_to, evolve_note = @evolve_note, tags = @tags, stack_type = @stack_type, stack_max = @stack_max WHERE id = @id`),
   itemDelete: db.prepare('DELETE FROM item_defs WHERE id = ?'),
   statuses: db.prepare('SELECT * FROM status_defs WHERE world_id = ? ORDER BY name COLLATE NOCASE'),
   status: db.prepare('SELECT * FROM status_defs WHERE id = ?'),
@@ -121,12 +127,16 @@ class DefError extends Error {}
 // Bagian dipisah ";" (atau baris baru). Bentuk yang dikenal:
 //   +15 HP / -5 HP / +10 MP / -3 MP   → ubah HP/MP pemakai (dibatasi 0..maks)
 //   +1 Charge T1 / -1 Charge T2       → Spell Charge pemakai (tier wajib)
+//   +2 Saturation                     → Saturation pemakai (untuk "membeli" Rest)
+//   +5 Temp HP                        → Temp HP pemakai (bertumpuk)
 //   +Regen 2t / +Regen                → pasang status (turn opsional; status harus ada di daftar dunia)
 //   -Racun                            → lepas status
 //   +5 Gold / -3 G / +5 uang          → dompet pemakai (mata uang campaign; nama/singkatan mata uang campaign dunia ini, atau "uang")
 // TODO(rules): dadu (mis. "+1d6 HP") belum dihitung otomatis — tulis di Deskripsi, ubah HP manual.
 const RES_RE = /^([+-])\s*(\d{1,4})\s*(HP|MP)$/i;
 const CHARGE_RE = /^([+-])\s*(\d{1,2})\s*(?:spell\s*)?charge\s*(?:t|tier)?\s*([1-3])$/i; // +1 Charge T1
+const SAT_RE = /^([+-])\s*(\d{1,3})\s*sat(?:uration|urasi)?$/i;
+const TEMP_RE = /^([+-])\s*(\d{1,4})\s*temp(?:orary)?\s*hp$/i;
 const ST_ADD_RE = /^\+\s*(.+?)(?:\s+(\d{1,2})\s*t(?:urn)?)?$/i;
 const ST_DEL_RE = /^-\s*(.+)$/;
 const MONEY_RE = /^([+-])\s*(\d{1,7})\s*([A-Za-z\u00C0-\u024F]+)$/;
@@ -141,6 +151,8 @@ function parseEffects(text) {
     if (m) { out.push({ type: m[3].toLowerCase(), amount: Number(m[2]) * (m[1] === '-' ? -1 : 1) }); continue; }
     m = CHARGE_RE.exec(part);
     if (m) { out.push({ type: 'charge', tier: Number(m[3]), amount: Number(m[2]) * (m[1] === '-' ? -1 : 1) }); continue; }
+    m = SAT_RE.exec(part) || TEMP_RE.exec(part);
+    if (m) { out.push({ type: SAT_RE.test(part) ? 'sat' : 'temp', amount: Number(m[2]) * (m[1] === '-' ? -1 : 1) }); continue; }
     // Angka + satu kata lain = mata uang (diperiksa saat disimpan: cleanUseEffect). Dadu ("+1d6 HP") belum didukung.
     m = MONEY_RE.exec(part);
     if (m) { out.push({ type: 'money', amount: Number(m[2]) * (m[1] === '-' ? -1 : 1), unit: m[3] }); continue; }
@@ -193,6 +205,7 @@ function cleanTiming(v) {
 function effectsText(list) {
   return list.map((e) => (e.type === 'hp' || e.type === 'mp' ? `${e.amount > 0 ? '+' : ''}${e.amount} ${e.type.toUpperCase()}`
     : e.type === 'charge' ? `${e.amount > 0 ? '+' : ''}${e.amount} Charge T${e.tier}`
+    : e.type === 'sat' || e.type === 'temp' ? `${e.amount > 0 ? '+' : ''}${e.amount} ${e.type === 'sat' ? 'Saturation' : 'Temp HP'}`
     : e.type === 'money' ? `${e.amount > 0 ? '+' : ''}${e.amount} ${e.unit}`
     : e.type === 'status+' ? `+${e.status}${e.turns ? ` ${e.turns}t` : ''}` : `-${e.status}`)).join('; ');
 }
@@ -201,12 +214,12 @@ function effectsText(list) {
 function cleanUseEffect(worldId, text) {
   const list = parseEffects(txt(text, 300, 'Efek pakai'));
   for (const e of list) {
-    if (e.type === 'bad') throw new DefError(`Efek pakai "${e.text}" tidak dikenal (dadu belum didukung). Contoh: +15 HP; +1 Charge T1; +5 Gold; +Regen 2t; -Racun`);
+    if (e.type === 'bad') throw new DefError(`Efek pakai "${e.text}" tidak dikenal (dadu belum didukung). Contoh: +15 HP; +5 Temp HP; +1 Charge T1; +2 Saturation; +5 Gold; +Regen 2t; -Racun`);
     if (e.type === 'money' && /^charge$/i.test(e.unit)) throw new DefError('Tulis tier Charge-nya, mis. +1 Charge T1.');
     if (e.type === 'money') {
       const words = currencyWords(worldId);
       const hit = words.find((w) => w.toLowerCase() === e.unit.toLowerCase());
-      if (!hit) throw new DefError(`Efek pakai "${e.amount > 0 ? '+' : ''}${e.amount} ${e.unit}": satuan tidak dikenal. Pakai HP, MP, Charge T1–T3, atau mata uang (${words.join(' / ')}).`);
+      if (!hit) throw new DefError(`Efek pakai "${e.amount > 0 ? '+' : ''}${e.amount} ${e.unit}": satuan tidak dikenal. Pakai HP, Temp HP, MP, Charge T1–T3, Saturation, atau mata uang (${words.join(' / ')}).`);
       e.unit = hit;
     }
     if (e.type === 'status+' || e.type === 'status-') {
@@ -230,7 +243,33 @@ function currencyWords(worldId) {
 
 const splitList = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
 
+// ===== Item box: jenis tumpukan =====
+// Angka isi per slot (keputusan pemilik repo 2026-12-26) hanya di sini. null = di luar item box (tempat simpan sendiri).
+const STACKS = {
+  resource: { label: 'Resource', max: 20 }, consumable: { label: 'Consumable', max: 5 }, unstackable: { label: 'Unstackable', max: 1 },
+  unique: { label: 'Unique', max: 1 }, quest: { label: 'Quest item', max: null }, collectible: { label: 'Collectible', max: null },
+};
+/** Jenis tumpukan yang berlaku untuk item (itemOut); item khusus tanpa data = consumable (sama dengan aturan Pakai). */
+const stackTypeOf = (it) => (it && it.stackType) || (!it || it.consumable ? 'consumable' : 'unstackable');
+/** Isi per slot; null = tidak masuk item box. */
+const stackOf = (it) => {
+  const t = stackTypeOf(it);
+  return t === 'unique' ? it.stackMax || 1 : STACKS[t].max;
+};
+/** Isian form/CSV → kunci jenis tumpukan ('' = otomatis). */
+function cleanStackType(v) {
+  const s = String(v ?? '').trim().toLowerCase();
+  if (!s || s === 'otomatis' || s === 'auto') return '';
+  const hit = Object.keys(STACKS).find((k) => k === s || STACKS[k].label.toLowerCase() === s);
+  if (!hit) throw new DefError(`Tipe slot "${v}" tidak dikenal. Pakai Otomatis, ${Object.values(STACKS).map((x) => x.label).join(', ')}.`);
+  return hit;
+}
+
 function itemOut(r) {
+  const out = itemBase(r);
+  return { ...out, stack: stackOf(out), stackKind: stackTypeOf(out) }; // yang berlaku (sesudah "otomatis")
+}
+function itemBase(r) {
   return {
     id: r.id, name: r.name, category: r.category, effect: r.effect,
     useEffect: r.use_effect, effects: parseEffects(r.use_effect).filter((e) => e.type !== 'bad'),
@@ -238,6 +277,7 @@ function itemOut(r) {
     usable: !!r.usable, notUsable: !r.usable, consumable: !!r.consumable, price: r.price,
     lore: r.lore, loreVisibility: r.lore_visibility, contributor: r.contributor,
     evolvesTo: r.evolves_to, evolveNote: r.evolve_note, tags: splitList(r.tags),
+    stackType: r.stack_type, stackMax: r.stack_max,
   };
 }
 
@@ -330,7 +370,7 @@ function importLegacy(worldId) {
       q.itemInsert.run({
         world_id: worldId, name: it.name, category: '', effect: it.effect || '', use_effect: it.healHp ? `+${it.healHp} HP` : '', heal_hp: it.healHp || 0,
         usable: it.notUsable ? 0 : 1, consumable: it.notUsable ? 0 : 1, price: null, lore: '', lore_visibility: 'semua',
-        contributor: '', evolves_to: '', evolve_note: '', tags: '',
+        contributor: '', evolves_to: '', evolve_note: '', tags: '', stack_type: '', stack_max: null,
       });
     }
     for (const st of raw.statuses || []) {
@@ -391,6 +431,7 @@ const ITEM_COLS = {
   usable: ['usable', 'Bisa Dipakai'], consumable: ['consumable', 'Habis Dipakai'], price: ['price', 'Harga'],
   lore: ['lore', 'Lore'], loreVisibility: ['loreVisibility', 'Visibilitas Lore'], contributor: ['contributor', 'Kontributor', 'Dititipkan Oleh'],
   evolvesTo: ['evolvesTo', 'Berevolusi Jadi'], evolveNote: ['evolveNote', 'Syarat Evolusi'], tags: ['tags', 'Tag'],
+  stackType: ['stackType', 'Tipe Slot'], stackMax: ['stackMax', 'Isi per Slot'],
 };
 const STATUS_COLS = {
   name: ['name', 'Nama'], category: ['category', 'Kategori'], desc: ['desc', 'Deskripsi'], maxStack: ['maxStack', 'Maks Stack'], classes: ['classes', 'Class'],
@@ -408,7 +449,11 @@ function itemRow(worldId, values, cur) {
   const v = pickCols(values, ITEM_COLS);
   const has = (k) => k in v;
   const tagIn = Array.isArray(v.tags) ? v.tags.join(', ') : v.tags;
+  const stackType = has('stackType') ? cleanStackType(v.stackType) : cur?.stack_type ?? '';
   return {
+    stack_type: stackType,
+    // Hanya "unique" yang isi per slot-nya ditulis sendiri; jenis lain mengikuti STACKS.
+    stack_max: stackType !== 'unique' ? null : has('stackMax') ? int(v.stackMax, 1, 999, 'Isi per slot', null) : cur?.stack_max ?? null,
     world_id: worldId,
     name: has('name') || !cur ? txt(v.name, 60, 'Nama item', true) : cur.name,
     category: has('category') ? txt(v.category, 40, 'Kategori') : cur?.category ?? '',
@@ -543,7 +588,7 @@ function importRows(kind, worldId, rows) {
 
 // ===== Salinan ke Google Sheet / CSV: judul kolom & baris =====
 
-const ITEM_HEADERS = ['Nama', 'Kategori', 'Deskripsi', 'Efek Pakai', 'Bisa Dipakai', 'Habis Dipakai', 'Harga', 'Lore', 'Visibilitas Lore', 'Kontributor', 'Berevolusi Jadi', 'Syarat Evolusi', 'Tag'];
+const ITEM_HEADERS = ['Nama', 'Kategori', 'Deskripsi', 'Efek Pakai', 'Bisa Dipakai', 'Habis Dipakai', 'Harga', 'Lore', 'Visibilitas Lore', 'Kontributor', 'Berevolusi Jadi', 'Syarat Evolusi', 'Tag', 'Tipe Slot', 'Isi per Slot'];
 const STATUS_HEADERS = ['Nama', 'Kategori', 'Deskripsi', 'Maks Stack', 'Class', 'Efek per Turn', 'Waktu Efek'];
 const yaTidak = (b) => (b ? 'Ya' : 'Tidak');
 const VIS_OUT = { semua: 'Semua', dm: 'DM', terkunci: 'Terkunci' };
@@ -551,14 +596,15 @@ const VIS_OUT = { semua: 'Semua', dm: 'DM', terkunci: 'Terkunci' };
 function exportRows(kind, worldId) {
   if (kind === 'item') {
     return items(worldId).map((i) => [i.name, i.category, i.effect, i.useEffect, yaTidak(i.usable), yaTidak(i.consumable),
-      i.price ?? '', i.lore, VIS_OUT[i.loreVisibility], i.contributor, i.evolvesTo, i.evolveNote, i.tags.join(', ')]);
+      i.price ?? '', i.lore, VIS_OUT[i.loreVisibility], i.contributor, i.evolvesTo, i.evolveNote, i.tags.join(', '),
+      i.stackType ? STACKS[i.stackType].label : 'Otomatis', i.stackMax ?? '']);
   }
   return statuses(worldId).map((s) => [s.name, s.category, s.desc, s.maxStack ?? '', s.classes.join(', '), s.turnEffect, s.turnEffect ? (s.turnTiming === 'akhir' ? 'Akhir' : 'Awal') : '']);
 }
 
 module.exports = {
   items, playerItems, setLoreUnlocked, unlocksOf, statuses, getItem, getStatus, worldOfCampaign, importLegacy,
-  save, remove, importRows, exportRows, parseEffects, parseTurnEffect, ITEM_HEADERS, STATUS_HEADERS, DefError,
+  save, remove, importRows, exportRows, parseEffects, parseTurnEffect, ITEM_HEADERS, STATUS_HEADERS, DefError, STACKS, stackOf, stackTypeOf,
   // Pemeriksa isian, dipakai juga oleh skill-edit.js
   check: { txt, int, bool, cleanTags, pickCols, splitList, visibility },
 };

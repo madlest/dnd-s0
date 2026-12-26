@@ -499,6 +499,7 @@ function campaignInfo(c) {
   const w = stmt.worldGet.get(c.world_id);
   return {
     id: c.id, name: c.name, currencyName: c.currency_name, currencyShort: c.currency_short, category: c.category || '',
+    invSlots: c.inv_slots, restCost: c.rest_cost, longRestCost: c.long_rest_cost, // item box & harga istirahat (Saturation)
     world: w ? { id: w.id, name: w.name } : null, hasWiki: wikiDb.hasPages(c.world_id),
   };
 }

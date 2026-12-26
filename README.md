@@ -8,7 +8,7 @@ Produksi: <https://dnd.madlest.my.id> · Rilis terbaru: lihat tab *Releases* di 
 
 **Untuk pemain** (login dengan kode dari DM):
 
-- HP, Spell Charge, stat, status, inventori (tombol **Pakai** langsung menerapkan efek item), dan **Dompet** (bayar / kirim ke teman, disetujui DM).
+- HP, Temp HP, Spell Charge, Saturation (untuk "membeli" Rest), stat, status, inventori bersistem slot (tombol **Pakai** langsung menerapkan efek item), dan **Dompet** (bayar / kirim ke teman, disetujui DM).
 - Skill milik karakter: tombol **Cast** mengurangi Charge/HP sesuai biaya (dengan Uptier), syarat level, skill point, dan **Pelajari skill**.
 - Penghitung mekanik class: Tenet (Paladin), Crest (Magician), Katalis (Alchemist).
 - Urutan giliran encounter ("Giliranmu!"), tombol **Aksi** (Serang / Bantu / Interaksi + angka dadu) yang dilaporkan ke DM.

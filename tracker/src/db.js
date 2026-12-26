@@ -260,6 +260,13 @@ db.exec(`
   );
 `);
 addColumnIfMissing('campaigns', 'world_id', 'INTEGER');
+// Item box, Saturation, Temp HP (2026-12-26, keputusan pemilik repo; angka campaign bisa diubah DM).
+addColumnIfMissing('campaigns', 'inv_slots', 'INTEGER NOT NULL DEFAULT 10'); // slot dasar tiap karakter; 0 = tanpa batas
+addColumnIfMissing('campaigns', 'rest_cost', 'INTEGER NOT NULL DEFAULT 1'); // harga Rest dalam Saturation; 0 = gratis
+addColumnIfMissing('campaigns', 'long_rest_cost', 'INTEGER NOT NULL DEFAULT 5');
+addColumnIfMissing('characters', 'inv_extra', 'INTEGER NOT NULL DEFAULT 0'); // slot tambahan (backpack / pouch)
+addColumnIfMissing('characters', 'saturation', 'INTEGER NOT NULL DEFAULT 0'); // tanpa batas atas
+addColumnIfMissing('characters', 'temp_hp', 'INTEGER NOT NULL DEFAULT 0'); // bertumpuk; hilang saat encounter selesai
 // Kategori campaign (2026-12-05): Homebrew / Official / One-shot / teks sendiri ('' = belum diisi). Tampil sebagai chip.
 // Pertama kali kolom dibuat: campaign pertama (DnD S0 / Project:S0) = Homebrew (keputusan pemilik repo).
 if (!db.prepare('PRAGMA table_info(campaigns)').all().some((c) => c.name === 'category')) {
@@ -289,6 +296,9 @@ const stmt = {
   setNames: db.prepare(`UPDATE characters SET char_name = ?, player_name = ?, updated_at = datetime('now') WHERE id = ?`),
   setDmPlayed: db.prepare(`UPDATE characters SET dm_played = ?, updated_at = datetime('now') WHERE id = ?`),
   setHpMp: db.prepare(`UPDATE characters SET hp = @hp, mp = @mp, updated_at = datetime('now') WHERE id = @id`),
+  setTempHp: db.prepare(`UPDATE characters SET temp_hp = ?, updated_at = datetime('now') WHERE id = ?`),
+  setSaturation: db.prepare(`UPDATE characters SET saturation = ?, updated_at = datetime('now') WHERE id = ?`),
+  setInvExtra: db.prepare(`UPDATE characters SET inv_extra = ?, updated_at = datetime('now') WHERE id = ?`),
   setCharges: db.prepare(`UPDATE characters SET charge1 = @charge1, charge2 = @charge2, charge3 = @charge3, updated_at = datetime('now') WHERE id = @id`),
   insertChar: db.prepare(`INSERT INTO characters (id, campaign_id, player_name, char_name, class, level, hp, hp_max, mp, mp_max, dm_played, charge1, charge1_max, charge2, charge2_max, charge3, charge3_max)
                           VALUES (@id, @campaign_id, @player_name, @char_name, @class, @level, @hp, @hp_max, @mp, @mp_max, @dm_played, ${[1, 2, 3].map((t) => `${CHARGE_MAX[t]}, ${CHARGE_MAX[t]}`).join(', ')})`),
@@ -308,7 +318,7 @@ const stmt = {
   worldGet: db.prepare('SELECT * FROM worlds WHERE id = ?'),
   worldInsert: db.prepare('INSERT INTO worlds (name) VALUES (?)'),
   worldRename: db.prepare('UPDATE worlds SET name = ? WHERE id = ?'),
-  campSet: db.prepare('UPDATE campaigns SET name = @name, currency_name = @currency_name, currency_short = @currency_short, category = @category, archived = @archived WHERE id = @id'),
+  campSet: db.prepare('UPDATE campaigns SET name = @name, currency_name = @currency_name, currency_short = @currency_short, category = @category, archived = @archived, inv_slots = @inv_slots, rest_cost = @rest_cost, long_rest_cost = @long_rest_cost WHERE id = @id'),
   deleteOrphanSessions: db.prepare('DELETE FROM sessions WHERE code NOT IN (SELECT code FROM access)'),
   insertSession: db.prepare('INSERT INTO sessions (token, code) VALUES (?, ?)'),
   // Sesi berlaku SESSION_DAYS hari sejak login (sama dengan umur cookie); sesudahnya harus login ulang.

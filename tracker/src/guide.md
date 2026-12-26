@@ -15,6 +15,9 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar d
 
 - **HP & Spell Charge** di atas kartu. Kalau DM mengubahnya, angkanya langsung berubah di layarmu juga.
 - **Spell Charge** (pengganti MP): Tier 1, 2, dan 3, titik terisi = sisa. **Long Rest** (klik dua kali) mengisi semuanya; **Rest** = pilih satu: **+10 HP**, atau **Spell Charge** (Tier 1 +2, Tier 2 +1, Tier 3 +1). Maksimal: Tier 1 = 5, Tier 2 = 3, Tier 3 = 2.
+- **Saturation**: didapat dari item tertentu (mis. makanan), dipakai untuk "membeli" istirahat. Harganya tertulis di tombol Rest dan Long Rest.
+- **Temp HP**: HP tambahan yang bertumpuk. Saat kena damage, Temp HP berkurang lebih dulu, baru HP. Hilang saat encounter selesai.
+- **Slot inventory**: tiap jenis item memakai slot sesuai jumlahnya (Resource 20 per slot, Consumable 5, Unstackable 1, Unique berbeda-beda). Kalau slot penuh, item baru tidak bisa dibawa. Quest item, collectible, dan uang disimpan terpisah.
 - **Stat** (STR, DEX, …) di kanan atas kartu. Hanya DM yang bisa mengubahnya.
 - **Status** (Stun, Regen, …) tampil satu per baris, dengan garis warna sesuai kelompoknya: "2 turn" = sisa turn (− / + untuk mengubah), :ic-x: = lepas. Status bertumpuk punya baris **stack** ("×3"). Di laptop, arahkan kursor ke chip untuk membaca keterangannya; daftar lengkap ada di note Status Effects.
 - Klik **nama status** untuk membaca keterangannya di wiki (tab baru).

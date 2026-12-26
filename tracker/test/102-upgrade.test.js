@@ -55,6 +55,7 @@ module.exports = async (t) => {
   await p1.emit2('skillRequest', { skillIds: [extra('Rahasia Satu').id] });
   await dm.emit2('skillRequestResolve', { id: D().skillRequests[0].id, approve: true });
   check('dibeli → menempel, poin berkurang', mine('Rahasia Satu')?.origin === 'learn' && mine('Rahasia Satu').ex?.desc === 'efek lebih kuat' && !JSON.stringify(p2.last()).includes('efek lebih kuat') && p1.last().character.skill_points === 0);
+  await dm.emit2('adjust', { charId: 'K1', stat: 'saturation', value: 5, mode: 'set' });
   await p1.emit2('rest', { charId: 'K1', kind: 'long' });
   check('Cast memakai tier dari note', (await p1.emit2('cast', { charId: 'K1', skillId: mine('Rahasia Satu').id })).ok && p1.last().character.charge2 === 2);
   await dm.emit2('skillGrant', { charId: 'K1', skillId: extra('Rahasia Darah').id });

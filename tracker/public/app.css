@@ -1762,3 +1762,30 @@ body.wp-noanim .wiki-panel, body.wp-noanim main.wiki-main, body.wp-noanim .wp-ch
   .wiki-content.wiki-user-css table, .wiki-user-css table { min-width: 0 !important; max-width: 100% !important; }
   .wiki-user-css table:not(.ent-table) { display: block !important; overflow-x: auto !important; }
 }
+
+/* ===== Temp HP, Saturation, slot item box (2026-12-26) ===== */
+.bar { display: flex; }
+.bar > div { flex: none; }
+.bar.hp > .temp-fill { background: var(--accent); border-radius: 0 999px 999px 0; }
+.temp-plus { color: var(--accent); font-weight: 700; }
+.side-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+.side-row .side-label { white-space: nowrap; font-weight: 600; color: var(--muted); }
+.side-row .side-n { font-size: 16px; font-variant-numeric: tabular-nums; }
+.side-row.zero .side-n { color: var(--muted); font-weight: 500; }
+.side-row .adjust.amt-row { margin: 0 0 0 auto; }
+/* Temp HP tepat di bawah HP: kontrol di kiri (sejajar kontrol HP), angka di kanan (sejajar angka HP) */
+.side-row.under-hp .adjust.amt-row { order: -1; margin: 0; }
+.side-row.under-hp .side-label { margin-left: auto; }
+.slot-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 8px; }
+.slot-box[hidden], .inv-group[hidden] { display: none; }
+.slot-strip { display: flex; flex-wrap: wrap; gap: 4px; }
+.slot-strip i { width: 14px; height: 14px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 3px; background: var(--panel-3); }
+.slot-strip i.extra { border-style: dashed; border-color: var(--accent); }
+.slot-strip i.on { background: var(--accent); border-color: var(--accent); }
+.slot-n { color: var(--muted); font-weight: 600; }
+.slot-box.over .slot-n { color: var(--hp); }
+.slot-box.over .slot-strip i.on { background: var(--hp); border-color: var(--hp); }
+/* Kartu DM sempit (3 kartu sebaris): label Temp HP & Saturation tetap satu baris */
+.side-row:not(.under-hp) .amt-row input.amt { width: 52px; padding: 0 4px; }
+#chars .side-row.under-hp .side-label svg { display: none; }
+.charge-rest button svg { vertical-align: -3px; }

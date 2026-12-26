@@ -11,6 +11,7 @@ const sheet = require('./char-sheet');
 const bestiary = require('./bestiary');
 const wikiDb = require('./wiki-db');
 const turnFx = require('./turn-effects');
+const invSlots = require('./inv-slots');
 
 class ActionError extends Error {}
 
@@ -141,8 +142,52 @@ function setCharges(ch, next) {
 const REST = { hp: 10, charge: { 1: 2, 2: 1, 3: 1 } };
 
 /**
+ * Tambah/kurangi HP karakter. SATU-SATUNYA jalan untuk damage: Temp HP habis dulu, baru HP (keputusan pemilik repo 2026-12-26).
+ * Heal hanya mengisi HP (0..maks). Mengembalikan teks perubahan untuk log.
+ * TODO(rules): biaya HP saat Cast memotong HP langsung (payCost), tidak lewat sini.
+ */
+function changeHp(id, delta) {
+  const c = stmt.getChar.get(id);
+  const eaten = delta < 0 ? Math.min(c.temp_hp, -delta) : 0;
+  if (eaten) stmt.setTempHp.run(c.temp_hp - eaten, id);
+  const hp = Math.max(0, Math.min(c.hp_max, c.hp + delta + eaten));
+  if (hp !== c.hp) stmt.setHpMp.run({ id, hp, mp: c.mp });
+  const diff = hp - c.hp;
+  const parts = [eaten && `-${eaten} Temp HP (${c.temp_hp} → ${c.temp_hp - eaten})`,
+    (diff || !eaten) && `${diff > 0 || (!diff && delta > 0) ? '+' : ''}${diff} HP (${c.hp} → ${hp})`].filter(Boolean);
+  return { text: parts.join(', '), changed: !!(eaten || diff) };
+}
+
+/** Temp HP: bertumpuk (ditambahkan), tidak pernah di bawah 0. TODO(rules): belum ada batas atas. */
+function addTempHp(id, amount) {
+  const c = stmt.getChar.get(id);
+  const after = Math.max(0, Math.min(9999, c.temp_hp + amount));
+  stmt.setTempHp.run(after, id);
+  return `${after - c.temp_hp >= 0 ? '+' : ''}${after - c.temp_hp} Temp HP (${c.temp_hp} → ${after})`;
+}
+
+/** Saturation: tanpa batas atas (9999 hanya pengaman). */
+function addSaturation(id, amount) {
+  const c = stmt.getChar.get(id);
+  const after = Math.max(0, Math.min(9999, c.saturation + amount));
+  stmt.setSaturation.run(after, id);
+  return `${after - c.saturation >= 0 ? '+' : ''}${after - c.saturation} Saturation (${c.saturation} → ${after})`;
+}
+
+/** Encounter selesai → Temp HP semua karakter pesertanya hilang (keputusan pemilik repo). */
+function clearTempHp(user, encId) {
+  for (const part of orderOf(encId)) {
+    if (part.kind !== 'char') continue;
+    const c = stmt.getChar.get(part.ref_id);
+    if (!c || !c.temp_hp) continue;
+    stmt.setTempHp.run(0, c.id);
+    stmt.insertLog.run(c.campaign_id, c.id, actorName(user), 'Encounter selesai', `Temp HP hilang (${c.temp_hp} → 0)`);
+  }
+}
+
+/**
  * Istirahat (Spell Charge). p = { charId, kind: 'long' } = semua Charge penuh; { charId, kind: 'rest', give: 'hp' | 'charge' } = REST.
- * TODO(rules): Long Rest belum memulihkan HP; harga rest (saturation) belum diputuskan.
+ * Harga dalam Saturation milik campaign (rest_cost / long_rest_cost; 0 = gratis). TODO(rules): Long Rest belum memulihkan HP.
  */
 function rest(user, p) {
   const ch = charIn(user, p.charId);
@@ -154,6 +199,9 @@ function rest(user, p) {
   return db.transaction(() => {
     const c = stmt.getChar.get(ch.id);
     const parts = [];
+    const camp = stmt.campGet.get(cid(user));
+    const price = long ? camp.long_rest_cost : camp.rest_cost;
+    if (c.saturation < price) throw new ActionError(`Saturation kurang: ${long ? 'Long Rest' : 'Rest'} butuh ${price}, sekarang ${c.saturation}.`);
     if (!long && p.give === 'hp') {
       const hp = Math.min(c.hp_max, c.hp + REST.hp);
       if (hp <= c.hp) throw new ActionError('HP sudah penuh.');
@@ -163,8 +211,9 @@ function rest(user, p) {
       const tiers = [1, 2, 3];
       const after = setCharges(c, Object.fromEntries(tiers.map((t) => [t, long ? c[`charge${t}_max`] : c[`charge${t}`] + REST.charge[t]])));
       parts.push(...tiers.filter((t) => after[`charge${t}`] !== c[`charge${t}`]).map((t) => `Charge T${t} ${c[`charge${t}`]} → ${after[`charge${t}`]}`));
-      if (!long && !parts.length) throw new ActionError('Spell Charge sudah penuh.');
+      if ((!long || price) && !parts.length) throw new ActionError('Spell Charge sudah penuh.');
     }
+    if (price) parts.push(addSaturation(c.id, -price));
     stmt.insertLog.run(cid(user), ch.id, actorName(user), long ? 'Long Rest' : 'Rest', parts.join(', ') || 'Charge sudah penuh');
     return ch.id;
   })();
@@ -172,18 +221,24 @@ function rest(user, p) {
 
 /**
  * Ubah HP/MP: mode 'delta' (tambah/kurang) atau 'set' (nilai pasti).
- * Dibatasi 0..max.
- * TODO(rules): overheal / Temporary HP belum ada aturannya.
+ * Dibatasi 0..max (TODO(rules): overheal). HP dikurangi (delta) = damage → Temp HP dulu; "Set" mengubah HP langsung.
+ * Juga: temp (Temp HP; pemain & DM), saturation & invExtra (slot tambahan; DM saja), charge1..3.
  */
 function adjust(user, p) {
   const ch = charIn(user, p.charId);
   if (!canEdit(user, ch.id)) throw new ActionError('Tidak boleh mengubah karakter ini.');
+  if (Object.hasOwn(FREE_STATS, p.stat)) return adjustFree(user, ch, p);
   const tier = /^charge([1-3])$/.exec(p.stat)?.[1];
   if (p.stat !== 'hp' && p.stat !== 'mp' && !tier) throw new ActionError('Stat tidak valid.');
   const value = Number.parseInt(p.value, 10);
   if (!Number.isInteger(value) || Math.abs(value) > 9999) throw new ActionError('Angka tidak valid.');
 
   return db.transaction(() => {
+    if (p.stat === 'hp' && p.mode !== 'set' && value < 0) {
+      const hit = changeHp(ch.id, value);
+      if (hit.changed) stmt.insertLog.run(cid(user), ch.id, actorName(user), 'Ubah HP', hit.text);
+      return ch.id;
+    }
     const fresh = stmt.getChar.get(ch.id);
     const max = fresh[`${p.stat}_max`];
     const before = fresh[p.stat];
@@ -198,6 +253,32 @@ function adjust(user, p) {
     stmt.insertLog.run(cid(user), ch.id, actorName(user), `Ubah ${label}`, `${diff > 0 ? '+' : ''}${diff} ${label} (${before} → ${after})`);
     return ch.id;
   })();
+}
+
+// Angka tanpa nilai maksimum di karakter. dm = hanya DM yang boleh mengubah langsung.
+const FREE_STATS = {
+  temp: { col: 'temp_hp', label: 'Temp HP', set: stmt.setTempHp, max: 9999 },
+  saturation: { col: 'saturation', label: 'Saturation', set: stmt.setSaturation, max: 9999, dm: true },
+  invExtra: { col: 'inv_extra', label: 'Slot tambahan', set: stmt.setInvExtra, max: 200, dm: true },
+};
+function adjustFree(user, ch, p) {
+  const f = FREE_STATS[p.stat];
+  if (f.dm) requireDM(user);
+  const value = parseIntIn(p.value, -9999, 9999, 'Angka');
+  return db.transaction(() => {
+    const before = stmt.getChar.get(ch.id)[f.col];
+    const after = Math.max(0, Math.min(f.max, p.mode === 'set' ? value : before + value));
+    if (after === before) return ch.id;
+    f.set.run(after, ch.id);
+    stmt.insertLog.run(cid(user), ch.id, actorName(user), `Ubah ${f.label}`, `${after > before ? '+' : ''}${after - before} ${f.label} (${before} → ${after})`);
+    return ch.id;
+  })();
+}
+
+/** Tolak kalau perubahan inventori membutuhkan slot lebih banyak dari kapasitas (inv-slots.js). */
+function requireSlots(ch, changes) {
+  const over = invSlots.overflow(stmt.getChar.get(ch.id), changes);
+  if (over) throw new ActionError(`Inventory ${charLabel(ch)} penuh: butuh ${over.used} slot, kapasitas ${over.cap}.`);
 }
 
 /** Nama pelaku di log: "DM" atau nama karakter pemain (cadangan: "Pemain K1"). */
@@ -234,7 +315,7 @@ const ALL = Symbol('all');
  * Pakai 1 item. Pemain (miliknya) atau DM. "Efek Pakai" item langsung diterapkan ke pemakai:
  * ±HP / ±MP (dibatasi 0..maks), pasang/lepas status. Item "Habis Dipakai" = Tidak (mis. alat) tidak berkurang.
  * Kalau satu efek gagal (mis. status khusus class lain), pemakaian dibatalkan seluruhnya.
- * TODO(rules): overheal / Temp HP belum ada aturannya.
+ * TODO(rules): overheal belum ada aturannya.
  */
 function useItem(user, p) {
   const ch = charIn(user, p.charId);
@@ -252,7 +333,10 @@ function useItem(user, p) {
 
     const parts = [consume ? `${name} -1` : `${name} (tidak habis)`];
     for (const e of (def && def.effects) || []) {
-      if (e.type === 'hp' || e.type === 'mp') {
+      if (e.type === 'temp') parts.push(addTempHp(ch.id, e.amount));
+      else if (e.type === 'sat') parts.push(addSaturation(ch.id, e.amount));
+      else if (e.type === 'hp') parts.push(changeHp(ch.id, e.amount).text);
+      else if (e.type === 'mp') {
         const fresh = stmt.getChar.get(ch.id);
         const before = fresh[e.type];
         const after = Math.max(0, Math.min(fresh[`${e.type}_max`], before + e.amount));
@@ -291,6 +375,7 @@ function setItemQty(user, p) {
   return db.transaction(() => {
     const before = (stmt.invGet.get(ch.id, name) || { qty: 0 }).qty;
     if (before === qty) return ch.id;
+    if (qty > before) requireSlots(ch, { [name]: qty });
     if (qty === 0) stmt.invDelete.run(ch.id, name);
     else stmt.invSet.run(ch.id, name, qty);
     const diff = qty - before;
@@ -855,6 +940,7 @@ function encDelete(user, p) {
   const enc = getEncounter(user, p.id);
   if (enc.is_default) throw new ActionError('"Penjelajahan" tidak bisa dihapus.');
   db.transaction(() => {
+    if (enc.state === 'berjalan') clearTempHp(user, enc.id); // dihapus saat berjalan = selesai juga
     for (const { id } of stmt.enemiesOf.all(enc.id)) removeEnemy(id);
     stmt.encDelete.run(enc.id);
   })();
@@ -938,7 +1024,7 @@ function encStart(user, p) {
     if (running && running.id !== enc.id) {
       // "Penjelajahan" hanya dijeda (posisi giliran disimpan); combat lain diselesaikan.
       if (running.is_default) stmt.encSetTurn.run({ id: running.id, state: 'persiapan', round: running.round, current: running.current_participant });
-      else stmt.encSetTurn.run({ id: running.id, state: 'selesai', round: running.round, current: null });
+      else { clearTempHp(user, running.id); stmt.encSetTurn.run({ id: running.id, state: 'selesai', round: running.round, current: null }); }
     }
     // "Penjelajahan" yang dijeda dilanjutkan dari posisi terakhir; encounter lain mulai dari ronde 1.
     if (enc.is_default && enc.round > 0 && order.some((x) => x.id === enc.current_participant)) {
@@ -1045,13 +1131,12 @@ function turnEffectResolve(user, p) {
     const changes = [];
     if (t.char) {
       const c = stmt.getChar.get(t.char.id);
-      const next = { hp: c.hp, mp: c.mp };
-      for (const s of ['hp', 'mp']) {
-        if (!delta[s]) continue;
-        next[s] = Math.max(0, Math.min(c[`${s}_max`], c[s] + delta[s]));
-        changes.push(`${next[s] - c[s] >= 0 ? '+' : ''}${next[s] - c[s]} ${s.toUpperCase()} (${c[s]} → ${next[s]})`);
+      if (delta.hp) changes.push(changeHp(c.id, delta.hp).text);
+      if (delta.mp) {
+        const mp = Math.max(0, Math.min(c.mp_max, c.mp + delta.mp));
+        stmt.setHpMp.run({ id: c.id, hp: stmt.getChar.get(c.id).hp, mp });
+        changes.push(`${mp - c.mp >= 0 ? '+' : ''}${mp - c.mp} MP (${c.mp} → ${mp})`);
       }
-      stmt.setHpMp.run({ id: c.id, hp: next.hp, mp: next.mp });
       stmt.insertLog.run(camp, c.id, actorName(user), `Efek ${row.status}`, changes.join(', ') || 'tidak ada perubahan');
     } else {
       const e = turnFx.q.enemy.get(t.enemy.id);
@@ -1123,9 +1208,7 @@ function applyAction(user, { actor, target, kind, amount, status, turns }) {
       if (target.kind === 'char') {
         const ch = stmt.getChar.get(target.ref_id);
         if (!ch) throw new ActionError('Karakter tidak ditemukan.');
-        const after = Math.max(0, Math.min(ch.hp_max, ch.hp + delta));
-        stmt.setHpMp.run({ id: ch.id, hp: after, mp: ch.mp });
-        stmt.insertLog.run(cid(user), ch.id, who, label, `${delta > 0 ? '+' : ''}${after - ch.hp} HP (${ch.hp} → ${after})`);
+        stmt.insertLog.run(cid(user), ch.id, who, label, changeHp(ch.id, delta).text);
       } else {
         const e = stmt.enemyGet.get(Number(target.ref_id));
         if (!e) throw new ActionError('Musuh tidak ditemukan.');
@@ -1250,6 +1333,7 @@ function encEnd(user, p) {
       stmt.encSetTurn.run({ id: enc.id, state: 'persiapan', round: enc.round, current: enc.current_participant }); // dijeda
       return;
     }
+    if (enc.state === 'berjalan') clearTempHp(user, enc.id);
     stmt.encSetTurn.run({ id: enc.id, state: 'selesai', round: enc.round, current: null });
     // Combat selesai → giliran "Penjelajahan" otomatis lanjut.
     const def = stmt.encDefault.get(enc.campaign_id);
@@ -1300,7 +1384,7 @@ function defSave(user, p) {
 
 // Kolom yang boleh diubah massal (selain tag). Isi seperti nama/deskripsi sengaja tidak: harus satu per satu.
 const BULK_COLS = {
-  item: { table: 'item_defs', tags: true, cols: ['category', 'usable', 'consumable', 'price', 'loreVisibility'] },
+  item: { table: 'item_defs', tags: true, cols: ['category', 'usable', 'consumable', 'price', 'loreVisibility', 'stackType'] },
   status: { cols: ['category', 'classes'] },
   skill: { table: 'skill_defs', tags: true, cols: ['learnable', 'learnCost', 'levelReq', 'learnClasses'] },
   bestiary: { table: 'enemy_defs', tags: true, cols: ['category', 'descVisibility'] },
@@ -1637,6 +1721,7 @@ function itemEvolve(user, p) {
     const row = stmt.invGet.get(ch.id, from.name);
     if (!row || row.qty < 1) throw new ActionError(`${charLabel(ch)} tidak punya ${from.name}.`);
     const have = stmt.invGet.get(ch.id, to.name)?.qty || 0;
+    requireSlots(ch, { [from.name]: 0, [to.name]: have + row.qty });
     stmt.invDelete.run(ch.id, from.name);
     stmt.invSet.run(ch.id, to.name, have + row.qty);
     if (to.lore && to.loreVisibility === 'terkunci') defs.setLoreUnlocked(cid(user), ch.id, to.id, true);
@@ -1935,6 +2020,10 @@ function campaignEdit(user, p) {
     currency_short: p.currencyShort === undefined ? c.currency_short : cleanText(p.currencyShort, 5, 'Singkatan mata uang'),
     category: p.category === undefined ? c.category : cleanCategory(p.category),
     archived: c.archived,
+    // Item box & harga istirahat (Saturation); kosong / tidak dikirim = tetap.
+    inv_slots: p.invSlots == null || p.invSlots === '' ? c.inv_slots : parseIntIn(p.invSlots, 0, 200, 'Slot inventory'),
+    rest_cost: p.restCost == null || p.restCost === '' ? c.rest_cost : parseIntIn(p.restCost, 0, 999, 'Harga Rest'),
+    long_rest_cost: p.longRestCost == null || p.longRestCost === '' ? c.long_rest_cost : parseIntIn(p.longRestCost, 0, 999, 'Harga Long Rest'),
   };
   if (p.archived !== undefined) {
     requireAdmin(user);

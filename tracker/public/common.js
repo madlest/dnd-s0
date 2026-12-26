@@ -174,7 +174,8 @@ function costLabel(c) {
  * Spell Charge di kartu (pengganti meter MP): satu baris per tier (titik terisi = sisa), − / +, Long Rest & Rest.
  * Rest biasa = pilih satu: +10 HP, atau Charge T1 +2 / T2 +1 / T3 +1.
  */
-function createCharges(getChar, send) {
+function createCharges(getChar, send, { dm = false, camp = () => null } = {}) {
+  const price = () => ({ rest: camp()?.restCost ?? 0, long: camp()?.longRestCost ?? 0 }); // harga dalam Saturation
   const rows = [1, 2, 3].map((tier) => {
     const btn = (d) => el('button', { type: 'button', class: 'charge-btn', 'aria-label': `${d > 0 ? 'Tambah' : 'Kurangi'} Charge Tier ${tier}`,
       onclick: () => send('adjust', { charId: getChar().id, stat: `charge${tier}`, value: d, mode: 'delta' }) }, d > 0 ? '+' : '−');
@@ -184,12 +185,17 @@ function createCharges(getChar, send) {
     const plus = btn(1);
     return { tier, pips, num, minus, plus, node: el('div', { class: 'charge-row' }, el('span', { class: 'charge-tier' }, `Tier ${tier}`), pips, num, minus, plus) };
   });
+  // "Rest [ikon Saturation] 1"; harga 0 = tanpa harga.
+  const showPrice = (btn, label, n) => {
+    btn.replaceChildren(...(n ? [`${label} `, icon('meat'), ` ${n}`] : [label]));
+    btn.setAttribute('aria-label', n ? `${label}, harga ${n} Saturation` : label);
+  };
   const long = el('button', { type: 'button', class: 'ghost small' }, 'Long Rest');
   let armed = null;
   long.title = 'Semua Charge penuh (klik dua kali)';
   long.addEventListener('click', () => {
-    if (!armed) { long.textContent = 'Yakin? Klik lagi'; armed = setTimeout(() => { armed = null; long.textContent = 'Long Rest'; }, 3000); return; }
-    clearTimeout(armed); armed = null; long.textContent = 'Long Rest';
+    if (!armed) { long.textContent = 'Yakin? Klik lagi'; armed = setTimeout(() => { armed = null; showPrice(long, 'Long Rest', price().long); }, 3000); return; }
+    clearTimeout(armed); armed = null; showPrice(long, 'Long Rest', price().long);
     send('rest', { charId: getChar().id, kind: 'long' });
   });
   // Rest: pilih satu, HP atau Charge (angkanya = REST di actions.js).
@@ -200,8 +206,10 @@ function createCharges(getChar, send) {
   const pickBox = el('div', { class: 'rest-pick', role: 'group', 'aria-label': 'Rest: pilih satu', hidden: true }, el('span', { class: 'muted small' }, 'Pilih satu:'), restHp, restCharge);
   const short = el('button', { type: 'button', class: 'ghost small', 'aria-expanded': 'false', title: 'Pilih pulihkan HP atau Spell Charge', onclick: () => toggle(pickBox.hidden) }, 'Rest');
   const toggle = (on) => { pickBox.hidden = !on; short.setAttribute('aria-expanded', String(on)); };
+  // Saturation: didapat dari item (Efek Pakai), dipakai untuk "membeli" istirahat; hanya DM yang mengubah langsung.
+  const sat = createSideRow('Saturation', 'meat', 'Didapat dari item; dipakai untuk Rest & Long Rest', dm ? (value, mode) => send('adjust', { charId: getChar().id, stat: 'saturation', value, mode }) : null);
   const node = el('div', { class: 'stat charges' }, el('div', { class: 'label' }, el('span', { class: 'name', text: 'SPELL CHARGE' })),
-    rows.map((r) => r.node), el('div', { class: 'charge-rest' }, long, short, pickBox));
+    rows.map((r) => r.node), sat.node, el('div', { class: 'charge-rest' }, long, short, pickBox));
   return {
     node,
     set(ch) {
@@ -211,6 +219,16 @@ function createCharges(getChar, send) {
         r.num.textContent = `${v}/${max}`;
         r.minus.disabled = v <= 0; r.plus.disabled = v >= max;
       });
+      sat.set(ch.saturation);
+      const p = price();
+      const lack = (n) => ch.saturation < n;
+      if (!armed) showPrice(long, 'Long Rest', p.long);
+      showPrice(short, 'Rest', p.rest);
+      long.disabled = lack(p.long);
+      short.disabled = lack(p.rest);
+      long.title = lack(p.long) ? `Butuh ${p.long} Saturation` : `Semua Charge penuh, harga ${p.long} Saturation (klik dua kali)`;
+      short.title = lack(p.rest) ? `Butuh ${p.rest} Saturation` : `Pilih pulihkan HP atau Spell Charge, harga ${p.rest} Saturation`;
+      if (lack(p.rest)) toggle(false);
       restHp.disabled = ch.hp >= ch.hp_max;
       restCharge.disabled = [1, 2, 3].every((t) => ch[`charge${t}`] >= ch[`charge${t}_max`]);
     },
@@ -226,9 +244,11 @@ const SLOT_ORDER = ['Passive', 'Cantrip 1', 'Cantrip 2', 'Spell Tier 1', 'Spell 
 function createMeter(label, kind, onAdjust, opts = {}) {
   let cur = 0;
   let max = 0;
+  let temp = 0;
   let dragging = false;
   const value = el('span', { class: 'value' });
   const fill = el('div');
+  const tempFill = el('div', { class: 'temp-fill' }); // bagian Temp HP di bar (menyambung sesudah HP)
   const input = el('input', { type: 'number', inputmode: 'numeric', min: 0, placeholder: '1', class: 'amt', 'aria-label': `Jumlah ${label}` });
   const amount = () => {
     const n = Number.parseInt(input.value, 10);
@@ -262,10 +282,12 @@ function createMeter(label, kind, onAdjust, opts = {}) {
   function show(v, preview) {
     value.replaceChildren(
       preview && v !== cur ? el('span', { class: 'preview', text: `${cur} → ` }) : '',
-      `${v}`, el('small', { text: ` / ${max}` }),
+      `${v}`, temp ? el('span', { class: 'temp-plus', title: 'Temp HP: habis duluan saat kena damage', text: ` +${temp}` }) : '', el('small', { text: ` / ${max}` }),
     );
     const pct = `${max ? Math.round((v / max) * 100) : 0}%`;
-    fill.style.width = pct;
+    const full = Math.max(max, v + temp) || 1; // Temp HP membuat bar lebih penuh dari maksimum → skala ikut melebar
+    fill.style.width = temp ? `${(v / full) * 100}%` : pct;
+    tempFill.style.width = `${(temp / full) * 100}%`;
     if (slider) slider.style.setProperty('--pct', pct); // bagian terisi slider (warna HP/MP), sisanya gelap
   }
   function render() {
@@ -276,7 +298,7 @@ function createMeter(label, kind, onAdjust, opts = {}) {
   const node = el('div', { class: 'stat' },
     el('div', { class: 'label' }, el('span', { class: 'name', text: label }), value),
     // Dengan slider (DM), slider sekaligus jadi bar — tidak perlu bar kedua.
-    slider || el('div', { class: `bar ${kind}` }, fill),
+    slider || el('div', { class: `bar ${kind}` }, fill, tempFill),
     el('div', { class: 'adjust amt-row' },
       el('button', { type: 'button', class: 'amt-btn', text: '−', title: `Kurangi ${label} sebanyak angka di kotak (kosong = 1)`, 'aria-label': `Kurangi ${label}`, onclick: () => step(-1) }),
       input,
@@ -286,7 +308,7 @@ function createMeter(label, kind, onAdjust, opts = {}) {
   );
   return {
     node,
-    set(c, m) { cur = c; max = m; render(); },
+    set(c, m, t = 0) { cur = c; max = m; temp = t; render(); },
   };
 }
 
@@ -310,6 +332,17 @@ function amtControl(label, onAdjust) {
     el('button', { type: 'button', class: 'ghost small amt-set', text: 'Set', title: `Jadikan ${label} tepat angka di kotak`, onclick: doSet }));
   return { node, input };
 }
+
+/** Baris kecil "ikon Nama N   − [jumlah] + Set" (Temp HP, Saturation). onAdjust kosong = hanya dibaca. */
+function createSideRow(label, iconName, title, onAdjust) {
+  const num = el('b', { class: 'side-n' });
+  const node = el('div', { class: 'side-row', title }, el('span', { class: 'side-label' }, ic(iconName, label)), num, onAdjust ? amtControl(label, onAdjust).node : '');
+  return { node, set(v) { num.textContent = String(v || 0); node.classList.toggle('zero', !v); } };
+}
+
+// Item box: jenis tumpukan item (sama dengan STACKS di src/defs.js; isi per slot dikirim server di item.stack, null = di luar item box).
+const STACK_LABEL = { resource: 'Resource', consumable: 'Consumable', unstackable: 'Unstackable', unique: 'Unique', quest: 'Quest item', collectible: 'Collectible' };
+const NO_DEF_STACK = 5; // item khusus (tidak ada di daftar item dunia) = consumable
 
 /**
  * Modifier ala D&D dari skor (14 → +2). BELUM ditampilkan (keputusan 2026-11-29: angka saja dulu).
@@ -545,12 +578,15 @@ function createCharCard(initial, ruleset, send, opts = {}) {
 
   // --- HP / MP ---
   const meters = {};
+  // Temp HP: bertumpuk, habis duluan saat kena damage, hilang saat encounter selesai. Pemain & DM bisa mengubah.
+  const tempRow = createSideRow('Temp HP', 'shield', 'Habis duluan saat HP dikurangi; hilang saat encounter selesai', (value, mode) => send('adjust', { charId: ch.id, stat: 'temp', value, mode }));
   for (const stat of ['hp', 'mp']) {
     meters[stat] = createMeter(stat.toUpperCase(), stat,
       (value, mode) => send('adjust', { charId: ch.id, stat, value, mode }), { slider: opts.dm });
     statCard.append(meters[stat].node);
+    if (stat === 'hp') { tempRow.node.classList.add('under-hp'); statCard.append(tempRow.node); }
   }
-  const charges = createCharges(() => ch, send); // tampil menggantikan MP kalau Class Lists memakai Spell Charge
+  const charges = createCharges(() => ch, send, { dm: opts.dm, camp: () => opts.campaign }); // tampil menggantikan MP kalau Class Lists memakai Spell Charge
   statCard.append(charges.node);
 
   // --- Deskripsi (pemain & DM; terlihat teman di tab Party) + catatan DM (DM saja) ---
@@ -588,6 +624,9 @@ function createCharCard(initial, ruleset, send, opts = {}) {
   // --- Inventory ---
   let invSection = null;
   const itemDefs = new Map((ruleset.items || []).map((i) => [i.name, i]));
+  const defByLower = new Map((ruleset.items || []).map((i) => [i.name.toLowerCase(), i]));
+  const stackOf = (name) => { const d = defByLower.get(name.toLowerCase()); return d ? d.stack : NO_DEF_STACK; };
+  const slotsOf = (r) => { const s = stackOf(r.item); return s ? Math.ceil(r.qty / s) : 0; }; // sama dengan src/inv-slots.js
   // Halaman pemain: daftar dibatasi tingginya & bisa digulir (inventori panjang tidak mendorong kolom). Kartu DM tetap ringkas.
   const invList = el('div', { class: `inv${opts.compact ? '' : ' inv-scroll'}` });
   const invCount = el('span');
@@ -603,13 +642,15 @@ function createCharCard(initial, ruleset, send, opts = {}) {
       d.hidden = !ok;
       if (ok) shown += 1;
     }
+    for (const g of invList.querySelectorAll('.inv-group')) g.hidden = ![...g.querySelectorAll('details.inv-item')].some((d) => !d.hidden);
     invNone.hidden = !words.length || shown > 0;
   }
   invSearch.addEventListener('input', filterInv);
   const invTools = el('div', { class: 'inv-tools', hidden: true }, invSearch,
     el('button', { type: 'button', class: 'ghost small', onclick: () => setAll(true) }, 'Buka semua'),
     el('button', { type: 'button', class: 'ghost small', onclick: () => setAll(false) }, 'Tutup semua'));
-  const invBox = el('div', {}, invTools, invNone, invList);
+  const slotBox = el('div', { class: 'slot-box', hidden: true });
+  const invBox = el('div', {}, slotBox, invTools, invNone, invList);
   if (opts.dm) invBox.append(addItemForm());
   if (opts.compact) {
     statCard.append(el('details', { class: 'fold' }, el('summary', {}, 'Inventory ', invCount), invBox));
@@ -689,12 +730,30 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     return out.length ? el('div', { class: 'inv-dm' }, out) : '';
   }
 
+  /** Deretan slot item box: kotak terisi = terpakai. DM bisa mengubah slot tambahan karakter (backpack / pouch). */
+  function renderSlots(used, cap) {
+    slotBox.hidden = cap == null;
+    if (cap == null) return;
+    const extra = ch.inv_extra || 0;
+    const btn = (d) => el('button', { type: 'button', class: 'lv-btn', 'aria-label': `${d > 0 ? 'Tambah' : 'Kurangi'} slot tambahan`, disabled: (d < 0 && !extra) || null,
+      onclick: () => send('adjust', { charId: ch.id, stat: 'invExtra', value: d, mode: 'delta' }) }, d > 0 ? '+' : '−');
+    slotBox.classList.toggle('over', used > cap);
+    slotBox.replaceChildren(
+      el('span', { class: 'slot-strip', 'aria-hidden': 'true' }, cap <= 40 ? Array.from({ length: cap }, (_, i) => el('i', { class: `${i < used ? 'on' : ''}${i >= cap - extra ? ' extra' : ''}` })) : ''),
+      used >= cap || cap > 40 ? el('span', { class: 'small slot-n' }, used > cap ? `Kelebihan ${used - cap} slot` : used === cap ? 'Penuh' : `${cap - used} slot kosong`) : '',
+      opts.dm ? el('span', { class: 'chip lv-chip', title: 'Slot tambahan karakter ini (mis. dari backpack / pouch)' }, btn(-1), `+${extra} slot`, btn(1)) : '');
+  }
+
   function renderInv(inv) {
     currentInv = inv;
     const total = inv.reduce((a, r) => a + r.qty, 0);
-    invCount.textContent = inv.length && inv.length !== total ? `(${inv.length} jenis · ${total})` : `(${total})`;
-    invList.replaceChildren(...inv.map((r) => {
-      const def = itemDefs.get(r.item);
+    const base = opts.campaign ? opts.campaign.invSlots : 0;
+    const cap = base ? base + (ch.inv_extra || 0) : null; // null = campaign tanpa batas slot
+    const used = inv.reduce((a, r) => a + slotsOf(r), 0);
+    invCount.textContent = cap != null ? `(${used}/${cap} slot)` : inv.length && inv.length !== total ? `(${inv.length} jenis · ${total})` : `(${total})`;
+    renderSlots(used, cap);
+    const rowOf = (r) => {
+      const def = itemDefs.get(r.item) || defByLower.get(r.item.toLowerCase());
       const usable = !(def && def.notUsable);
       const useBtn = usable ? el('button', {
         type: 'button', class: 'use small', title: def && def.useEffect ? `Efek: ${def.useEffect}` : 'Pakai item ini',
@@ -719,6 +778,9 @@ function createCharCard(initial, ruleset, send, opts = {}) {
         el('div', { class: 'inv-body' },
           def && def.effect ? el('p', { class: 'inv-desc' }, def.effect) : el('p', { class: 'muted small' }, def ? 'Tanpa deskripsi.' : 'Item khusus (tidak ada di daftar item dunia).'),
           opts.compact && def && def.useEffect ? el('p', { class: 'small' }, 'Efek pakai: ', el('code', { class: 'use-eff' }, def.useEffect)) : '', // kartu DM: tombolnya ringkas
+          el('p', { class: 'muted small' }, stackOf(r.item)
+            ? `${STACK_LABEL[def ? def.stackKind : 'consumable']} · ${stackOf(r.item) > 1 ? `maks. ${stackOf(r.item)} per slot` : '1 per slot'} · memakai ${slotsOf(r)} slot`
+            : `${STACK_LABEL[def.stackKind]} · disimpan terpisah, tidak memakai slot`),
           loreBlock(r, def, newLore),
           def ? el('p', { class: 'wiki-ref-row' }, wikiRef('item', r.item)) : '',
           dmControls(r, def)));
@@ -729,7 +791,12 @@ function createCharCard(initial, ruleset, send, opts = {}) {
         if (d.open && newLore) { try { localStorage.setItem(`lore:${ch.id}:${def.id}`, def.loreUnlockedAt); } catch { /* abaikan */ } d.querySelector('.new-chip')?.remove(); }
       });
       return d;
-    }));
+    };
+    // Item box dulu; quest item & collectible disimpan terpisah (tidak memakai slot).
+    const kindOf = (r) => defByLower.get(r.item.toLowerCase())?.stackKind;
+    const outside = ['quest', 'collectible'].map((k) => [k, inv.filter((r) => kindOf(r) === k)]).filter(([, list]) => list.length);
+    invList.replaceChildren(...inv.filter((r) => stackOf(r.item)).map(rowOf),
+      ...outside.map(([k, list]) => el('div', { class: 'inv-group' }, el('div', { class: 'section-title small-title', title: 'Disimpan terpisah, tidak memakai slot' }, STACK_LABEL[k]), list.map(rowOf))));
     invTools.hidden = inv.length < 3;
     if (invTools.hidden) invSearch.value = '';
     filterInv();
@@ -1024,6 +1091,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     if (extra.skillView) view = extra.skillView;
     if (extra.stats) statsNow = extra.stats;
     if (extra.currency) opts.currency = extra.currency;
+    if (extra.campaign) opts.campaign = extra.campaign; // slot inventory & harga istirahat
     if ('wiki' in extra) opts.wiki = extra.wiki;
     renderWikiRow();
     renderAttrs();
@@ -1049,7 +1117,8 @@ function createCharCard(initial, ruleset, send, opts = {}) {
       walletChip,
       opts.showPlayer && ch.player_name ? el('span', { class: 'chip', text: ch.player_name }) : '',
     );
-    meters.hp.set(ch.hp, ch.hp_max);
+    meters.hp.set(ch.hp, ch.hp_max, ch.temp_hp);
+    tempRow.set(ch.temp_hp);
     meters.mp.set(ch.mp, ch.mp_max);
     const useCharge = !!(view.charge ?? ruleset.charge);
     meters.mp.node.hidden = useCharge;

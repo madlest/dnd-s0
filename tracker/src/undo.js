@@ -43,7 +43,7 @@ const LABEL = {
   skillLock: 'Kunci/buka skill', skillGrant: 'Beri skill', skillRevoke: 'Cabut skill', charLevel: 'Ubah level', skillPoints: 'Ubah skill point',
   skillRequestResolve: 'Permintaan skill', skillRespec: 'Respec skill', statSet: 'Ubah stat', walletAdjust: 'Ubah dompet',
   walletRequestResolve: 'Pengajuan uang', setItemQty: 'Ubah inventori', loreUnlock: 'Buka/kunci lore', itemEvolve: 'Evolusi item',
-  charArchive: 'Arsip karakter', charRename: 'Ubah nama', charClass: 'Ganti class', adjust: 'Ubah HP/MP/Charge', rest: 'Istirahat', skillUpgrade: 'Upgrade skill', cast: 'Cast', useItem: 'Pakai item', enemySkillUse: 'Skill musuh', enemyDescUnlock: 'Info musuh',
+  charArchive: 'Arsip karakter', charRename: 'Ubah nama', charClass: 'Ganti class', adjust: 'Ubah angka karakter', rest: 'Istirahat', skillUpgrade: 'Upgrade skill', cast: 'Cast', useItem: 'Pakai item', enemySkillUse: 'Skill musuh', enemyDescUnlock: 'Info musuh',
 };
 
 const CHARS = 'SELECT id FROM characters WHERE campaign_id = ?';

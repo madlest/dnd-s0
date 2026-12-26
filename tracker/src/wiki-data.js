@@ -429,7 +429,8 @@ function itemIndex(items, md, viewer) {
     out.push(`<h2 id="h-${esc(hid(cat))}">${esc(cat)}</h2>`);
     for (const it of list) {
       toc.push({ level: 3, text: it.name, id: hid(it.name) });
-      const chips = [it.price != null ? chip(`Harga ${it.price}`) : '', it.usable && it.useEffect ? `<span class="cost">${esc(it.useEffect)}</span>` : ''].join('');
+      const chips = [it.price != null ? chip(`Harga ${it.price}`) : '', it.usable && it.useEffect ? `<span class="cost">${esc(it.useEffect)}</span>` : '',
+        chip(`${defs.STACKS[it.stackKind].label}${it.stack > 1 ? ` · ${it.stack} per slot` : ''}`)].join('');
       const body = [it.effect ? `<p>${md.plain(it.effect)}</p>` : '<p class="muted">Belum ada deskripsi.</p>'];
       if (it.loreLocked) body.push('<div class="wiki-locked">??? <span>Lore item ini belum terbuka.</span></div>');
       else if (it.lore) body.push(`<blockquote class="ent-lore">${viewer.dm ? visBadge(it.loreVisibility) : ''}“${esc(it.lore)}”</blockquote>`);

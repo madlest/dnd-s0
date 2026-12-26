@@ -248,7 +248,7 @@ function partyOf(ch) {
   return stmt.activeChars.all(ch.campaign_id).filter((c) => c.id !== ch.id).map((c) => ({
     id: c.id, name: c.char_name || c.id, player: c.dm_played ? '' : c.player_name, dmPlayed: !!c.dm_played, class: c.class, level: c.level, descr: c.descr,
     wiki: !c.wiki_hidden, // punya halaman di wiki dunia (kalau campaign ini punya wiki)
-    hp: c.hp, hpMax: c.hp_max, mp: c.mp, mpMax: c.mp_max, charges: [1, 2, 3].map((t) => [c[`charge${t}`], c[`charge${t}_max`]]),
+    hp: c.hp, hpMax: c.hp_max, tempHp: c.temp_hp, mp: c.mp, mpMax: c.mp_max, charges: [1, 2, 3].map((t) => [c[`charge${t}`], c[`charge${t}_max`]]),
     statuses: stmt.statusFor.all('char', c.id).map((s) => ({ status: s.status, stack: s.stack, turns: s.turns })),
   }));
 }

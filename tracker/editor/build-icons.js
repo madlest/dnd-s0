@@ -13,7 +13,7 @@ const NAMES = [
   'sun', 'moon', 'eye', 'lock', 'lock-open', 'world', 'book', 'history', 'arrow-back-up', 'rotate-2',
   'search', 'arrows-sort', 'hourglass', 'sparkles', 'flare-fill', 'coin', 'dice-5', 'bolt', 'highlight', 'chevron-left', 'chevron-right',
   // giliran / combat
-  'player-play', 'player-play-fill', 'player-track-prev', 'player-track-next', 'sword', 'swords', 'heart-plus',
+  'player-play', 'player-play-fill', 'player-track-prev', 'player-track-next', 'sword', 'swords', 'heart-plus', 'shield', 'meat',
   'message-circle', 'message-circle-fill',
   // wiki: panel & penanda
   'pin', 'pinned', 'pinned-fill', 'pinned-off', 'flag', 'flag-fill', 'star', 'star-fill', 'bookmark', 'bookmarks',

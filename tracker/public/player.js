@@ -165,9 +165,9 @@ try { if (localStorage.getItem('p.tab') === 'party') showPlayerTab(true); } catc
 for (const a of document.querySelectorAll('#tabLinks a')) a.addEventListener('click', () => showPlayerTab(false));
 
 /** Meter kecil hanya-baca (tab Party). */
-function miniMeter(label, kind, v, max) {
+function miniMeter(label, kind, v, max, temp = 0) {
   return el('div', { class: 'mini-meter' },
-    el('div', { class: 'label' }, el('span', {}, label), el('span', { class: 'v' }, `${v} / ${max}`)),
+    el('div', { class: 'label' }, el('span', {}, label), el('span', { class: 'v' }, String(v), temp ? el('span', { class: 'temp-plus', title: 'Temp HP' }, ` +${temp}`) : '', ` / ${max}`)),
     el('div', { class: `bar ${kind}` }, el('div', { style: `width:${max ? Math.round((v / max) * 100) : 0}%` })));
 }
 let partySig = '';
@@ -184,7 +184,7 @@ function renderParty(state) {
     el('div', { class: 'chips' },
       el('span', { class: 'chip' }, m.class), el('span', { class: 'chip' }, `Level ${m.level}`),
       m.dmPlayed ? el('span', { class: 'chip chip-dm' }, ic('dice-5', 'DM')) : m.player ? el('span', { class: 'chip' }, m.player) : ''),
-    miniMeter('HP', 'hp', m.hp, m.hpMax),
+    miniMeter('HP', 'hp', m.hp, m.hpMax, m.tempHp),
     state.rules.charge ? el('div', { class: 'mini-charges' }, 'Charge', m.charges.map(([v, max], i) => el('span', {}, `T${i + 1} `, el('b', {}, `${v}/${max}`)))) : miniMeter('MP', 'mp', m.mp, m.mpMax),
     m.statuses.length ? el('div', { class: 'st-list' }, m.statuses.map((r) => {
       const d = defs.get(r.status);
@@ -266,13 +266,13 @@ const { send } = connect((state) => {
     rulesKey = key;
     document.getElementById('invHost').replaceChildren(); // kartu dibuat ulang → inventory lama dibuang dulu
     card = createCharCard(state.character, state.rules, send, {
-      inventory: state.inventory, statuses: state.statuses, stats: state.stats, currency: moneyOf(state),
+      inventory: state.inventory, statuses: state.statuses, stats: state.stats, currency: moneyOf(state), campaign: state.campaign,
       inventoryHost: document.getElementById('invHost'), // kolom kanan (atau di bawah skill di HP)
       onCast: (skill) => openReport(skill.name, /\bheal/i.test(skill.desc || '') ? 'heal' : 'damage'),
     });
     document.getElementById('char').replaceChildren(card.root);
   } else {
-    card.update(state.character, state.inventory, state.statuses, { stats: state.stats, currency: moneyOf(state) });
+    card.update(state.character, state.inventory, state.statuses, { stats: state.stats, currency: moneyOf(state), campaign: state.campaign });
   }
   renderParty(state);
   wallet.render(state);

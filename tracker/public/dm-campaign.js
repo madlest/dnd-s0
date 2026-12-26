@@ -47,6 +47,7 @@ function renderCampaign(state) {
     f.elements.name.value = c.name;
     f.elements.currencyName.value = c.currencyName;
     f.elements.currencyShort.value = c.currencyShort;
+    for (const k of ['invSlots', 'restCost', 'longRestCost']) f.elements[k].value = c[k];
     campCat.set(c.category);
   }
   if (c.world) $('campNewWorld').options[0].textContent = `Dunia yang sama (${c.world.name})`;
@@ -55,7 +56,8 @@ function renderCampaign(state) {
 $('campForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const f = e.target;
-  send('campaignEdit', { name: f.elements.name.value, currencyName: f.elements.currencyName.value, currencyShort: f.elements.currencyShort.value, category: campCat ? campCat.value() : undefined });
+  send('campaignEdit', { invSlots: f.elements.invSlots.value, restCost: f.elements.restCost.value, longRestCost: f.elements.longRestCost.value,
+    name: f.elements.name.value, currencyName: f.elements.currencyName.value, currencyShort: f.elements.currencyShort.value, category: campCat ? campCat.value() : undefined });
 });
 $('campNewForm').addEventListener('submit', async (e) => {
   e.preventDefault();
