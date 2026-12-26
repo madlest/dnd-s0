@@ -19,10 +19,8 @@
 //                                     (satu baris sendiri) tabel seluruh item / status dari tab Data
 // Penanda yang tidak dikenal tampil dengan ikon peringatan + {{...}} supaya DM tahu ada yang salah.
 //
-// Extra Skill TIDAK PERNAH dipakai di sini (spoiler; tidak boleh ditulis di HackMD), KECUALI halaman buatan tracker
-// "Extra Skill terbuka" yang hanya berisi Extra Skill yang DM tandai "Tampilkan di wiki" (lihat extraPage).
+// Penanda {{…}} hanya mengenal skill Class Lists. Unlockable Skill ada di halaman class & Skill (wiki-data.js) dan bisa ditautkan [[Nama]].
 const crypto = require('crypto');
-const { isSpoilerHead } = require('./spoiler-head');
 const MarkdownIt = require('markdown-it');
 const { icon, has: hasIcon } = require('./icons');
 const wikiStyle = require('./wiki-style');
@@ -135,7 +133,6 @@ function preprocess(text, nonce, view = {}, locks = new Set(), wikiLinks = []) {
   let inFence = false;
   let inStyle = false;
   let inComment = false; // di dalam komentar HTML <!-- ... --> (HackMD menyembunyikannya)
-  let skipLevel = 0; // >0 = sedang membuang bagian "Extra Skill" (sampai heading setingkat/lebih tinggi)
   let hideDepth = 0; // >0 = di dalam blok :::dm / :::terkunci yang tidak boleh dilihat (hitung ::: bersarang)
   const out = [];
   const queue = text.split(/\r?\n/).map((line) => ({ line, lore: false }));
@@ -166,20 +163,13 @@ function preprocess(text, nonce, view = {}, locks = new Set(), wikiLinks = []) {
     }
     if (lm && !view.dm && !hideDepth) continue; // lore tidak ada: pemain tidak melihat apa pun (DM melihat penanda merah)
     // {{daftar:Item}} / {{daftar:Status:Debuff}} di baris sendiri → tabel dari tab Data. Di blok tersembunyi tetap ikut terbuang.
-    const dl = !inFence && !hideDepth && !skipLevel && !queue[i].lore
+    const dl = !inFence && !hideDepth && !queue[i].lore
       && /^\s*\\?\{\\?\{\s*daftar\s*:\s*([a-z]+)\s*(?::\s*([^{}]+?)\s*)?\\?\}\\?\}\s*$/i.exec(line);
     const table = dl && view.list ? view.list(dl[1], (dl[2] || '').replace(/\\(.)/g, '$1')) : null;
     if (table) {
       queue.splice(i + 1, 0, ...['', ...table, ''].map((l) => ({ line: l, lore: true })));
       continue;
     }
-    const h = !inFence && /^(#{1,6})\s+(.*)$/.exec(line);
-    if (h && !hideDepth) {
-      if (skipLevel && h[1].length <= skipLevel) skipLevel = 0;
-      // DM-ONLY: Extra Skill = spoiler. Bagian ini SELALU dibuang, walau ada yang menulisnya di note.
-      if (!skipLevel && isSpoilerHead(h[2])) skipLevel = h[1].length;
-    }
-    if (skipLevel) continue;
     // Blok tersembunyi: buang sampai ":::" penutupnya (blok ::: lain di dalamnya ikut dihitung).
     if (hideDepth) {
       if (!inFence && /^\s*:::\s*\S/.test(line)) hideDepth += 1;
@@ -231,10 +221,9 @@ const KIND_ORDER = ['halaman', 'status', 'skill', 'item', 'class', 'bestiary', '
 
 /** Semua tujuan link yang boleh dilihat penonton ini: { kind, name, href (tanpa /wiki#), detail?, cls?, tip? }. */
 function linkTargets(viewer) {
-  const { pages, ex, chars, guide } = viewOf(viewer);
+  const { pages, chars, guide } = viewOf(viewer);
   const out = [{ kind: 'halaman', name: guide.title, href: guide.id }, { kind: 'halaman', name: guide.oldTitle, href: guide.id, alias: true }];
   for (const p of pages) out.push({ kind: 'halaman', name: p.title, href: encodeURIComponent(p.noteId) });
-  if (ex) out.push({ kind: 'halaman', name: ex.title, href: ex.id });
   try { out.push(...wikiData.targets(viewer, chars)); } catch (err) { console.warn('[wiki] tujuan link data tidak terbaca:', err.message); }
   return out;
 }
@@ -452,38 +441,8 @@ async function fetchPage(meta) {
   }
 }
 
-// ===== Halaman buatan tracker: Extra Skill yang DM tampilkan di wiki =====
-// Extra Skill tetap spoiler: hanya yang DM tandai "Tampilkan di wiki" (tab Data → Skill) yang masuk sini.
-// Isi dibuat dari database (bukan HackMD). Nama skill ditulis tebal (bukan judul), supaya tidak ikut
-// terbuang oleh pengaman "bagian berjudul Extra Skill".
-const EXTRA_PAGE = { id: 'extra-skill-terbuka', title: 'Extra Skill terbuka' };
-
 /** Folder halaman buatan tracker = folder note pertama dunia itu (untuk semua campaign). */
 const baseFolder = (pages) => (pages.find((p) => p.campaignId == null) || pages[0] || {}).folder || '';
-
-function extraPage(worldId, pages) {
-  const skills = require('./skills');
-  let list = [];
-  try { list = skills.publicExtras(worldId); } catch (err) {
-    console.warn('[wiki] daftar Extra Skill terbuka tidak terbaca:', err.message);
-  }
-  if (!list.length) return null;
-  return { ...EXTRA_PAGE, folder: baseFolder(pages), list };
-}
-
-function extraMarkdown(list) {
-  const out = ['---', 'tags: dnd-s0, skill', '---', 'Extra Skill yang sudah dibuka DM untuk semua pemain. Halaman ini dibuat otomatis oleh tracker.', ''];
-  if (list.some((x) => x.ex)) out.push(':upgradable: = Upgradable', '');
-  const byCls = new Map();
-  for (const x of list) { if (!byCls.has(x.cls)) byCls.set(x.cls, []); byCls.get(x.cls).push(x); }
-  for (const [cls, arr] of byCls) {
-    out.push(`## ${cls || 'Umum'}`, '');
-    for (const x of arr) {
-      out.push(`**${x.name.replace(/([*_`[\]\\<>])/g, '\\$1')}**${x.ex ? ` ${/[[\]|{}`#]/.test(x.ex.name) ? ':upgradable:' : `[[skill:${x.ex.name} (${x.cls})|:upgradable:]]`}` : ''}${x.mp ? ` — ${x.mp} MP` : ''}${x.level ? ` · terbuka di Level ${x.level}` : ''}`, '', x.desc || '', '');
-    }
-  }
-  return out.join('\n');
-}
 
 // ===== Halaman buatan tracker: panduan pemakaian (src/guide.md) =====
 // Selalu ada di setiap dunia (juga dunia tanpa note wiki), paling atas. Bagian :::dm hanya terlihat DM.
@@ -548,12 +507,12 @@ const errMsg = (err) => (err.name === 'TimeoutError' ? 'Wiki tidak menjawab.' : 
 /** Semua halaman yang boleh dilihat penonton: note dunia (+ campaign-nya) + halaman buatan tracker. */
 function viewOf(viewer) {
   const pages = wikiDb.pagesFor(viewer);
-  // Dunia tanpa wiki: panduan + halaman data (tanpa halaman karakter / Extra Skill).
+  // Dunia tanpa wiki: panduan + halaman data (tanpa halaman karakter).
   const chars = pages.length ? charPages(viewer.worldId, pages) : [];
   // Halaman dari database (menu "Kompendium": Class, Skill, Item, Status, Bestiary, Karakter) — TODO 9.
   let data = [];
   try { data = wikiData.pages(viewer, chars); } catch (err) { console.warn('[wiki] halaman data tidak terbaca:', err.message); }
-  return { pages, ex: pages.length ? extraPage(viewer.worldId, pages) : null, chars, guide: GUIDE_PAGE, data };
+  return { pages, chars, guide: GUIDE_PAGE, data };
 }
 
 /** Halaman data (daftar + anaknya) menurut id. */
@@ -581,7 +540,6 @@ function renderView(viewer) {
 /** Isi markdown satu halaman (note HackMD / buatan tracker). Note terkunci (pemain) tidak pernah diambil. */
 async function sourceOf(meta) {
   if (meta.data) throw new Error('Halaman data tidak punya teks sumber.'); // dibuat oleh buildData
-  if (meta.id === EXTRA_PAGE.id) return { text: extraMarkdown(meta.list), stale: false };
   if (meta.id === GUIDE_PAGE.id) return { text: guideText(), stale: false };
   if (meta.stored) return { text: wikiDb.q.one.get(meta.id)?.body_md ?? '', stale: false }; // isi di tracker (tahap B)
   if (isClassListNote(meta) && classList.owned()) return { text: classList.doc().text, stale: false }; // Class Lists di tracker (B2)
@@ -590,7 +548,7 @@ async function sourceOf(meta) {
 
 /** Daftar catatan sebagai pohon folder. Note terkunci diberi locked: true (judul terlihat, isi belum). */
 async function tree(viewer) {
-  const { pages, ex, guide, data } = viewOf(viewer);
+  const { pages, guide, data } = viewOf(viewer);
   const root = { children: [{ id: guide.id, title: guide.title, children: [] }] };
   // Menu "Kompendium" (jenis data + jumlah; halaman per entri ikut sebagai anak, tidak ditampilkan di menu).
   const dataTree = data.length ? [{ title: 'Kompendium', data: true, children: data.map((p) => ({
@@ -605,11 +563,6 @@ async function tree(viewer) {
       ...(viewer.dm && p.campaignId != null ? { campaign: p.campaign } : {}),
       ...(viewer.dm && !p.stored && p.src && !(isClassListNote(p) && classList.owned()) ? { hackmd: true, folder: p.folder } : viewer.dm ? { folder: p.folder } : {}),
     });
-  }
-  if (ex) {
-    let node = root;
-    for (const name of ex.folder.split('/').filter(Boolean)) node = node.children.find((c) => !c.id && c.title === name) || node;
-    node.children.push({ id: ex.id, title: ex.title, children: [] });
   }
   // Halaman karakter ada di menu "Kompendium" → Karakter (bukan di pohon catatan lagi).
   return [{ title: null, children: root.children }, ...dataTree]; // catatan dulu (bentuk lama), menu data sesudahnya
@@ -647,14 +600,14 @@ const plain = (html) => decode(html
 
 /**
  * Isi catatan sebagai teks per bagian (untuk pencarian di browser) + tag.
- * Diambil dari HTML yang SUDAH dibersihkan untuk penonton ini (Extra Skill, blok DM & blok terkunci sudah dibuang),
+ * Diambil dari HTML yang SUDAH dibersihkan untuk penonton ini (blok DM & blok terkunci sudah dibuang),
  * jadi pemain hanya mendapat teks yang memang bisa dibacanya di halaman wiki. Note terkunci: judul saja.
  * @returns {Promise<{id, title, tags, error?, sections: {id, heading, level, text}[]}[]>}
  */
 async function index(viewer) {
-  const { pages, ex, chars, guide, data } = viewOf(viewer);
+  const { pages, chars, guide, data } = viewOf(viewer);
   const view = renderView(viewer);
-  const all = [guide, ...data.flatMap((p) => [p, ...p.children]), ...pages, ...(ex ? [ex] : [])];
+  const all = [guide, ...data.flatMap((p) => [p, ...p.children]), ...pages];
   return Promise.all(all.map(async (meta) => {
     const id = meta.noteId || meta.id;
     if (meta.locked) return { id, title: meta.title, tags: [], sections: [], locked: true };
@@ -694,8 +647,8 @@ const stateOf = (states, key) => states.get(key) || { world: false, campaign: fa
  */
 async function page(id, viewer) {
   try {
-    const { pages, ex, chars, guide, data } = viewOf(viewer);
-    const meta = (id === guide.id ? guide : null) || (id === EXTRA_PAGE.id ? ex : null) || pages.find((p) => p.noteId === id)
+    const { pages, chars, guide, data } = viewOf(viewer);
+    const meta = (id === guide.id ? guide : null) || pages.find((p) => p.noteId === id)
       || dataMeta(data, id);
     if (!meta) return { status: 404, error: 'Catatan ini tidak ada di daftar wiki.' };
     if (meta.data) {
@@ -762,11 +715,11 @@ async function page(id, viewer) {
  * link di blok :::dm / :::terkunci yang tidak boleh dilihat sudah dibuang saat render, note terkunci/DM tidak ikut.
  */
 async function backlinks(id, viewer) {
-  const { pages, ex, guide } = viewOf(viewer);
+  const { pages, guide } = viewOf(viewer);
   const view = renderView(viewer);
   const map = new Map();
   for (const p of pages) for (const a of p.aliases || []) map.set(a, p.noteId);
-  const all = [guide, ...pages, ...(ex ? [ex] : [])].filter((m) => !m.locked && (m.noteId || m.id) !== id);
+  const all = [guide, ...pages].filter((m) => !m.locked && (m.noteId || m.id) !== id);
   const hits = await Promise.all(all.map(async (meta) => {
     try {
       const { text } = await sourceOf(meta);
@@ -783,11 +736,11 @@ async function backlinks(id, viewer) {
  * @returns {Promise<{ broken: {id, title, items: string[]}[], orphans: {id, title}[], hackmd: {id, title}[], errors: {id, title, error}[], total: number }>}
  */
 async function maintenance(viewer) {
-  const { pages, ex, guide } = viewOf(viewer);
+  const { pages, guide } = viewOf(viewer);
   const view = renderView(viewer);
   const map = new Map();
   for (const p of pages) for (const a of p.aliases || []) map.set(a, p.noteId);
-  const all = [guide, ...pages, ...(ex ? [ex] : [])];
+  const all = [guide, ...pages];
   const linkedTo = new Set();
   const broken = [];
   const errors = [];

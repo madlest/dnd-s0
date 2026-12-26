@@ -77,11 +77,11 @@ const DATA_KINDS = {
     cells: (s) => [
       el('strong', {}, s.name, s.ex ? [' ', exStar(s)] : '', s.missing ? el('span', { class: 'chip warn', title: 'Tidak ada lagi di sumbernya. Sambungkan ke skill baru atau hapus.' }, ic('alert-triangle', 'hilang')) : ''),
       s.cls || 'Umum',
-      s.slot || '—',
+      slotName(s.slot) || '—',
       s.slot === 'Passive' ? '—' : costLabel(s),
       s.levelReq ?? s.level ? `Lv ${s.levelReq ?? s.level}` : '',
       s.learnable ? `${s.learnCost} poin` : '',
-      el('span', {}, el('span', { class: `chip src-${s.source}` }, s.sourceLabel), s.wikiPublic ? el('span', { class: 'chip', title: 'Tampil di wiki untuk semua pemain' }, ic('book', 'Wiki')) : ''),
+      el('span', {}, el('span', { class: `chip src-${s.source}` }, s.sourceLabel)),
     ],
     // content: true = isi skill (hanya bisa diubah untuk skill buatan DM)
     fields: [
@@ -95,7 +95,6 @@ const DATA_KINDS = {
       ['tags', 'Tag (pisah koma)', 'text', { maxlength: 200 }],
       ['learnClasses', 'Class pelajar (pisah koma)', 'text', { maxlength: 300, placeholder: 'kosong = semua class' }],
       ['learnable', 'Bisa dipelajari (muncul di "Pelajari skill")', 'check', {}],
-      ['wikiPublic', 'Tampilkan di wiki untuk semua pemain', 'check', { onlyExtra: true }],
       ['desc', 'Deskripsi', 'textarea', { maxlength: 2000, rows: 3, content: true }],
       ['boosts', 'Uptier / Boost (satu per baris)', 'textarea', { rows: 2, content: true, placeholder: '(Tier 2) Target terkena Stun' }],
       ['feats', 'Feat (satu per baris)', 'textarea', { rows: 2, content: true, placeholder: 'Level 3: efek feat' }],
@@ -383,7 +382,7 @@ function createDataTab(host, send) {
       if (!res || !res.data) { out.replaceChildren(); return; }
       const r = res.data;
       const line = (label, arr) => (arr.length ? el('p', {}, el('b', {}, `${label} (${arr.length}): `), arr.join(', ')) : '');
-      out.replaceChildren(el('p', {}, go ? `${r.total} Unlockable Skill disimpan. Nama & isinya tetap hanya terlihat DM sampai diberikan atau dibuka.` : `${r.total} Unlockable Skill terbaca.`),
+      out.replaceChildren(el('p', {}, go ? `${r.total} Unlockable Skill disimpan dan tampil di wiki (halaman class & Skill).` : `${r.total} Unlockable Skill terbaca.`),
         line('Baru', r.added), line('Tidak ada lagi di note', r.gone), line('Versi upgrade (Ex), penanda Upgradable', r.upgrades), line('Perlu dicek', r.warnings));
       apply.disabled = go;
     };
@@ -462,9 +461,9 @@ function createDataTab(host, send) {
     return {
       title: 'Markdown Class Lists (untuk note HackMD)', file: clMode === 'note' ? 'class-lists.md' : 'class-lists-database.md', text: text || '',
       note: clMode === 'note'
-        ? 'Note Class Lists terakhir yang terbaca tracker, persis — hanya bagian "Extra Skill" yang dibuang. Tempel menggantikan isi note untuk menghapus Extra Skill dari HackMD.'
-        : 'Dibangun dari database: class, skill, Boost & Feat (teks polos — sorotan, tebal, link, alias "// …", Senjata/Item & <style> tidak ada). Extra Skill & skill buatan DM tidak ikut.',
-      modes: [['note', 'Note asli tanpa Extra Skill', !clExport.note], ['db', 'Dari database', false]],
+        ? 'Note Class Lists terakhir yang terbaca tracker, persis — hanya bagian Unlockable Skill (dulu "Extra Skill") yang tidak ikut.'
+        : 'Dibangun dari database: class, skill, Boost & Feat (teks polos — sorotan, tebal, link, alias "// …", Senjata/Item & <style> tidak ada). Unlockable Skill & skill buatan DM tidak ikut.',
+      modes: [['note', 'Note asli tanpa Unlockable Skill', !clExport.note], ['db', 'Dari database', false]],
     };
   }
 
@@ -511,7 +510,7 @@ function createDataTab(host, send) {
     importHost.replaceChildren(el('div', { class: 'card data-import' },
       el('p', {}, el('strong', {}, `Impor ${d.label}: ${p.name}`)),
       el('p', { class: 'small' }, `${p.rows.length} baris · ${p.rows.length - upd} baru · ${upd} memperbarui ${d.label.toLowerCase()} yang ${p.kind === 'skill' ? 'class & namanya' : 'namanya'} sama (hanya sel yang terisi; sel kosong = tidak diubah).`),
-      p.kind === 'skill' ? el('p', { class: 'small muted' }, 'Skill dari Class Lists / Extra Skill: hanya kolom Syarat Level, Bisa Dipelajari, Class Pelajar, Harga Poin & Tag yang dipakai. Yang tidak cocok jadi skill buatan DM.') : '',
+      p.kind === 'skill' ? el('p', { class: 'small muted' }, 'Skill dari Class Lists / Unlockable Skill: hanya kolom Syarat Level, Bisa Dipelajari, Class Pelajar, Harga Poin & Tag yang dipakai. Yang tidak cocok jadi skill buatan DM.') : '',
       p.unknown.length ? el('p', { class: 'small muted' }, `Kolom tidak dikenal (diabaikan): ${p.unknown.join(', ')}`) : '',
       el('p', { class: 'small muted' }, `Kolom yang dikenal: ${headersOf(d).join(', ')}. Ya/Tidak untuk kolom pilihan.`),
       el('div', { class: 'admin-actions' },
@@ -559,14 +558,14 @@ function createDataTab(host, send) {
     const readOnly = kind === 'skill' && cur.source !== 'manual'; // isi skill Class Lists / Extra Skill hanya dibaca
     const inputs = {};
     const fields = fieldsOf(d).filter(([key, , , o = {}]) => !(key === 'mp' && kind === 'skill' && state.rules.charge) && !(readOnly && ['boosts', 'feats'].includes(key))
-      && !(o.onlyExtra && cur.source !== 'extra') && !(o.notExtra && cur.source === 'extra')).map(([key, label, type, opt = {}]) => {
+      && !(o.notExtra && cur.source === 'extra')).map(([key, label, type, opt = {}]) => {
       let input;
       const v = cur[key];
       if (type === 'textarea') input = el('textarea', { rows: opt.rows || 2, maxlength: opt.maxlength, placeholder: opt.placeholder || '' }, v ?? '');
       else if (type === 'check') input = el('input', { type: 'checkbox', checked: v ? true : null });
       else if (type === 'select') {
         const base = typeof opt.options === 'function' ? opt.options(state) : opt.options;
-        const opts = v && !base.some(([val]) => val === v) ? [...base, [v, v]] : base; // mis. slot "Extra Skill" (hanya dibaca)
+        const opts = v && !base.some(([val]) => val === v) ? [...base, [v, slotName(v)]] : base; // mis. slot "Extra Skill" (hanya dibaca)
         input = el('select', {}, opts.map(([val, txt]) => el('option', { value: val }, txt)));
         input.value = v ?? opts[0][0];
       } else {
@@ -662,7 +661,7 @@ function createDataTab(host, send) {
       kind === 'lore' ? el('span', { class: 'muted small' }, `Tulis {{lore:${row ? row.name : 'Nama'}}} di baris sendiri di note HackMD. Buka per karakter dari halaman wiki.`) : '',
       row && kind === 'item' ? el('span', { class: 'muted small' }, 'Ganti nama → inventori semua campaign di dunia ini ikut berganti.') : '',
       kind === 'skill' ? el('span', { class: 'muted small' }, readOnly
-        ? `Dari ${cur.sourceLabel}: isi skill diubah di ${editAt(cur)}. Di sini hanya syarat level, harga poin, bisa dipelajari, tag${cur.source === 'extra' ? ' & tampil di wiki' : ''}.${cur.missing ? ' Perhatian: skill ini sudah tidak ada di sumbernya.' : ''}`
+        ? `Dari ${cur.sourceLabel}: isi skill diubah di ${editAt(cur)}. Di sini hanya syarat level, harga poin, bisa dipelajari, tag.${cur.missing ? ' Perhatian: skill ini sudah tidak ada di sumbernya.' : ''}`
         : 'Class diisi = otomatis dimiliki semua karakter class itu. Kosong = skill umum (diberikan DM / dipelajari).') : ''),
     readOnly && (cur.boosts || cur.feats) ? el('div', { class: 'small muted data-ro' },
       cur.boosts ? el('p', {}, el('strong', {}, 'Boost: '), cur.boosts.split('\n').join(' · ')) : '',
@@ -701,7 +700,7 @@ function createDataTab(host, send) {
     const d = DATA_KINDS[kind];
     const w = state.campaign && state.campaign.world;
     worldNote.textContent = kind === 'skill'
-      ? `Skill dunia "${w ? w.name : '?'}". Skill Class Lists ${state.classlist && state.classlist.owner === 'tracker' ? 'diedit di wiki → Class → Edit' : 'dibaca dari HackMD (tiap 30 menit)'}; Unlockable/Extra Skill lewat "Impor Unlockable Skill" (hanya DM).`
+      ? `Skill dunia "${w ? w.name : '?'}". Skill Class Lists ${state.classlist && state.classlist.owner === 'tracker' ? 'diedit di wiki → Class → Edit' : 'dibaca dari HackMD (tiap 30 menit)'}; Unlockable Skill lewat "Impor Unlockable Skill".`
       : kind === 'wiki'
         ? `Wiki dunia "${w ? w.name : '?'}" — note HackMD yang tampil di menu Wiki semua campaign dunia ini (atau satu campaign saja). Isi note dibaca dari HackMD; note harus bisa dibaca lewat link.`
         : kind === 'lore'

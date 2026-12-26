@@ -626,7 +626,7 @@ async function load() {
   $('title').disabled = !data.stored || data.kind === 'classlist'; // judul Class Lists tetap
   if (data.kind === 'classlist') {
     $('moveText').textContent = 'Class Lists masih dibaca dari HackMD (tiap 30 menit). Pindahkan sekali ke tracker supaya class & skill diedit di sini: '
-      + 'isinya diambil versi terbaru, bagian Extra Skill dibuang (Extra Skill tetap dari tab ExtraSkill Sheet), dan HackMD tidak dibaca lagi. '
+      + 'isinya diambil versi terbaru, dan HackMD tidak dibaca lagi. '
       + 'Setiap Simpan langsung mengganti class & skill di tracker (format salah atau skill turun drastis ditolak).';
   }
   document.title = `Edit: ${data.title}`;

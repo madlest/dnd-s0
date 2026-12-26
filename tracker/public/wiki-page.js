@@ -106,7 +106,7 @@ function goToAnchor(anchor) {
     const want = `h-${anchor}`.toLowerCase();
     target = [...$('content').querySelectorAll('[id^="h-"]')].find((x) => x.id.toLowerCase() === want);
   }
-  if (!target && $('content').querySelector('.ent-spoiler')) target = document.getElementById('h-Extra-Skill'); // mis. versi upgrade yang spoilernya belum dibuka
+  if (!target && /^extra-skill$/i.test(anchor)) target = document.getElementById('h-Unlockable-Skill'); // link lama
   if (!target) return;
   // Tandai bagian ini di daftar isi menu kiri (dan buka lipatannya).
   $('toc').querySelectorAll('a.active').forEach((a) => a.classList.remove('active'));
@@ -124,7 +124,7 @@ function goToAnchor(anchor) {
 }
 
 // ===== Pencarian & filter tag (seperti Obsidian) =====
-// Indeks = isi semua catatan per bagian + tag, dari /api/wiki-index (tanpa Extra Skill).
+// Indeks = isi semua catatan per bagian + tag, dari /api/wiki-index.
 // Kotak cari: kata biasa (semua harus ada), "tag:rules" atau "#rules" = filter tag.
 let index = null;
 const activeTags = new Set();
@@ -697,16 +697,6 @@ async function createFromLink(title) {
   await reloadTree();
   route(true);
 }
-// Extra Skill di halaman class: pemain mengonfirmasi spoiler → dicatat di server untuk karakternya, terbuka seterusnya.
-$('content').addEventListener('click', async (e) => {
-  const b = e.target.closest('button[data-spoiler-cls]');
-  if (!b) return;
-  b.disabled = true;
-  const { ok, data } = await post('/api/wiki-spoiler', { cls: b.dataset.spoilerCls });
-  if (!ok) { b.disabled = false; toast(data.error || 'Gagal.', 'error'); return; }
-  await loadIndex(); // pencarian ikut berisi Extra Skill yang baru terbuka
-  show(loadedId, 'Extra-Skill');
-});
 $('content').addEventListener('click', (e) => {
   const t = e.target.closest('.wl-new[data-new]');
   if (!t) return;

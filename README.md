@@ -36,7 +36,7 @@ Produksi: <https://dnd.madlest.my.id> · Rilis terbaru: lihat tab *Releases* di 
   - **Class Lists** (class, skill, Boost, Feat) diedit di sini dan langsung berlaku (format salah / skill turun drastis ditahan).
 - **Multi-campaign & dunia**, halaman **Admin**.
 
-Data rahasia tidak pernah dikirim ke pemain; pengecekannya di server, bukan hanya disembunyikan di tampilan: Extra Skill, data musuh (kecuali nama di urutan giliran dan deskripsi yang dibuka DM), catatan DM, kode login, bagian wiki DM/terkunci.
+Data rahasia tidak pernah dikirim ke pemain; pengecekannya di server, bukan hanya disembunyikan di tampilan: data musuh (kecuali nama di urutan giliran dan deskripsi yang dibuka DM), catatan DM, kode login, bagian wiki DM/terkunci.
 
 ## Sumber data
 
@@ -45,7 +45,7 @@ Data rahasia tidak pernah dikirim ke pemain; pengecekannya di server, bukan hany
 | Semua data sesi & master (karakter, musuh, encounter, item, status, bestiary, skill, wiki, lore, gaya, versi wiki) | SQLite di server | sumber kebenaran |
 | Class Lists (class, skill, boost, feat) | Editor wiki tracker (dulu note HackMD; dipindah sekali) | tracker |
 | Note wiki | Editor wiki tracker (note HackMD dipindah sekali dengan tombol *Pindahkan ke tracker*) | tracker |
-| Extra Skill | Google Sheets (privat) | Sheet → tracker |
+| Unlockable Skill (dulu Extra Skill) | note Class Lists di HackMD | tab Data → Skill → Impor Unlockable Skill |
 | Karakter, musuh, akses, inventori, status aktif, item, status, bestiary, daftar wiki, lore | SQLite → Google Sheets | **salinan** satu arah tiap 10 detik (editan di Sheet ditimpa) |
 | Log | SQLite → tab Log di Sheet | ditambahkan ke bawah |
 
@@ -115,7 +115,7 @@ Produksi berjalan di VM (ARM64) memakai Docker Compose (project `dnd-s0`), di be
 
 - Jangan commit `.env`, kunci service account, database, atau data pemain asli. Semua sudah tercantum di `.gitignore`.
 - Google Sheet hanya dibagikan ke DM dan service account, **tidak pernah** dibuka untuk "Anyone with the link".
-- Extra Skill tidak boleh ditulis di wiki atau HackMD. Kalau tetap ada, tracker selalu membuang bagian berjudul "Extra Skill" sebelum menampilkannya.
+- Unlockable Skill (dulu "Extra Skill") bukan rahasia: tampil di wiki untuk semua pemain. Isinya diimpor DM dari note, bukan ditulis di Class Lists tracker.
 - CSP ketat (`script-src 'self'`): tanpa skrip inline. Gaya CSS wiki diperiksa dan dibatasi ke isi halaman (tanpa `url()` / `@import`).
 
 ## Pustaka pihak ketiga

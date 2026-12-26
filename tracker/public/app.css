@@ -1257,9 +1257,6 @@ button.wallet-chip, button.chip-btn { cursor: pointer; min-height: 0; }
 .ent-skill { border: 1px solid var(--border); border-left: 4px solid var(--mp); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; background: var(--panel-2); }
 .ent-skill.pasif { border-left-color: var(--faint); }
 .ent-skill.ent-extra { border-left-color: var(--accent); }
-.ent-spoiler { border: 1px dashed var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; background: var(--panel); }
-.ent-spoiler p { margin: 0 0 10px; }
-.ent-spoiler-who { font-size: 13px; margin: -4px 0 10px; }
 .ent-skill-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ent-skill-h h3 { margin: 0; font-size: 16px; line-height: 1.3; }
 .wiki-content .slot { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 6px; background: var(--panel); border: 1px solid var(--border); color: var(--muted); letter-spacing: .03em; white-space: nowrap; }
@@ -1730,3 +1727,5 @@ body.wp-noanim .wiki-panel, body.wp-noanim main.wiki-main, body.wp-noanim .wp-ch
 /* Kartu DM sempit: biaya HP turun ke baris kedua supaya nama skill tidak patah */
 .dm-grid details.skill > summary .cost { text-align: right; }
 .dm-grid details.skill > summary .cost .hpc { display: block; }
+/* Tabel Skill di HP: biaya boleh turun baris & jarak dirapatkan supaya tabel tidak lebih lebar dari layar. */
+@media (max-width: 600px) { .ent-table .ent-slot { padding-left: 0; padding-right: 6px; } .ent-table .ent-cost, .ent-table .ent-cost .cost { white-space: normal; text-align: right; } .ent-table .slot.unlock { font-size: 9px; padding-left: 4px; padding-right: 4px; } }

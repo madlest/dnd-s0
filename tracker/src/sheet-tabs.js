@@ -144,7 +144,7 @@ const RULE_HEADERS = {
   Skill: ['Class', 'Slot', 'Nama', 'Biaya MP', 'Biaya HP', 'Deskripsi'],
   Boost: ['Class', 'Skill', 'Biaya MP', 'Bisa Diulang', 'Efek'],
   Feat: ['Class', 'Skill', 'Level Buka', 'Efek'],
-  // DM-ONLY: Extra Skill = spoiler. Hanya masuk dmRules(), tidak pernah ke pemain.
+  // Unlockable Skill (nama lama): hanya dipakai kalau belum pernah "Impor Unlockable Skill".
   ExtraSkill: ['Class', 'Level Buka', 'Nama', 'Biaya MP', 'Deskripsi'],
 };
 

@@ -160,6 +160,9 @@ function costOf(skill, boost, times, hpMax) {
   return { mp, hp: skill.hp || 0 };
 }
 
+/** Nama slot untuk tampilan ("Extra Skill" = nama lama di database). */
+const slotName = (slot) => (slot === 'Extra Skill' ? 'Unlockable Skill' : slot);
+
 /** Biaya sebagai teks: "1 Charge T2 + 15 HP", "Gratis" (cantrip), atau "20 MP" (Class Lists format lama). */
 function costLabel(c) {
   if (c.hpPct) return `${c.hpPct}% HP${c.hpMin ? ` (min. ${c.hpMin})` : ''}`;
@@ -806,14 +809,14 @@ function createCharCard(initial, ruleset, send, opts = {}) {
     const groups = new Map();
     for (const s of cands) { const g = s.cls || 'Umum'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(s); }
     const sel = el('select', { 'aria-label': 'Skill yang diberikan', class: 'grow' }, el('option', { value: '' }, 'Pilih skill…'),
-      ...[...groups].map(([g, arr]) => el('optgroup', { label: g }, arr.map((s) => el('option', { value: s.id }, `${s.name} · ${s.slot || '—'}`)))));
+      ...[...groups].map(([g, arr]) => el('optgroup', { label: g }, arr.map((s) => el('option', { value: s.id }, `${s.name} · ${slotName(s.slot) || '—'}`)))));
     grantBox.replaceChildren(el('div', { class: 'row' }, sel,
       el('button', { type: 'button', class: 'small', onclick: () => sel.value && send('skillGrant', { charId: ch.id, skillId: Number(sel.value) }) }, '+ Beri skill')));
     grantBox.hidden = !cands.length;
     const extras = (ruleset.extraSkills || []).filter((x) => x.cls === ch.class);
     extraFold.hidden = !extras.length;
     extraFold.replaceChildren(
-      el('summary', { text: `Unlockable Skill — DM only (${extras.length})` }),
+      el('summary', { text: `Unlockable Skill (${extras.length})` }),
       el('div', { class: 'skills' }, extras.map((x) => {
         const has = owned.has(x.id);
         const own = mine.find((s) => s.id === x.id); // milik karakter: membawa status versi upgrade
@@ -915,13 +918,13 @@ function createCharCard(initial, ruleset, send, opts = {}) {
       ? el('span', { class: 'lock-tag', title: skill.lockBy === 'level' ? `Terbuka di Level ${skill.levelReq}` : 'Dikunci DM' },
         skill.lockBy === 'level' ? ic('lock', `Lv ${skill.levelReq}`) : ic('lock', 'Dikunci'))
       : null;
-    const originTag = skill.source === 'extra' ? el('span', { class: 'origin extra', text: 'Extra' })
+    const originTag = skill.source === 'extra' ? el('span', { class: 'origin extra', text: 'Unlockable' })
       : skill.origin === 'dm' ? el('span', { class: 'origin', text: 'DM', title: 'Diberikan DM' })
         : skill.origin === 'learn' ? el('span', { class: 'origin', text: 'Dipelajari' }) : null;
     const row = el('details', { class: `skill${isPassive ? ' passive' : ''}${skill.locked ? ' locked' : ''}` },
       el('summary', { class: 'head' },
         el('span', { class: 'title' },
-          el('span', { class: 'slot', text: skill.slot === 'Extra Skill' && skill.tier ? `T${skill.tier}` : shortSlot(skill.slot), title: skill.slot }),
+          el('span', { class: 'slot', text: skill.slot === 'Extra Skill' && skill.tier ? `T${skill.tier}` : shortSlot(skill.slot), title: slotName(skill.slot) }),
           el('span', { class: 'name' }, skill.name, skill.ex ? [' ', exStar(skill)] : '', originTag ? ' ' : '', originTag || '',
             upBox ? [' ', el('span', { class: 'origin up', title: 'Skill ini punya upgrade' }, 'Upgrade')] : '',
             boosts.some((b) => b.id !== 'ex') ? [' ', el('span', { class: 'has-boost', title: skill.tier != null ? 'Punya Uptier' : 'Punya Boost', text: skill.tier != null ? '+U' : '+B' })] : '')), // tanda ikut turun baris bersama nama
@@ -1110,7 +1113,7 @@ function createLearnBox(send) {
       return el('div', { class: `learn-row${s.levelOk ? '' : ' locked'}` }, cb,
         el('details', { class: 'learn-skill' },
           el('summary', {},
-            el('span', { class: 'name' }, s.name, s.upgradable ? [' ', exStar()] : '', el('span', { class: 'muted small' }, ` · ${s.cls || 'Umum'} · ${s.slot}`)),
+            el('span', { class: 'name' }, s.name, s.ex ? [' ', exStar(s)] : '', el('span', { class: 'muted small' }, ` · ${s.cls || 'Umum'} · ${slotName(s.slot)}`)),
             el('span', { class: 'cost' }, costLabel(s)),
             el('span', { class: `learn-cost${s.levelOk ? '' : ' muted'}`, title: s.levelOk ? 'Harga skill point' : `Butuh Level ${s.levelReq}` },
               s.levelOk ? `${s.cost} poin` : ic('lock', `Lv ${s.levelReq}`))),

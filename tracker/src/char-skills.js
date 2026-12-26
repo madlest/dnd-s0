@@ -3,7 +3,7 @@
 // Skill milik karakter = semua skill class-nya (otomatis, kecuali yang ditandai "Bisa dipelajari")
 //                      + skill yang diberikan DM / dipelajari (tabel char_skills), termasuk Extra Skill.
 // Terkunci kalau: DM mengunci untuk karakter ini, atau level karakter < syarat level (DM bisa membuka lebih awal).
-// Pemain hanya menerima skill miliknya sendiri (dihitung di server) — Extra Skill hanya terkirim ke pemiliknya.
+// Pemain hanya menerima skill miliknya sendiri (dihitung di server) — Unlockable Skill di kartu juga hanya milik sendiri (daftar lengkapnya di wiki).
 const { db, stmt, worldOf } = require('./db');
 const skills = require('./skills');
 const skillEdit = require('./skill-edit');
@@ -158,7 +158,7 @@ function learnableFor(ch) {
   return list.map((s) => {
     const m = meta.get(s.id);
     return {
-      id: s.id, cls: s.cls, slot: s.slot, name: s.name, tier: s.tier ?? null, mp: s.mp, hp: s.hp, hpPct: s.hpPct ?? null, hpMin: s.hpMin ?? null, upgradable: !!s.ex, desc: s.desc, cost: m.learnCost, levelReq: m.levelReq,
+      id: s.id, cls: s.cls, slot: s.slot, name: s.name, tier: s.tier ?? null, mp: s.mp, hp: s.hp, hpPct: s.hpPct ?? null, hpMin: s.hpMin ?? null, ex: s.ex ? { ...exOut(s.ex, false, ch.level, false), taken: undefined } : null, desc: s.desc, cost: m.learnCost, levelReq: m.levelReq, // ex.taken tidak dikirim = skill dasarnya belum dimiliki
       levelOk: m.levelReq == null || ch.level >= m.levelReq,
       boosts: b.boosts.filter((x) => x.skill === s.id).map((x) => (x.tier ? `(Tier ${x.tier}) ${x.effect}` : `(${x.repeatable ? 'Per ' : '+'}${x.mp} MP) ${x.effect}`)),
       feats: b.feats.filter((x) => x.skill === s.id).map((x) => `${x.level ? `Level ${x.level}: ` : ''}${x.effect}`),

@@ -256,17 +256,15 @@ function partyOf(ch) {
 /**
  * Karakter untuk wiki dunia ini (halaman buatan tracker, terlihat SEMUA campaign di dunia itu — keputusan 2026-11-29).
  * Isi: profil (nama, class, level, pemain / dimainkan DM, campaign, deskripsi) + skill yang dimiliki & TERBUKA.
- * TIDAK: stat, dompet, HP/MP, inventori, catatan DM, kode login. Extra Skill hanya yang DM tandai "Tampilkan di wiki".
+ * TIDAK: stat, dompet, HP/MP, inventori, catatan DM, kode login.
  */
 function wikiCharacters(worldId) {
   const charSkills = require('./char-skills');
-  const skills = require('./skills');
-  const publicExtra = new Set(skills.publicExtras(worldId).map((x) => x.id));
   return q.wikiChars.all(worldId).map((c) => ({
     id: c.id, name: c.char_name || c.id, class: c.class, level: c.level, campaign: c.campaign_name,
     player: c.dm_played ? '' : c.player_name, dmPlayed: !!c.dm_played, descr: c.descr,
-    skills: charSkills.viewFor(c).skills.filter((s) => !s.locked && (s.source !== 'extra' || publicExtra.has(s.id)))
-      .map((s) => ({ id: s.id, source: s.source, name: s.name, slot: s.source === 'extra' ? 'Extra Skill' : s.slot, tier: s.tier, mp: s.mp, hp: s.hp, desc: s.desc, cls: s.cls, exName: s.ex ? s.ex.name : null })),
+    skills: charSkills.viewFor(c).skills.filter((s) => !s.locked)
+      .map((s) => ({ id: s.id, source: s.source, name: s.name, slot: s.slot, tier: s.tier, mp: s.mp, hp: s.hp, desc: s.desc, cls: s.cls, hpPct: s.hpPct, exTaken: !!(s.ex && s.ex.taken), exName: s.ex ? s.ex.name : null })),
   }));
 }
 

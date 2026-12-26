@@ -105,7 +105,7 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
   /** Hasil baca teks Class Lists + pemeriksaan yang sama dengan saat mengambil dari HackMD. */
   function check(text, { force = false } = {}) {
     if (hasSpoilerHead(text)) {
-      throw new ClassListError('Bagian "Extra Skill" / "Unlockable Skill" tidak boleh ditulis di Class Lists (spoiler). Isi Extra Skill di tab ExtraSkill Sheet.');
+      throw new ClassListError('Bagian "Unlockable Skill" (dulu "Extra Skill") tidak ditulis di Class Lists tracker. Isinya masuk lewat dashboard DM: tab Data → Skill → Impor Unlockable Skill.');
     }
     const parsed = parseClassList(text);
     const data = { classes: parsed.classes, skills: parsed.skills, boosts: parsed.boosts, feats: parsed.feats };

@@ -87,7 +87,7 @@ const SAMPLE = {
   ],
   // DM-ONLY. Tidak boleh pernah dikirim ke pemain.
   extraSkills: [
-    { cls: 'Warrior', level: 3, name: '[CONTOH] Extra Skill Rahasia', mp: 25, desc: 'Kalau pemain bisa melihat ini, ada bug kebocoran spoiler.' },
+    { cls: 'Warrior', level: 3, name: '[CONTOH] Extra Skill Rahasia', mp: 25, desc: 'Contoh Unlockable Skill.' },
   ],
 };
 
@@ -135,7 +135,7 @@ function getClass(name, worldId) {
 const getSkill = (id) => skills.getSkill(id);
 const getBoost = (id) => skills.getBoost(id);
 
-/** Data aturan yang BOLEH dilihat pemain untuk class-nya. Tanpa Extra Skill. */
+/** Data aturan yang BOLEH dilihat pemain untuk class-nya. Tanpa Unlockable Skill class-nya (itu ada di wiki). */
 function playerRulesFor(clsName, worldId) {
   const b = skills.bundle(worldId);
   const list = b.skills.filter((s) => s.cls === clsName);

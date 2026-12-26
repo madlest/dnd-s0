@@ -39,11 +39,7 @@ module.exports = async (t) => {
   const dmHtml = await wikiHtml(codes.DM); const k2Html = await wikiHtml(codes.K2);
   check('wiki: penanda = link ke kartu versi upgrade di halaman yang sama', (dmHtml.match(/<a class="ex-star" href="#class-warrior\/Rahasia-Satu-Ex"/g) || []).length === 1 && dmHtml.includes('id="h-Rahasia-Satu-Ex"') && dmHtml.includes('href="#class-warrior/Rahasia-Satu">butuh Rahasia Satu'), dmHtml.slice(-2500));
   check('wiki: <ins> di note → garis bawah', dmHtml.includes('<ins>') && !dmHtml.includes('&lt;ins'));
-  check('wiki: pemain tanpa konfirmasi spoiler tidak menerima versi upgrade', !/ex-star|Rahasia Satu/.test(k2Html));
-  await dm.emit2('defSave', { kind: 'skill', id: extra('Rahasia Satu').id, values: { wikiPublic: true } });
-  const pub = await wikiHtml(codes.K2);
-  check('Extra Skill terbuka untuk umum: penanda saja, versi upgrade tetap tertutup', pub.includes('Rahasia Satu') && /<span class="ex-star"/.test(pub) && !/Rahasia-Satu-Ex|efek lebih kuat/.test(pub), pub.slice(-1500));
-  await dm.emit2('defSave', { kind: 'skill', id: extra('Rahasia Satu').id, values: { wikiPublic: false } });
+  check('wiki: pemain lain juga melihat skill + versi upgrade-nya', k2Html.includes('id="h-Rahasia-Satu-Ex"') && k2Html.includes('butuh Rahasia Satu'));
   const wikiMod = async (code, body) => (await (await fetch(`${t.BASE}/api/wiki-preview`, { method: 'POST', headers: { cookie: (await t.login(code)).cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ body }) })).json()).html || '';
   const linked = await wikiMod(codes.DM, 'Rahasia Satu [[Rahasia Satu Ex|:upgradable:]] dan [[Tidak Ada|:upgradable:]]');
   check('catatan: [[Nama Ex|:upgradable:]] → penanda yang bisa diklik', /<a class="ex-star" href="\/wiki#class-warrior\/Rahasia-Satu-Ex"/.test(linked) && /ph bad/.test(linked), linked);

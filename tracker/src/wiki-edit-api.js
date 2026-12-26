@@ -22,7 +22,6 @@ const express = require('express');
 const wiki = require('./wiki');
 const wikiDb = require('./wiki-db');
 const { DefError } = require('./defs');
-const { noteWithoutExtra } = require('./classlist-export');
 const { ClassListError } = require('./classlist-source');
 const skills = require('./skills');
 const wikiStyle = require('./wiki-style');
@@ -322,8 +321,8 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     changed(viewer.worldId);
   }));
 
-  // Pindahkan isi note HackMD ke tracker: diambil sekali (versi terbaru), bagian Extra Skill dibuang (spoiler, tidak
-  // boleh ada di wiki), lalu jadi versi 1. Link HackMD-nya tetap disimpan sebagai alias (link lama tetap mengarah ke sini).
+  // Pindahkan isi note HackMD ke tracker: diambil sekali (versi terbaru), lalu jadi versi 1
+  // (Class Lists: tanpa bagian Unlockable Skill, sumbernya sendiri). Link HackMD-nya tetap disimpan sebagai alias (link lama tetap mengarah ke sini).
   app.post('/api/wiki-move', route(async (req, res, { viewer, author }) => {
     const b = req.body || {};
     const cl = !b.all && clOf(viewer, String(b.id));
@@ -345,8 +344,8 @@ function mount({ app, editorOf, changed, classList = () => null }) {
       }
       try {
         // Blok <style> di note → kolom Gaya halaman (kalau lolos pemeriksaan), isi markdown tanpa <style>.
-        let { body: text, css } = wikiStyle.splitStyle(noteWithoutExtra(await wiki.fetchFresh(p)));
-        if (css) { try { wikiStyle.clean(css); } catch { text = noteWithoutExtra(await wiki.fetchFresh(p)); css = ''; } }
+        let { body: text, css } = wikiStyle.splitStyle(await wiki.fetchFresh(p));
+        if (css) { try { wikiStyle.clean(css); } catch { text = await wiki.fetchFresh(p); css = ''; } }
         wikiDb.saveBody(viewer.worldId, p.id, { title: p.title, body: text, base: p.version, note: 'Dipindah dari HackMD' }, author);
         if (css) wikiStyle.setPage(viewer.worldId, p.noteId, css);
         done.push(p.title);

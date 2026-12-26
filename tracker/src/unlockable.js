@@ -1,11 +1,11 @@
-// unlockable.js — "Unlockable Skill" (dulu Extra Skill, DM-ONLY/spoiler) dari note Class Lists → skill sumber 'extra'.
+// unlockable.js — "Unlockable Skill" (dulu Extra Skill; terbuka di wiki sejak 2026-12-26) dari note Class Lists → skill sumber 'extra'.
 //
 // Diimpor DM lewat tab Data → Skill → "Impor Unlockable Skill" (link HackMD / teks), tidak pernah lewat Class Lists di tracker
 // (di sana bagian ini ditolak). Setelah impor pertama, sumbernya = note (kv extra_owner = 'note'): tab ExtraSkill Sheet tidak
 // dipakai lagi supaya tidak saling menimpa. Skill dikenali dari Class + Nama → yang sudah dimiliki karakter tetap menempel.
 // Format: di bawah "### Unlockable Skill", ":::spoiler Level N", baris "* Nama (biaya) : deskripsi".
 // biaya: Tier 1–3 · Gratis · Pasif · "25% HP, min. 10 HP". Versi "… Ex" menempel di skill dasarnya (x.ex, kolom ex_json) →
-// penanda "Upgradable" di wiki, kartu, dan tab Data yang membuka isinya. Hanya dibaca: Ex belum bisa dimiliki / di-cast (Vnan: belum lengkap).
+// penanda "Upgradable" di wiki, kartu, dan tab Data yang membuka isinya. Diambil per karakter lewat actions.skillUpgrade (butuh skill dasarnya).
 const { db } = require('./db');
 const { plain } = require('./classlist');
 const { isSpoilerHead } = require('./spoiler-head');

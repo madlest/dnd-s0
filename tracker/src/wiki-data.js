@@ -12,15 +12,14 @@
 //
 // Isi dari skills.js (class_defs/skill_defs/boost_defs/feat_defs, kolom *_md = markdown asli).
 // HANYA skill dari Class Lists (source 'classlist') di daftar skill; skill buatan DM TIDAK PERNAH masuk.
-// Extra Skill (spoiler) hanya di halaman class-<nama>, bagian "Extra Skill", lewat extra-spoiler.js: pemain baru menerima
-// isinya setelah mengonfirmasi spoiler untuk class itu (dicatat per karakter, terbuka seterusnya).
+// Unlockable Skill (dulu "Extra Skill") + versi upgrade-nya (Ex): bagian sendiri di halaman class-<nama> dan di halaman Skill,
+// terbuka untuk semua orang (keputusan DM 2026-12-26; dulu di balik konfirmasi spoiler).
 // Teks berformat diubah ke HTML lewat ctx.md (render wiki.js: aman, tanpa HTML mentah; :::dm dll. tetap berlaku).
 // Semua teks lain di-escape di sini.
 const skills = require('./skills');
 const { isSpoilerHead } = require('./spoiler-head');
 const defs = require('./defs');
 const bestiary = require('./bestiary');
-const spoiler = require('./extra-spoiler');
 const { icon } = require('./icons');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -44,6 +43,7 @@ function slotShort(slot) {
   if (c) return `C${c[1]}`;
   const t = /tier\s*(\d+)/i.exec(s);
   if (t) return `T${t[1]}`;
+  if (s === 'Extra Skill') return 'UNLOCK'; // nama slot lama di database
   return s.toUpperCase();
 }
 const costOf = (s) => [s.tier && `1 Charge T${s.tier}`, s.mp && `${s.mp} MP`, s.hp && `${s.hp} HP`, s.hpPct && `${s.hpPct}% HP`].filter(Boolean).join(' + ');
@@ -125,7 +125,7 @@ function pages(viewer, chars = []) {
   if (d.classes.length) {
     const cls = d.classes.map((c) => ({ id: `${CLASS_PREFIX}${slugOf(c.name)}`, title: c.name, data: 'class', name: c.name }));
     out.push({ id: CLASS_INDEX, title: 'Class', data: 'class-index', icon: 'swords', count: d.classes.length, children: cls });
-    out.push({ id: SKILL_INDEX, title: 'Skill', data: 'skill-index', icon: 'sparkles', count: d.skills.length, children: [] });
+    out.push({ id: SKILL_INDEX, title: 'Skill', data: 'skill-index', icon: 'sparkles', count: d.skills.length + unlockables(d, viewer.worldId), children: [] });
   }
   const items = itemsFor(viewer);
   if (items.length) out.push({ id: 'item', title: 'Item', data: 'item-index', icon: 'backpack', count: items.length, children: [] });
@@ -197,7 +197,7 @@ function build(meta, ctx) {
   const md = (text) => linkStatuses(ctx.md(text || ''), statuses);
   md.plain = (text) => linkStatuses(esc(text), statuses).replace(/\r?\n/g, '<br>'); // teks polos (data lama tanpa markdown)
   if (meta.data === 'class-index') return classIndex(d);
-  if (meta.data === 'skill-index') return skillIndex(d);
+  if (meta.data === 'skill-index') return skillIndex(d, ctx.worldId);
   const viewer = ctx.viewer || { worldId: ctx.worldId, dm: false };
   if (meta.data === 'item-index') return itemIndex(itemsFor(viewer), md, viewer);
   if (meta.data === 'status-index') return statusIndex(statuses, md, viewer);
@@ -230,12 +230,27 @@ function classIndex(d) {
   return { html: out.join(''), toc, tags: ['class'], head: { chips: [{ text: `${d.classes.length} class` }] } };
 }
 
-function skillIndex(d) {
+/** Jumlah Unlockable Skill dunia ini (tanpa versi upgrade). */
+const unlockables = (d, worldId) => d.classes.reduce((n, c) => n + skills.extrasOf(worldId, c.name).length, 0);
+/** Unlockable Skill + versi upgrade (base = nama skill dasarnya) menurut level. */
+function withUpgrades(list) {
+  const cards = [...list];
+  for (const x of list) {
+    if (!x.ex) continue;
+    let at = cards.indexOf(x) + 1;
+    cards.forEach((c, i) => { if ((c.level || 0) <= (x.ex.level || 0)) at = Math.max(at, i + 1); });
+    cards.splice(at, 0, { ...x.ex, base: x.name });
+  }
+  return cards;
+}
+
+function skillIndex(d, worldId) {
   const toc = [];
   const out = ['<div class="ent-index">'];
   for (const c of d.classes) {
     const list = d.skills.filter((s) => s.cls === c.name);
-    if (!list.length) continue;
+    const more = withUpgrades(skills.extrasOf(worldId, c.name));
+    if (!list.length && !more.length) continue;
     toc.push({ level: 2, text: c.name, id: hid(c.name) });
     out.push(`<h2 id="h-${esc(hid(c.name))}">${esc(c.name)}</h2>`, '<table class="ent-table"><tbody>');
     for (const s of list) {
@@ -243,10 +258,16 @@ function skillIndex(d) {
         + `<td><a href="#${CLASS_PREFIX}${slugOf(c.name)}/${encodeURIComponent(hid(s.name))}">${esc(s.name)}</a></td>`
         + `<td class="ent-cost">${costOf(s) ? `<span class="cost">${esc(costOf(s))}</span>` : ''}</td></tr>`);
     }
+    for (const x of more) {
+      out.push(`<tr><td class="ent-slot"><span class="slot unlock">${x.base ? 'UPGRADE' : 'UNLOCK'}</span></td>`
+        + `<td><a href="${skillHref(c.name, x.name)}">${esc(x.name)}</a>${x.ex ? ` ${exStar(skillHref(c.name, x.ex.name))}` : ''}${x.level ? ` <span class="ent-chip">Level ${esc(x.level)}</span>` : ''}</td>`
+        + `<td class="ent-cost">${costOf(x) ? `<span class="cost">${esc(costOf(x))}</span>` : ''}</td></tr>`);
+    }
     out.push('</tbody></table>');
   }
   out.push('</div>');
-  return { html: out.join(''), toc, tags: ['skill'], head: { chips: [{ text: `${d.skills.length} skill` }] } };
+  const extra = unlockables(d, worldId);
+  return { html: out.join(''), toc, tags: ['skill'], head: { chips: [{ text: `${d.skills.length} skill` }, ...(extra ? [{ text: `${extra} Unlockable Skill` }] : [])] } };
 }
 
 function classPage(c, d, md, ctx) {
@@ -295,7 +316,7 @@ function classPage(c, d, md, ctx) {
     const nl = sec.indexOf('\n');
     const title = nl < 0 ? sec : sec.slice(0, nl);
     const body = nl < 0 ? '' : sec.slice(nl + 1);
-    if (isSpoilerHead(title)) continue; // pengaman ganda: Extra Skill tidak pernah tampil
+    if (isSpoilerHead(title)) continue; // sumbernya database (extraSection), jangan tampil dobel
     info.push(`<div class="ent-rel"><small>${esc(title)}${/^(senjata|item)$/i.test(title.trim()) ? ' awal' : ''}</small>${md(body)}</div>`);
   }
   const chars = (ctx.chars || []).filter((p) => p.char && p.char.class === c.name);
@@ -317,48 +338,20 @@ const exStar = (href) => (href
 /** Alamat skill di halaman class-nya (tanpa /wiki). */
 const skillHref = (cls, name) => `#${CLASS_PREFIX}${slugOf(cls)}/${encodeURIComponent(hid(name))}`;
 
-/**
- * Bagian "Extra Skill" halaman class. Pemain yang belum mengonfirmasi hanya menerima kotak spoiler (tanpa nama/jumlah);
- * Extra Skill yang DM centang "Tampilkan di wiki" tetap terlihat. DM: semua + siapa yang sudah membuka.
- */
+/** Bagian "Unlockable Skill" halaman class; versi upgrade (Ex) = kartu sendiri di urutan levelnya. */
 function extraSection(c, md, ctx, toc) {
-  const viewer = ctx.viewer || { worldId: ctx.worldId, dm: false };
-  const all = spoiler.extrasOf(ctx.worldId, c.name);
-  if (!all.length) return [];
-  const open = spoiler.opened(viewer, c.name);
-  const list = open ? all : all.filter((x) => x.pub);
-  const out = ['<h2 id="h-Extra-Skill">Extra Skill</h2>'];
-  toc.push({ level: 2, text: 'Extra Skill', id: 'Extra-Skill' });
-  if (viewer.dm && !viewer.admin) {
-    const who = spoiler.openedBy(viewer.campaignId, c.name);
-    out.push(`<p class="ent-spoiler-who muted">${icon('eye')} ${who.length ? `Sudah dibuka oleh: ${who.map(esc).join(', ')}` : 'Belum ada pemain campaign ini yang membuka spoiler ini.'}</p>`);
-  }
-  if (list.some((x) => x.ex)) out.push(`<p class="ex-legend muted">${exStar()} = Upgradable${open ? ' (klik penandanya untuk melihat versi upgrade)' : ''}</p>`);
-  // Versi upgrade (Ex) = kartu sendiri, di urutan levelnya. Hanya kalau spoiler class ini sudah dibuka.
-  const cards = [...list];
-  if (open) {
-    for (const x of list) {
-      if (!x.ex) continue;
-      let at = cards.indexOf(x) + 1;
-      cards.forEach((c2, i) => { if ((c2.level || 0) <= (x.ex.level || 0)) at = Math.max(at, i + 1); });
-      cards.splice(at, 0, { ...x.ex, base: x.name });
-    }
-  }
-  for (const x of cards) {
-    if (open) toc.push({ level: 3, text: x.name, id: hid(x.name) });
+  const list = skills.extrasOf(ctx.worldId, c.name);
+  if (!list.length) return [];
+  const out = ['<h2 id="h-Unlockable-Skill">Unlockable Skill</h2>'];
+  toc.push({ level: 2, text: 'Unlockable Skill', id: 'Unlockable-Skill' });
+  if (list.some((x) => x.ex)) out.push(`<p class="ex-legend muted">${exStar()} = Upgradable (klik penandanya untuk melihat versi upgrade; hanya bisa diambil kalau skill dasarnya sudah dimiliki)</p>`);
+  for (const x of withUpgrades(list)) {
+    toc.push({ level: 3, text: x.name, id: hid(x.name) });
     const cost = costOf(x);
     const body = x.descMd ? md(x.descMd) : x.desc ? `<p>${md.plain(x.desc)}</p>` : '';
-    out.push(`<section class="ent-skill ent-extra"><div class="ent-skill-h"><span class="slot">${x.base ? 'UPGRADE' : 'EXTRA'}</span><h3 id="h-${esc(hid(x.name))}">${esc(x.name)}${x.ex ? ` ${exStar(open && skillHref(c.name, x.ex.name))}` : ''}</h3>`
+    out.push(`<section class="ent-skill ent-extra"><div class="ent-skill-h"><span class="slot">${x.base ? 'UPGRADE' : x.passive ? 'PASIF' : 'UNLOCK'}</span><h3 id="h-${esc(hid(x.name))}">${esc(x.name)}${x.ex ? ` ${exStar(skillHref(c.name, x.ex.name))}` : ''}</h3>`
       + `${x.level ? `<span class="ent-chip">Level ${esc(x.level)}</span>` : ''}${x.base ? `<a class="ent-chip" href="${skillHref(c.name, x.base)}">butuh ${esc(x.base)}</a>` : ''}${cost ? `<span class="cost">${esc(cost)}</span>` : ''}</div>`
       + `<div class="ent-skill-body">${body}</div></section>`);
-  }
-  if (!open) {
-    const btn = viewer.viewAs
-      ? '<button class="btn" type="button" disabled title="Sedang melihat sebagai pemain (hanya baca)">Ya, tampilkan</button>'
-      : `<button class="btn" type="button" data-spoiler-cls="${esc(c.name)}">${icon('eye')} Ya, tampilkan</button>`;
-    out.push(`<div class="ent-spoiler"><p><b>${icon('eye-off')} Spoiler.</b> Extra Skill ${esc(c.name)} ${list.length ? 'lainnya ' : ''}masih tersembunyi. `
-      + `Kalau kamu membukanya, Extra Skill class ini akan <b>selalu terbuka</b> ${viewer.guest ? 'di browser ini' : 'untuk karaktermu dan tidak bisa ditutup lagi'}.</p>`
-      + `${btn}</div>`);
   }
   return out;
 }
@@ -496,7 +489,7 @@ function charPage(c, d, md) {
     toc.push({ level: 3, text: s.name, id: hid(s.name) });
     const cost = costOf(s);
     main.push(`<section class="ent-skill${/^passive$/i.test(s.slot) ? ' pasif' : ''}"><div class="ent-skill-h"><span class="slot">${esc(slotShort(s.slot))}</span>`
-      + `<h3 id="h-${esc(hid(s.name))}">${esc(s.name)}${s.exName ? ` ${exStar(skillHref(s.cls, s.exName))}` : ''}</h3>${cost ? `<span class="cost">${esc(cost)}</span>` : ''}</div>`
+      + `<h3 id="h-${esc(hid(s.name))}">${esc(s.name)}${s.exName ? ` ${exStar(skillHref(s.cls, s.exName))}` : ''}</h3>${s.exTaken ? `<a class="ent-chip" href="${skillHref(s.cls, s.exName)}">punya ${esc(s.exName)}</a>` : ''}${cost ? `<span class="cost">${esc(cost)}</span>` : ''}</div>`
       + `<div class="ent-skill-body">${skillBody(s)}</div></section>`);
   }
   const clsLink = hasClass ? `<a href="#${CLASS_PREFIX}${slugOf(c.class)}">${esc(c.class)}</a>` : esc(c.class);
@@ -525,10 +518,9 @@ function targets(viewer, chars = []) {
       tip: [s.category ? `${s.name} · ${s.category}` : s.name, s.desc].filter(Boolean).join('\n') });
   }
   for (const s of d.skills) out.push({ kind: 'skill', name: s.name, detail: s.cls, href: `${CLASS_PREFIX}${slugOf(s.cls)}/${encodeURIComponent(hid(s.name))}` });
-  // Unlockable Skill & versi upgrade-nya: hanya class yang spoilernya sudah dibuka penonton ini (DM: semua).
+  // Unlockable Skill & versi upgrade-nya.
   for (const c of d.classes) {
-    if (!spoiler.opened(viewer, c.name)) continue;
-    for (const x of spoiler.extrasOf(viewer.worldId, c.name)) {
+    for (const x of skills.extrasOf(viewer.worldId, c.name)) {
       for (const s of [x, x.ex]) if (s) out.push({ kind: 'skill', name: s.name, detail: c.name, href: skillHref(c.name, s.name).slice(1) });
     }
   }

@@ -26,7 +26,7 @@ module.exports = async (t) => {
   const b = await bulk({ kind: 'skill', ids: extra.map((s) => s.id), values: { learnable: true, learnCost: 3 } });
   const now = () => D().skillDefs.filter((s) => extra.some((x) => x.id === s.id));
   check('massal: skill "bisa dipelajari" + harga', b.ok && now().every((s) => s.learnable && s.learnCost === 3), JSON.stringify(b));
-  check('massal: "Tampil di wiki" tidak bisa massal (spoiler)', !!(await bulk({ kind: 'skill', ids: extra.map((s) => s.id), values: { wikiPublic: true } })).error && now().every((s) => !s.wikiPublic));
+  check('massal: kolom yang tidak dikenal ditolak', !!(await bulk({ kind: 'skill', ids: extra.map((s) => s.id), values: { wikiPublic: true } })).error);
   for (const s of extra) await dm.emit2('defSave', { kind: 'skill', id: s.id, values: { learnable: s.learnable, learnCost: s.learnCost } });
 
   await dm.emit2('defSave', { kind: 'lore', values: { name: 'Lore Massal', body: 'rahasia', visibility: 'dm' } });

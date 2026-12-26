@@ -1,5 +1,5 @@
 // Halaman karakter di wiki (buatan tracker): profil + skill, terlihat semua campaign di dunia itu,
-// tanpa stat/dompet/catatan DM/HP, Extra Skill hanya yang "Tampilkan di wiki", DM bisa menyembunyikan.
+// tanpa stat/dompet/catatan DM/HP, Unlockable Skill miliknya ikut, DM bisa menyembunyikan.
 module.exports = async (t) => {
   const { codes, check, BASE } = t;
   const dm = await t.as(codes.DM);
@@ -26,15 +26,12 @@ module.exports = async (t) => {
   const idx = await get('/api/wiki-index');
   check('halaman karakter ikut pencarian (tanpa catatan DM)', idx.pages.some((p) => p.id === 'karakter-K1') && !JSON.stringify(idx).includes('RAHASIA-DM-K1'));
 
-  // Extra Skill: hanya yang "Tampilkan di wiki".
+  // Unlockable Skill milik karakter ikut tampil.
   const ex = D().skillDefs.find((s) => s.source === 'extra');
   if (ex) {
     await dm.emit2('charLevel', { charId: 'K1', level: 99 });
     await dm.emit2('skillGrant', { charId: 'K1', skillId: ex.id });
-    check('Extra Skill milik karakter TIDAK tampil di wiki', !(await get('/api/wiki/karakter-K1')).html.includes(ex.name));
-    await dm.emit2('defSave', { kind: 'skill', id: ex.id, values: { wikiPublic: true } });
-    check('Extra Skill "Tampilkan di wiki" tampil', (await get('/api/wiki/karakter-K1')).html.includes(ex.name));
-    await dm.emit2('defSave', { kind: 'skill', id: ex.id, values: { wikiPublic: false } });
+    check('Unlockable Skill milik karakter tampil di halamannya', (await get('/api/wiki/karakter-K1')).html.includes(ex.name));
     await dm.emit2('skillRevoke', { charId: 'K1', skillId: ex.id });
     await dm.emit2('charLevel', { charId: 'K1', level: 1 });
   } else check('ada Extra Skill contoh untuk diuji', false);

@@ -1,5 +1,5 @@
 // Wiki dari database (TODO 9 tahap A): halaman Class / Skill, menu "Kompendium", pencarian,
-// tanpa Extra Skill (spoiler) dan tanpa skill buatan DM; nama status jadi keterangan.
+// termasuk Unlockable Skill, tanpa skill buatan DM; nama status jadi keterangan.
 module.exports = async (t) => {
   const { codes, check, BASE } = t;
   const dm = await t.as(codes.DM);
@@ -26,7 +26,7 @@ module.exports = async (t) => {
   check('halaman class: stats + skill + Boost', w.status === 200 && w.html.includes('Stats awal') && w.html.includes('Shield Slam') && w.html.includes('Boost'));
   check('halaman class: daftar isi per skill', w.toc.some((h) => h.level === 3 && h.text === 'Shield Slam' && h.id === 'Shield-Slam'));
   check('halaman class: jejak Class › Melee', w.head.crumb[0].id === 'class' && w.head.chips.some((c) => c.text === 'Melee'));
-  check('Extra Skill TIDAK di halaman class (sebelum konfirmasi spoiler)', !w.html.includes(extra.name) && !JSON.stringify(w.toc).includes(extra.name));
+  check('Unlockable Skill di halaman class + daftar isi', w.html.includes(extra.name) && JSON.stringify(w.toc).includes(extra.name));
   check('skill buatan DM TIDAK di wiki', !w.html.includes('Jurus Buatan DM') && !(await get('/api/wiki/skill')).html.includes('Jurus Buatan DM'));
   check('karakter class ini tertaut (Aldric)', w.html.includes('href="#karakter-K1"'));
   check('nama status → link ke halaman Status + keterangan', /<a class="stl st-debuff" href="#status\/Stun" data-tip="Stun · Debuff[^"]*">Stun<\/a>/.test(w.html));
@@ -40,7 +40,7 @@ module.exports = async (t) => {
   const wi = ix.pages.find((p) => p.id === 'class-warrior');
   check('halaman data ikut pencarian (per skill)', wi && wi.sections.some((s) => s.heading === 'Shield Slam') && wi.tags.includes('class'));
   const dataIdx = JSON.stringify(ix.pages.filter((p) => p.id === 'class' || p.id === 'skill' || p.id.startsWith('class-')));
-  check('pencarian halaman data tanpa Extra Skill & skill DM', !dataIdx.includes(extra.name) && !dataIdx.includes('Jurus Buatan DM'));
+  check('pencarian halaman data berisi Unlockable Skill, tanpa skill DM', dataIdx.includes(extra.name) && !dataIdx.includes('Jurus Buatan DM'));
   check('halaman data yang tidak ada → 404', (await get('/api/wiki/class-tidakada')).status === 404);
 
   // ===== Status, Item, Bestiary =====

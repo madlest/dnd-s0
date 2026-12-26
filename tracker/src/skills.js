@@ -5,7 +5,7 @@
 //   - source 'extra'     : tab ExtraSkill Sheet (DM-ONLY, spoiler)
 //   - source 'manual'    : skill buatan DM (tahap 3b)
 // Kolom isi (slot, nama, biaya, deskripsi, boost, feat) mengikuti sumbernya. Kolom milik tracker
-// (level_req, learnable, learn_classes, learn_cost, wiki_public, tags) TIDAK PERNAH ditimpa sumber.
+// (level_req, learnable, learn_classes, learn_cost, tags) TIDAK PERNAH ditimpa sumber.
 // Skill dikenali dari Class + Nama. Skill yang hilang dari sumber tidak dihapus: ditandai missing = 1
 // (tidak dipakai di kartu; DM memutuskan di tab Data: Sambungkan / Hapus).
 const { db, stmt } = require('./db');
@@ -47,7 +47,7 @@ db.exec(`
     learnable     INTEGER NOT NULL DEFAULT 0, -- muncul di "Pelajari skill"
     learn_classes TEXT NOT NULL DEFAULT '',   -- hanya class ini yang boleh mempelajari (pisah koma; kosong = semua)
     learn_cost    INTEGER NOT NULL DEFAULT 1, -- harga skill point
-    wiki_public   INTEGER NOT NULL DEFAULT 0, -- Extra Skill: tampil di wiki untuk semua
+    wiki_public   INTEGER NOT NULL DEFAULT 0, -- TIDAK DIPAKAI lagi (sejak 2026-12-26 semua Unlockable Skill tampil di wiki)
     tags          TEXT NOT NULL DEFAULT ''
   );
   CREATE UNIQUE INDEX IF NOT EXISTS skill_defs_key ON skill_defs (world_id, source, cls COLLATE NOCASE, name COLLATE NOCASE);
@@ -81,7 +81,7 @@ addCol('boost_defs', 'effect_md', "TEXT NOT NULL DEFAULT ''");
 addCol('skill_defs', 'tier', 'INTEGER'); // Unlockable Skill: tier Charge dari note (kosong = dari slot)
 addCol('skill_defs', 'hp_pct', 'INTEGER'); // Unlockable Skill: biaya % HP maksimum
 addCol('skill_defs', 'hp_min', 'INTEGER');
-addCol('skill_defs', 'ex_json', "TEXT NOT NULL DEFAULT ''"); // Unlockable Skill: versi upgrade-nya ("… Ex") dari note, hanya untuk dibaca (belum bisa di-cast)
+addCol('skill_defs', 'ex_json', "TEXT NOT NULL DEFAULT ''"); // Unlockable Skill: versi upgrade-nya ("… Ex") dari note
 addCol('boost_defs', 'tier', 'INTEGER'); // Uptier (Spell Charge): tier Charge yang dipakai; kosong = Boost lama ber-MP
 addCol('feat_defs', 'effect_md', "TEXT NOT NULL DEFAULT ''");
 
@@ -373,14 +373,14 @@ function importExtra(worldId, list, actor = 'Sheet ExtraSkill') {
       const row = { world_id: worldId, source: 'extra', cls: x.cls, slot: x.passive ? 'Passive' : 'Extra Skill', name: x.name, mp: x.mp || 0, hp: 0, descr: x.desc || '', level: numOrNull(x.level), ord, descr_md: x.descMd || '' };
       const cost = [x.tier ?? null, x.hpPct ?? null, x.hpMin ?? null, x.ex ? JSON.stringify(x.ex) : ''];
       const cur = old.get(key);
-      if (!cur) { q.extraCost.run(...cost, q.skillInsert.run(row).lastInsertRowid); if (!first) changes.push(`Extra Skill baru: ${x.cls}/${x.name}`); return; }
+      if (!cur) { q.extraCost.run(...cost, q.skillInsert.run(row).lastInsertRowid); if (!first) changes.push(`Unlockable Skill baru: ${x.cls}/${x.name}`); return; }
       q.extraCost.run(...cost, cur.id);
       if (cur.missing || cur.cls !== row.cls || cur.name !== row.name || cur.slot !== row.slot || cur.mp !== row.mp || cur.descr !== row.descr || cur.descr_md !== row.descr_md || cur.level !== row.level || cur.ord !== row.ord) {
-        if (!cur.missing && cur.mp !== row.mp) changes.push(`Extra Skill ${x.cls}/${x.name}: ${cur.mp} → ${row.mp} MP`);
+        if (!cur.missing && cur.mp !== row.mp) changes.push(`Unlockable Skill ${x.cls}/${x.name}: ${cur.mp} → ${row.mp} MP`);
         q.skillContent.run({ ...row, id: cur.id });
       }
     });
-    for (const [k, cur] of old) if (!seen.has(k) && !cur.missing) { q.skillMissing.run(cur.id); changes.push(`Extra Skill hilang: ${cur.cls}/${cur.name}`); }
+    for (const [k, cur] of old) if (!seen.has(k) && !cur.missing) { q.skillMissing.run(cur.id); changes.push(`Unlockable Skill hilang: ${cur.cls}/${cur.name}`); }
     logChanges(worldId, actor, changes);
   })();
   clearCache();
@@ -400,15 +400,13 @@ function groupBy(list, keyOf) {
   return m;
 }
 
-/**
- * Extra Skill yang DM tandai "Tampilkan di wiki" (wiki_public) — boleh dibaca semua pemain.
- * Hanya ini Extra Skill yang pernah keluar dari data DM selain ke pemiliknya.
- */
-function publicExtras(worldId) {
+/** Unlockable Skill satu class di dunia ini, untuk wiki (tanpa yang hilang dari sumber). Terbuka untuk semua orang (keputusan DM 2026-12-26). */
+function extrasOf(worldId, cls) {
   const w = ruleWorld(worldId);
   if (w == null) return [];
-  return q.skillsOf.all(w, 'extra').filter((r) => r.wiki_public && !r.missing)
-    .map((r) => ({ id: r.id, cls: r.cls, name: r.name, mp: r.mp, level: r.level_req ?? r.level, desc: r.descr, ex: exOf(r) }));
+  const charge = usesCharge(w);
+  return q.skillsOf.all(w, 'extra').filter((r) => !r.missing && r.cls === cls)
+    .map((r) => ({ id: r.id, name: r.name, passive: r.slot === 'Passive', mp: charge ? 0 : r.mp, tier: charge && !r.hp_pct ? r.tier ?? (r.slot === 'Passive' ? 0 : 1) : null, hpPct: r.hp_pct, hp: r.hp, level: r.level_req ?? r.level, desc: r.descr, descMd: r.descr_md, ex: exOf(r) }));
 }
 
 /** Dunia ini sudah punya class/skill dari sumber? */
@@ -419,5 +417,5 @@ function hasClassData(worldId) {
 module.exports = { exOf, usesCharge, tierOf, upTierOf,
   q, rowsFor, skillInWorld, lc, metaOf,
   bundle, getSkill, getBoost, findSkill, ruleWorld, firstWorldId, hasClassData,
-  importClassList, importExtra, clearCache, publicExtras,
+  importClassList, importExtra, clearCache, extrasOf,
 };

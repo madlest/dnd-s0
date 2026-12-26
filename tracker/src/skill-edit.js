@@ -14,13 +14,13 @@ const SLOTS = ['Passive', 'Cantrip 1', 'Cantrip 2', 'Spell Tier 1', 'Spell Tier 
 
 const SKILL_HEADERS = ['Class', 'Slot', 'Nama', 'Biaya MP', 'Biaya HP', 'Deskripsi', 'Boost', 'Feat',
   'Syarat Level', 'Bisa Dipelajari', 'Class Pelajar', 'Harga Poin', 'Tag', 'Sumber'];
-const SOURCE_LABEL = { classlist: 'Class Lists', manual: 'Buatan DM', extra: 'Extra Skill' };
+const SOURCE_LABEL = { classlist: 'Class Lists', manual: 'Buatan DM', extra: 'Unlockable Skill' };
 
 const COLS = {
   cls: ['cls', 'Class'], slot: ['slot', 'Slot'], name: ['name', 'Nama'], mp: ['mp', 'Biaya MP'], hp: ['hp', 'Biaya HP'],
   desc: ['desc', 'Deskripsi'], boosts: ['boosts', 'Boost'], feats: ['feats', 'Feat'],
   levelReq: ['levelReq', 'Syarat Level'], learnable: ['learnable', 'Bisa Dipelajari'], learnClasses: ['learnClasses', 'Class Pelajar'],
-  learnCost: ['learnCost', 'Harga Poin'], tags: ['tags', 'Tag'], wikiPublic: ['wikiPublic', 'Tampil di Wiki'],
+  learnCost: ['learnCost', 'Harga Poin'], tags: ['tags', 'Tag'],
 };
 
 // ===== Boost & Feat sebagai teks (satu per baris, format seperti note Class Lists) =====
@@ -70,7 +70,7 @@ function dataOut(r) {
     boosts: q.boostsOf.all(r.id).map(boostLine).join('\n'),
     feats: q.featsOf.all(r.id).map(featLine).join('\n'),
     levelReq: r.level_req, learnable: !!r.learnable, learnClasses: splitList(r.learn_classes), learnCost: r.learn_cost,
-    wikiPublic: !!r.wiki_public, tags: splitList(r.tags),
+    tags: splitList(r.tags),
   };
 }
 
@@ -102,18 +102,16 @@ function trackerCols(worldId, v, cur) {
   }
   return {
     level_req: has('levelReq') ? int(v.levelReq, 1, 99, 'Syarat level', null) : cur?.level_req ?? null,
-    // Extra/Unlockable Skill boleh juga (note: "Beli Pakai Point"); namanya baru terlihat pemain class itu setelah DM mencentangnya.
+    // Extra/Unlockable Skill boleh juga (note: "Beli Pakai Point"): baru muncul di "Pelajari skill" pemain class itu setelah DM mencentangnya.
     learnable: (has('learnable') ? bool(v.learnable, 'Bisa dipelajari', false) : !!cur?.learnable) ? 1 : 0,
     learn_classes: learnClasses,
     learn_cost: has('learnCost') ? int(v.learnCost, 0, 99, 'Harga poin', 1) : cur?.learn_cost ?? 1,
     tags: has('tags') ? cleanTags(Array.isArray(v.tags) ? v.tags.join(', ') : v.tags) : cur?.tags ?? '',
-    // Hanya Extra Skill: tampil di wiki tracker untuk semua pemain (keputusan DM).
-    wiki_public: (cur?.source === 'extra' && has('wikiPublic') ? bool(v.wikiPublic, 'Tampil di wiki', false) : !!cur?.wiki_public) ? 1 : 0,
   };
 }
 
 const setTracker = db.prepare(`UPDATE skill_defs SET level_req = @level_req, learnable = @learnable, learn_classes = @learn_classes,
-  learn_cost = @learn_cost, tags = @tags, wiki_public = @wiki_public WHERE id = @id`);
+  learn_cost = @learn_cost, tags = @tags WHERE id = @id`);
 const setManual = db.prepare(`UPDATE skill_defs SET cls = @cls, slot = @slot, name = @name, mp = @mp, hp = @hp, descr = @descr,
   descr_md = CASE WHEN descr = @descr THEN descr_md ELSE '' END WHERE id = @id`); // deskripsi diubah di form (teks polos) → format lama tidak dipakai lagi
 const manualByKey = db.prepare("SELECT * FROM skill_defs WHERE world_id = ? AND source = 'manual' AND cls = ? COLLATE NOCASE AND name = ? COLLATE NOCASE");
@@ -199,7 +197,7 @@ function link(worldId, fromId, toId) {
   if (to.missing || to.id === from.id) throw new DefError('Pilih skill tujuan yang masih ada.');
   if (to.source !== from.source) throw new DefError('Skill tujuan harus dari sumber yang sama.');
   db.transaction(() => {
-    setTracker.run({ id: to.id, level_req: from.level_req, learnable: from.learnable, learn_classes: from.learn_classes, learn_cost: from.learn_cost, tags: from.tags, wiki_public: from.wiki_public });
+    setTracker.run({ id: to.id, level_req: from.level_req, learnable: from.learnable, learn_classes: from.learn_classes, learn_cost: from.learn_cost, tags: from.tags });
     for (const fn of relinkHooks) fn(from.id, to.id);
     delSkill.run(from.id);
   })();
@@ -222,7 +220,7 @@ function copy(worldId, id) {
       world_id: own, source: 'manual', cls: '', slot: r.source === 'extra' ? 'Lainnya' : r.slot, name, mp: r.mp, hp: r.hp, descr: r.descr,
       level: null, ord: maxOrd.get(own).n + 1, descr_md: r.descr_md || '',
     }).lastInsertRowid;
-    setTracker.run({ id: sid, level_req: r.level_req ?? r.level, learnable: 0, learn_classes: r.cls || r.learn_classes, learn_cost: r.learn_cost, tags: r.tags, wiki_public: 0 });
+    setTracker.run({ id: sid, level_req: r.level_req ?? r.level, learnable: 0, learn_classes: r.cls || r.learn_classes, learn_cost: r.learn_cost, tags: r.tags });
     boosts.forEach((b, i) => q.boostInsert.run(sid, i, b.mp, b.repeatable, b.effect, b.effect_md || '', b.tier ?? null));
     feats.forEach((f, i) => q.featInsert.run(sid, i, f.level, f.effect, f.effect_md || ''));
     skills.clearCache();

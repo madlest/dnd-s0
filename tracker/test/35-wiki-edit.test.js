@@ -1,5 +1,5 @@
 // TODO 9 tahap B1 — editor wiki di tracker: halaman tracker (isi di database), riwayat versi, bentrok, pratinjau,
-// link [[…]], pindahkan note HackMD sekali (Extra Skill dibuang).
+// link [[…]], pindahkan note HackMD sekali.
 module.exports = async (t) => {
   const { check, codes, BASE, WIKI } = t;
   const dm = await t.as(codes.DM);
@@ -102,8 +102,8 @@ module.exports = async (t) => {
     const mv = await req('/api/wiki-move', dmC, { id: 'tim~Pindah' });
     check('pindahkan ke tracker', mv.ok && mv.moved[0] === 'Pindah', JSON.stringify(mv));
     const msrc = await req('/api/wiki-src/tim~Pindah', dmC);
-    check('isi pindahan: Extra Skill dibuang, tag tetap, versi 1', msrc.stored && msrc.version === 1 && msrc.body.includes('ISI-HACKMD-LAMA')
-      && !msrc.body.includes('SPOILER-EXTRA') && msrc.body.includes('tags: pindah') && msrc.body.includes('Tetap ada.'));
+    check('isi pindahan: utuh, tag tetap, versi 1', msrc.stored && msrc.version === 1 && msrc.body.includes('ISI-HACKMD-LAMA')
+      && msrc.body.includes('SPOILER-EXTRA') && msrc.body.includes('tags: pindah') && msrc.body.includes('Tetap ada.'));
     check('riwayat: "Dipindah dari HackMD"', (await req('/api/wiki-history/tim~Pindah', dmC)).versions[0].note === 'Dipindah dari HackMD');
     WIKI.notes['@tim/Pindah'] = '# Pindah\nISI-HACKMD-BARU';
     const after = await req('/api/wiki/tim~Pindah', k1C);

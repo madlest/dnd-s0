@@ -6,7 +6,7 @@
 //   - fromDatabase(worldId)   : markdown baru dari tabel class/skill/boost/feat dunia ini (format yang dibaca classlist.js).
 //                               Deskripsi = teks polos (database tidak menyimpan format). Skill buatan DM & Extra Skill TIDAK ikut
 //                               (skill buatan DM yang ditempel ke note akan terbaca dua kali: sebagai skill Class Lists dan buatan DM).
-// Extra Skill = spoiler: tidak pernah ada di hasil mana pun.
+// Unlockable Skill (dulu Extra Skill) tidak ikut: sumbernya sendiri (unlockable.js), supaya tidak dobel.
 const skills = require('./skills');
 
 const { isSpoilerHead } = require('./spoiler-head');
@@ -50,7 +50,7 @@ function fromDatabase(worldId) {
   const charge = skills.usesCharge(w); // format Spell Charge: tanpa MP, Uptier per tier
   const title = (s) => (!charge || s.slot === 'Passive' ? ` (${costText(s)})` : skills.tierOf(s.slot) ? '' : ' (Gratis)');
   const out = ['---', 'tags: dnd-s0, rules', '---', '', '# Class Lists', '',
-    '> Dibuat dari database tracker (tanpa Extra Skill & skill buatan DM). Deskripsi berupa teks polos.', ''];
+    '> Dibuat dari database tracker (tanpa Unlockable Skill & skill buatan DM). Deskripsi berupa teks polos.', ''];
   for (const g of groups) {
     const list = classes.filter((c) => (c.grp || 'Extra') === g);
     if (!list.length) continue;

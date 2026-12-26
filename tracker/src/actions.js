@@ -741,7 +741,6 @@ function charDelete(user, p) {
     db.prepare('DELETE FROM inventory WHERE char_id = ?').run(ch.id);
     db.prepare('DELETE FROM action_reports WHERE char_id = ?').run(ch.id);
     wikiDb.q.unlockDelChar.run(ch.id);
-    require('./extra-spoiler').q.delChar.run(ch.id);
     // Wiki: catatan pribadi & favoritnya ikut terhapus; komentar umum tetap (nama penulis tersimpan).
     require('./wiki-notes').forgetChar(ch.id);
     require('./notes').charDeleted(ch.id, ch.campaign_id); // kotak Catatan pribadinya
@@ -1287,7 +1286,6 @@ function defSave(user, p) {
 }
 
 // Kolom yang boleh diubah massal (selain tag). Isi seperti nama/deskripsi sengaja tidak: harus satu per satu.
-// "Tampil di wiki" juga tidak, supaya Extra Skill tidak terbuka untuk semua pemain karena salah centang.
 const BULK_COLS = {
   item: { table: 'item_defs', tags: true, cols: ['category', 'usable', 'consumable', 'price', 'loreVisibility'] },
   status: { cols: ['category', 'classes'] },
@@ -1355,9 +1353,9 @@ function defImport(user, p) {
 
 // ===== Skill milik karakter & level (DM, tahap 3c) =====
 
-const skillLabel = (s) => `${s.name}${s.source === 'extra' ? ' (Extra Skill)' : ''}`;
+const skillLabel = (s) => `${s.name}${s.source === 'extra' ? ' (Unlockable Skill)' : ''}`;
 
-/** DM memberi skill ke karakter. Extra Skill hanya kalau level karakter sudah cukup. p = { charId, skillId } */
+/** DM memberi skill ke karakter. Unlockable Skill hanya kalau level karakter sudah cukup. p = { charId, skillId } */
 function skillGrant(user, p) {
   requireDM(user);
   const ch = charIn(user, p.charId);
@@ -1365,7 +1363,7 @@ function skillGrant(user, p) {
   if (!s) throw new ActionError('Skill tidak ditemukan.');
   if (charSkills.ownedSkill(ch, s.id)) throw new ActionError(`${ch.char_name || ch.id} sudah punya ${s.name}.`);
   if (s.source === 'extra' && s.levelReq != null && ch.level < s.levelReq) {
-    throw new ActionError(`Extra Skill ${s.name} butuh Level ${s.levelReq} (sekarang Level ${ch.level}).`);
+    throw new ActionError(`${s.name} butuh Level ${s.levelReq} (sekarang Level ${ch.level}).`);
   }
   charSkills.q.grant.run(ch.id, s.id, 'dm', 0);
   stmt.insertLog.run(cid(user), ch.id, actorName(user), 'Skill baru', skillLabel(s));

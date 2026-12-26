@@ -44,14 +44,9 @@ module.exports = async (t) => {
   check('tamu: editor ditolak', (await req('/api/wiki-src/panduan', gc)).status === 401);
   check('tamu: halaman tracker ditolak', (await req('/api/me', gc)).status === 401);
 
-  // Extra Skill: konfirmasi di cookie browser.
+  // Unlockable Skill terbuka juga untuk tamu.
   const ex = dm.last().skillDefs.find((s) => s.source === 'extra' && s.cls === 'Warrior');
-  check('tamu: Extra Skill tertutup', !(await req('/api/wiki/class-warrior', gc)).html.includes(ex.name));
-  const sp = await req('/api/wiki-spoiler', gc, { cls: 'Warrior' });
-  const spC = /wikispoil=[^;]*/.exec(sp.setCookie)?.[0];
-  check('tamu: konfirmasi → cookie', sp.ok && !!spC);
-  check('tamu: dengan cookie itu Extra Skill terbuka', (await req('/api/wiki/class-warrior', `${gc}; ${spC}`)).html.includes(ex.name));
-  check('tamu: tidak tercatat di log DM', !dm.last().log.some((l) => l.action === 'Buka spoiler Extra Skill' && /Tamu/.test(l.actor)));
+  check('tamu: Unlockable Skill terbuka', (await req('/api/wiki/class-warrior', gc)).html.includes(ex.name));
 
   // Dimatikan → cookie lama tidak berlaku.
   await admin.emit2('worldGuest', { id: world.id, slug: '' });

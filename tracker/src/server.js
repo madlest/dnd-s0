@@ -15,7 +15,6 @@ const actions = require('./actions');
 const defs = require('./defs');
 const wiki = require('./wiki');
 const wikiDb = require('./wiki-db');
-const extraSpoiler = require('./extra-spoiler');
 const skills = require('./skills');
 const classListExport = require('./classlist-export');
 const undo = require('./undo');
@@ -159,14 +158,10 @@ function wikiUser(req, res, opts = {}) {
   return null;
 }
 const WIKI_GUEST_COOKIE = 'wikitamu';
-const WIKI_SPOIL_COOKIE = 'wikispoil'; // tamu: class yang spoiler Extra Skill-nya sudah dikonfirmasi (di browser saja)
 /** Dunia tamu dari cookie, atau null (alamat dimatikan / diganti = tidak berlaku lagi). */
 function guestWorld(req) {
   const slug = readCookie(req && req.headers.cookie, WIKI_GUEST_COOKIE);
   return slug ? stmt.worldByGuest.get(slug) || null : null;
-}
-function guestSpoilers(req) {
-  try { return new Set(JSON.parse(readCookie(req && req.headers.cookie, WIKI_SPOIL_COOKIE) || '[]').map(String)); } catch { return new Set(); }
 }
 function setCookie(res, name, value, maxAgeS) {
   const parts = [`${name}=${encodeURIComponent(value)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', ...(maxAgeS != null ? [`Max-Age=${maxAgeS}`] : [])];
@@ -189,8 +184,8 @@ function wikiViewer(user, req, opts = {}) {
   // Admin (TODO 9 tahap B4): dunia yang dipilih di /admin (cookie wikiw, dipasang /wiki?dunia=N); melihat & mengedit
   // seperti DM, termasuk note khusus campaign mana pun di dunia itu; tidak membuka kunci (tidak punya campaign).
   // Tamu: hanya baca, tanpa campaign & karakter → hanya catatan untuk semua campaign, tanpa blok DM/terkunci,
-  // tanpa komentar/bookmark server. Extra Skill: konfirmasi spoiler disimpan di cookie browser (spoilers).
-  if (user.role === 'Tamu') return { worldId: user.guestWorld, campaignId: null, charId: null, dm: false, guest: true, spoilers: guestSpoilers(req) };
+  // tanpa komentar/bookmark server.
+  if (user.role === 'Tamu') return { worldId: user.guestWorld, campaignId: null, charId: null, dm: false, guest: true };
   if (user.role === 'Admin') {
     const w = Number(readCookie(req && req.headers.cookie, WIKI_WORLD_COOKIE));
     return stmt.worldAll.all().some((x) => x.id === w) ? { worldId: w, campaignId: null, charId: null, dm: true, admin: true } : null;
@@ -231,10 +226,10 @@ app.get('/api/wiki', async (req, res) => {
   }
 });
 
-// Tamu bisa siapa saja: indeks (merender semua catatan) disimpan 60 detik per dunia + spoiler yang dibuka.
+// Tamu bisa siapa saja: indeks (merender semua catatan) disimpan 60 detik per dunia.
 const guestIdx = new Map();
 async function guestIndex(v) {
-  const key = `${v.worldId}|${[...v.spoilers].sort().join(',')}`;
+  const key = v.worldId;
   const hit = guestIdx.get(key);
   if (hit && Date.now() - hit.at < 60000) return hit.pages;
   if (guestIdx.size > 200) guestIdx.clear();
@@ -242,7 +237,7 @@ async function guestIndex(v) {
   guestIdx.set(key, { at: Date.now(), pages });
   return pages;
 }
-// Isi semua catatan per bagian + tag, untuk pencarian & filter tag di browser (tanpa Extra Skill, blok DM/terkunci).
+// Isi semua catatan per bagian + tag, untuk pencarian & filter tag di browser (tanpa blok DM/terkunci).
 app.get('/api/wiki-index', async (req, res) => {
   const user = wikiUser(req, res, { guest: true });
   if (!user) return;
@@ -329,32 +324,6 @@ app.post('/api/wiki-unlock', (req, res) => {
     broadcastAdmin();
   } catch (err) {
     if (err instanceof actions.ActionError) return res.status(400).json({ error: err.message });
-    console.error(err);
-    res.status(500).json({ error: 'Terjadi kesalahan di server.' });
-  }
-});
-
-// Pemain mengonfirmasi spoiler Extra Skill satu class di wiki (extra-spoiler.js); terbuka seterusnya untuk karakternya.
-app.post('/api/wiki-spoiler', (req, res) => {
-  const user = wikiUser(req, res, { guest: true });
-  if (!user) return;
-  res.setHeader('Cache-Control', 'no-store');
-  const viewer = wikiViewer(user, req);
-  if (!viewer) return res.status(404).json({ error: 'Campaign ini belum punya wiki.' });
-  if (viewer.viewAs) return res.status(403).json({ error: 'Sedang melihat sebagai pemain (hanya baca).' });
-  if (viewer.guest) { // tamu: hanya diingat di browser ini (cookie), tidak tercatat di server
-    const cls = String((req.body || {}).cls || '').trim();
-    if (!extraSpoiler.extrasOf(viewer.worldId, cls).length) return res.status(400).json({ error: 'Class ini tidak punya Extra Skill.' });
-    setCookie(res, WIKI_SPOIL_COOKIE, JSON.stringify([...new Set([...viewer.spoilers, cls])].slice(0, 50)), 60 * 60 * 24 * 365);
-    return res.json({ ok: true });
-  }
-  try {
-    const ch = viewer.charId != null ? stmt.getChar.get(viewer.charId) : null;
-    const r = extraSpoiler.confirm(viewer, (req.body || {}).cls, ch && ch.char_name);
-    res.json({ ok: true });
-    if (r.added) broadcastCampaign(user.campaign_id); // log DM
-  } catch (err) {
-    if (err instanceof extraSpoiler.SpoilerError) return res.status(400).json({ error: err.message });
     console.error(err);
     res.status(500).json({ error: 'Terjadi kesalahan di server.' });
   }
@@ -475,7 +444,7 @@ function targetNameOf(r) {
   return pt ? participantName(pt) || '?' : '?';
 }
 
-/** Data untuk pemain: hanya karakternya + aturan class-nya. TANPA Extra Skill. */
+/** Data untuk pemain: hanya karakternya + aturan class-nya. Unlockable Skill class-nya dibaca di wiki. */
 function playerState(charId) {
   const character = stmt.getChar.get(charId);
   if (!character) return { error: 'Karakter tidak ditemukan.' };

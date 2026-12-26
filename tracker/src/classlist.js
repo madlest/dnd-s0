@@ -18,7 +18,7 @@
 //   :::spoiler Feat (buka di Level 3)
 //   efek feat                     ("To be cooked" dilewati)
 //   :::
-//   ### Extra Skill               → DILEWATI SELURUHNYA (spoiler, hanya di Sheet); judul baru "Unlockable Skill" juga
+//   ### Extra Skill               → DILEWATI (dibaca unlockable.js); judul baru "Unlockable Skill" juga
 //
 // Format Spell Charge (2026-12-21, MP dihapus) — boleh bercampur dengan format lama selama masa pindah:
 //   #### Cantrip 1: Shove [(Gratis)]              → gratis (tier 0)
@@ -248,7 +248,7 @@ function parseClassList(markdown) {
     }
 
     if (!cls) continue;
-    if (section === 'extra') continue; // DM-ONLY: Extra Skill tidak pernah dibaca dari wiki
+    if (section === 'extra') continue; // Unlockable Skill dibaca unlockable.js
     if (section === null) { if (!/^-{3,}$/.test(line.trim())) cls.introLines.push(line.trimEnd()); continue; }
     if (section === 'other') { if (!/^-{3,}$/.test(line.trim())) cls.moreLines.push(line.trimEnd()); continue; }
     if (section === 'stats' && /^\s*\|/.test(line)) {

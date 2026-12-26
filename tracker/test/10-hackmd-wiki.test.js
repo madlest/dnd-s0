@@ -42,16 +42,16 @@ module.exports = async (t) => {
     check('pemain tidak dapat link edit', (await get('/api/wiki/tim~Home')).editUrl === null);
 
     const c = await get('/api/wiki/tim~Kelas');
-    check('bagian "Extra Skill" (dan subjudulnya) SELALU dibuang', c.status === 200 && !/Rahasia|rahasia|bocor/.test(c.html), c.html);
+    check('bagian "Extra Skill" di catatan biasa tampil (bukan rahasia lagi)', c.status === 200 && /Jurus Rahasia/.test(c.html), c.html);
     check('bagian setelahnya tetap tampil', c.html.includes('Senjata') && c.html.includes('Skill umum'));
-    check('Extra Skill tidak masuk daftar isi', c.toc.every((x) => !/extra|rahasia/i.test(x.text)) && c.toc.some((x) => x.text === 'Senjata'));
+    check('daftar isi lengkap', c.toc.some((x) => x.text === 'Extra Skill') && c.toc.some((x) => x.text === 'Senjata'));
     check('tag dari metadata note', JSON.stringify(h.tags) === '["x","rules"]', JSON.stringify(h.tags));
 
     const idx = (await get('/api/wiki-index')).pages;
     const ih = idx.find((x) => x.id === 'tim~Home');
     const ic = idx.find((x) => x.id === 'tim~Kelas');
     check('indeks: tag + bagian per heading', ih && ih.tags.includes('rules') && ih.sections.some((x) => x.id === 'Bonus-Action' && x.heading === 'Bonus Action' && x.text === 'x'), JSON.stringify(ih));
-    check('indeks: Extra Skill TIDAK ikut (tidak bisa dicari)', ic && !/rahasia|bocor/i.test(JSON.stringify(ic)) && ic.sections.some((x) => x.heading === 'Senjata'));
+    check('indeks: seluruh catatan bisa dicari', ic && /Jurus Rahasia/i.test(JSON.stringify(ic)) && ic.sections.some((x) => x.heading === 'Senjata'));
     check('indeks: note privat ditandai, tidak menggagalkan yang lain', idx.find((x) => x.id === 'tim~Privat').error && ih);
 
     const p = await get('/api/wiki/tim~Privat');
