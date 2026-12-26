@@ -21,6 +21,7 @@ module.exports = async (t) => {
     const m = await req('/api/wiki-maintenance', dmC);
     const b = (m.broken || []).find((x) => x.id === nw.id);
     check('perawatan: link rusak (juga di blok DM) terdaftar', m.status === 200 && b && b.items.includes('[[Halaman Hilang Rawat]]') && b.items.includes('[[Rahasia Hilang Rawat]]'), JSON.stringify(m));
+    check('perawatan: contoh penanda di dalam kode (Panduan) tidak dianggap rusak', !m.broken.some((x) => x.id === 'panduan'), JSON.stringify(m.broken));
     check('perawatan: catatan tanpa tautan masuk terdaftar', m.orphans.some((x) => x.id === nw.id));
     check('perawatan: link lama "Cara pakai tracker" tetap jalan', !b.items.some((x) => /Panduan|Cara pakai/.test(x)));
 

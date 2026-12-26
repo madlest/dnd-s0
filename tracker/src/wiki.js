@@ -343,6 +343,13 @@ function render(source, links = {}, view = {}) {
     .replace(new RegExp(`UL${nonce}C`, 'g'), '</ins>');
   // :ic-nama: = ikon Tabler (mis. :ic-lock:), hanya nama yang dikenal (src/icons.json); lainnya tetap teks.
   html = html.replace(/:ic-([a-z0-9-]{1,40}):/g, (all, name) => (hasIcon(name) ? icon(name) : all));
+  // Penanda tak dikenal di dalam `kode` = contoh penulisan (mis. di Panduan), bukan kesalahan → tampil apa adanya.
+  html = html.replace(/<code[^>]*>[^<]*<\/code>/g, (code) => code.replace(new RegExp(`PH${nonce}N(\\d+)E`, 'g'), (all, i) => {
+    const f = found[Number(i)];
+    if (f.value !== undefined) return all;
+    f.literal = true;
+    return `{{${esc(f.inner)}}}`;
+  }));
   html = html.replace(new RegExp(`PH${nonce}N(\\d+)E`, 'g'), (all, i) => {
     const f = found[Number(i)];
     return f.value === undefined
@@ -406,7 +413,7 @@ function render(source, links = {}, view = {}) {
   // Link keluar dibuka di tab baru.
   html = html.replace(/<a href="(https?:)/g, '<a target="_blank" rel="noopener noreferrer" href="$1');
 
-  return { html, unresolved: [...found.filter((f) => f.value === undefined).map((f) => f.inner), ...brokenLinks], toc: env.headings, locks: [...locks], linked: [...linked] };
+  return { html, unresolved: [...found.filter((f) => f.value === undefined && !f.literal).map((f) => f.inner), ...brokenLinks], toc: env.headings, locks: [...locks], linked: [...linked] };
 }
 
 const LOCKED_HTML = '<div class="wiki-locked">??? <span>Bagian ini belum terbuka.</span></div>';

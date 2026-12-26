@@ -485,15 +485,14 @@ async function showMaintenance() {
   if (loadedId !== 'perawatan') return;
   const pageLink = (p) => el('a', { href: pageHref(p.id) }, p.title);
   const editLink = (p) => el('a', { class: 'small', href: `/wiki-edit#${encodeURIComponent(p.id)}` }, ic('pencil', 'Edit'));
-  const section = (title, hint, items, row) => [
-    el('h2', {}, title, ' ', el('span', { class: 'chip' }, String(items.length))),
-    el('p', { class: 'muted small' }, hint),
-    items.length ? el('ul', { class: 'maint-list' }, ...items.map((p) => el('li', {}, ...row(p)))) : el('p', { class: 'small ok-text' }, ic('check', 'Tidak ada.')),
-  ];
+  // Satu kotak per pemeriksaan; yang bersih cukup satu baris.
+  const section = (title, hint, items, row) => [el('section', { class: `maint-sec${items.length ? ' has' : ''}` },
+    el('div', { class: 'maint-h' }, el('strong', {}, title), items.length ? el('span', { class: 'chip' }, String(items.length)) : el('span', { class: 'small ok-text' }, ic('check', 'Bersih'))),
+    items.length ? [el('p', { class: 'muted small' }, hint), el('ul', { class: 'maint-list' }, ...items.map((p) => el('li', {}, ...row(p))))] : '')];
   box.replaceChildren(
     el('p', { class: 'muted' }, `${d.total} catatan diperiksa (versi DM: semua blok terlihat).`),
     ...section('Link & penanda rusak', 'Link [[…]] ke halaman yang tidak ada, atau penanda {{…}} yang tidak dikenal. Link merah di halaman bisa diklik untuk membuat halamannya.',
-      d.broken, (p) => [pageLink(p), ' ', editLink(p), el('div', { class: 'maint-items' }, ...p.items.map((x) => el('code', {}, x)))]),
+      d.broken, (p) => [pageLink(p), p.id === 'panduan' ? '' : [' ', editLink(p)], el('div', { class: 'maint-items' }, ...p.items.map((x) => el('code', {}, x)))]),
     ...section('Catatan tanpa tautan masuk', 'Tidak ditautkan dari catatan lain (Home/Beranda tidak dihitung). Bukan kesalahan, tapi mungkin sulit ditemukan pemain selain lewat menu.',
       d.orphans, (p) => [pageLink(p)]),
     ...section('Masih dibaca dari HackMD', 'Isinya belum dipindah ke tracker (tombol "Pindahkan ke tracker" di catatan itu).', d.hackmd, (p) => [pageLink(p)]),
