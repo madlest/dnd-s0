@@ -138,8 +138,7 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     const b = req.body || {};
     const body = String(b.body ?? '');
     if (body.length > 500000) throw new DefError('Isi terlalu panjang.');
-    const map = new Map();
-    for (const p of wikiDb.pagesFor(viewer)) for (const a of p.aliases || []) map.set(a, p.noteId);
+    const map = wiki.aliasMap(wikiDb.pagesFor(viewer), viewer);
     const out = wiki.render(body, { map, self: b.id ? String(b.id) : null }, wiki.renderView(viewer));
     out.html = require('./wiki-data').markStatuses(out.html, viewer.worldId); // sama dengan halaman wiki
     const result = { html: out.html, toc: out.toc, unresolved: out.unresolved, tags: wiki.parseTags(body) };
@@ -149,7 +148,7 @@ function mount({ app, editorOf, changed, classList = () => null }) {
       try { result.css = [wikiStyle.clean(b.style.world, 'Gaya dunia'), wikiStyle.clean(b.style.page, 'Gaya halaman')].filter(Boolean).map((c) => wikiStyle.scope(c)).join('\n'); } catch (err) { result.cssError = err.message; result.css = ''; }
     } else if (b.id) result.css = wikiStyle.cssFor(viewer.worldId, styleOf(viewer, String(b.id)));
     if (cl) { // hasil baca class/skill (tanpa menyimpan) supaya salah format terlihat sebelum Simpan
-      try { const { data, warnings } = cl.check(body, { force: true }); result.parse = { counts: { classes: data.classes.length, skills: data.skills.length, boosts: data.boosts.length, feats: data.feats.length }, warnings: warnings.slice(0, 50) }; } catch (err) { result.parse = { error: err.message }; }
+      try { const { data, extra, warnings } = cl.check(body, { force: true }); result.parse = { counts: { unlockables: extra ? extra.length : 0, classes: data.classes.length, skills: data.skills.length, boosts: data.boosts.length, feats: data.feats.length }, warnings: warnings.slice(0, 50) }; } catch (err) { result.parse = { error: err.message }; }
     }
     res.json(result);
   }));
@@ -186,6 +185,9 @@ function mount({ app, editorOf, changed, classList = () => null }) {
     cl.saveText(body, { base: cl.version(), author, note: 'Gaya <style> dipindah ke kolom Gaya', force: true });
     collab.external(cl.docKey(), body);
   }
+
+  /** Komentar & bookmark note Class Lists → halaman class di Kompendium. */
+  const merged = (viewer) => require('./wiki-notes').adoptMerged(viewer.worldId);
 
   // ===== Kolaborasi realtime (collab.js) =====
   /** Dokumen kolaborasi untuk id halaman: kunci + cara membaca & menerbitkan isinya. */
@@ -322,12 +324,12 @@ function mount({ app, editorOf, changed, classList = () => null }) {
   }));
 
   // Pindahkan isi note HackMD ke tracker: diambil sekali (versi terbaru), lalu jadi versi 1
-  // (Class Lists: tanpa bagian Unlockable Skill, sumbernya sendiri). Link HackMD-nya tetap disimpan sebagai alias (link lama tetap mengarah ke sini).
+  // (Class Lists: lalu dilebur ke Kompendium → Class). Link HackMD-nya tetap disimpan sebagai alias (link lama tetap mengarah ke sini).
   app.post('/api/wiki-move', route(async (req, res, { viewer, author }) => {
     const b = req.body || {};
     const cl = !b.all && clOf(viewer, String(b.id));
     if (cl) {
-      try { await cl.moveToTracker(author); moveClassListStyle(cl, author); } catch (err) { throw clFail(err); }
+      try { await cl.moveToTracker(author); moveClassListStyle(cl, author); merged(viewer); } catch (err) { throw clFail(err); }
       changed(viewer.worldId);
       return res.json({ ok: true, moved: ['Class Lists'], errors: [], message: 'Class Lists dipindah ke tracker.' });
     }
@@ -339,7 +341,7 @@ function mount({ app, editorOf, changed, classList = () => null }) {
       if (wiki.isClassListNote(p)) { // note Class Lists → pindahkan Class Lists (aturan), bukan sebagai halaman biasa
         const src = classList();
         if (src.owned()) continue;
-        try { clOf(viewer, p.noteId); await src.moveToTracker(author); moveClassListStyle(src, author); done.push(p.title); } catch (err) { errors.push(`${p.title}: ${err.message}`); }
+        try { clOf(viewer, p.noteId); await src.moveToTracker(author); moveClassListStyle(src, author); merged(viewer); done.push(p.title); } catch (err) { errors.push(`${p.title}: ${err.message}`); }
         continue;
       }
       try {

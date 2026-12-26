@@ -125,3 +125,11 @@ Keputusan: tidak memakai Kanka/Quartz/alat baru; wiki tracker diperbaiki, data d
 - [x] **Revamp inventori**: item bisa dilipat, lore kutipan miring ("???" kalau terkunci, tanda Baru), buka lore per karakter / semua, **✨ Evolusi** item.
 - [x] Batas login: hanya kode salah yang dihitung (30 / 10 menit per IP).
 - [x] Keputusan database: tetap SQLite, data diedit di tracker, Sheet = salinan; satu tracker banyak campaign; data master milik dunia.
+
+## Catatan DM: Item box (2026-12-26, belum dikerjakan; tunjukkan opsi database & aturan dulu)
+
+- Inventori = slot seperti Minecraft, bisa ditumpuk. Slot penuh → tidak bisa membawa barang lagi.
+- 4 tipe tumpukan: resource (20 per slot), consumable (5), unstackable (1), unique (batas sendiri per item, "acak").
+- Tidak masuk item box (tempat simpan sendiri): gold, quest item, collectible.
+- Slot dasar 10 untuk semua class. Nanti ada slot tambahan dari item (backpack / pouch) → simpan slot dasar & tambahan terpisah.
+- Belum diputuskan: tipe untuk item yang sudah ada, item yang sekarang sudah melebihi slot.

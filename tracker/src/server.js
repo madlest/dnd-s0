@@ -783,7 +783,7 @@ io.on('connection', (socket) => {
     const worldId = defs.worldOfCampaign(current.campaign_id);
     // Note asli hanya untuk dunia yang class-nya dari note Class Lists (sementara: dunia pertama).
     const raw = classList && skills.ruleWorld(worldId) === skills.firstWorldId() ? classList.rawText() : null;
-    reply({ ok: true, data: { note: raw ? classListExport.noteWithoutExtra(raw) : null, db: classListExport.fromDatabase(worldId) } });
+    reply({ ok: true, data: { note: raw || null, db: classListExport.fromDatabase(worldId) } });
   });
 
   // DM: impor Unlockable Skill dari note (unlockable.js). apply = false → hanya ringkasan.
@@ -794,11 +794,13 @@ io.on('connection', (socket) => {
     if (!current) return reply({ error: 'Hanya DM yang boleh melakukan ini.' });
     try {
       const p = payload && typeof payload === 'object' ? payload : {};
-      const data = await unlockable.run(defs.worldOfCampaign(current.campaign_id), p, 'Impor Unlockable Skill');
+      require('./collab').flushAll(); // ketikan terakhir di editor Class Lists ikut
+      const { merged, ...data } = await unlockable.run(defs.worldOfCampaign(current.campaign_id), p, 'Impor Unlockable Skill', { classList, author: authorOf(current) });
+      if (merged) require('./collab').external(classList.docKey(), merged);
       reply({ ok: true, data });
       if (data.applied) broadcastAll();
     } catch (err) {
-      if (err instanceof unlockable.UnlockError) return reply({ error: err.message });
+      if (err instanceof unlockable.UnlockError || err.name === 'ClassListError') return reply({ error: err.message });
       console.error(err);
       reply({ error: 'Terjadi kesalahan di server.' });
     }
@@ -822,6 +824,7 @@ if (CLASSLIST_URL) {
   const { createClassListSource } = require('./classlist-source');
   classList = createClassListSource({ url: CLASSLIST_URL, onChange: broadcastAll });
   wiki.setClassList(classList); // Class Lists bisa dipindah & diedit di tracker (TODO 9 tahap B2)
+  try { require('./wiki-notes').adoptMerged(skills.firstWorldId()); } catch (err) { console.warn('[wiki] komentar Class Lists:', err.message); }
   // Tiap 30 menit (keputusan pemilik repo 2026-11-29); DM bisa menekan "Segarkan sekarang" kapan saja.
   classList.refresh().finally(() => classList.start(Number(process.env.CLASSLIST_MS || 30 * 60 * 1000)));
   console.log('Class Lists dibaca dari note (tiap 30 menit).');

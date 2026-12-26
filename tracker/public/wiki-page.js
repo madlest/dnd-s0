@@ -414,6 +414,10 @@ async function show(id, anchor = '') {
   const r = await fetch(`/api/wiki/${encodeURIComponent(id)}`);
   if (r.status === 401) { location.replace('/'); return; }
   const data = await r.json().catch(() => ({ error: 'Jawaban server tidak terbaca.' }));
+  if (data.moved) { // note Class Lists dilebur ke Kompendium → Class: alamat lama diteruskan ke bagian yang sama
+    location.replace(`#${(data.anchors || {})[anchor] || data.moved}`);
+    return;
+  }
   const meta = allPages().find((p) => p.id === id);
   $('title').textContent = data.title || (meta && meta.title) || 'Wiki';
   document.title = `${$('title').textContent} — Wiki ${campName}`;

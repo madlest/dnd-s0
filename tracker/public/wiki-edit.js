@@ -128,7 +128,7 @@ async function preview(body = ed ? ed.getText() : '', label = 'Pratinjau') {
     if (data.parse.error) info.push(`Perhatian: ${data.parse.error}`);
     else {
       const c = data.parse.counts;
-      info.push(`Terbaca: ${c.classes} class, ${c.skills} skill, ${c.boosts} boost, ${c.feats} feat.`);
+      info.push(`Terbaca: ${c.classes} class, ${c.skills} skill, ${c.boosts} boost, ${c.feats} feat${c.unlockables ? `, ${c.unlockables} Unlockable Skill` : ''}.`);
       if (data.parse.warnings.length) info.push(`${data.parse.warnings.length} peringatan: ${data.parse.warnings.slice(0, 5).join(' · ')}${data.parse.warnings.length > 5 ? ' …' : ''}`);
     }
   }

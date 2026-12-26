@@ -42,15 +42,15 @@ module.exports = async (t) => {
   // Ekspor Class Lists → markdown (tanpa token API): note asli tanpa Extra Skill + dari database.
   check('pemain tidak bisa ekspor Class Lists', !!(await p1.emit2('classListExport', {})).error);
   const ex = (await dm.emit2('classListExport', {})).data;
-  check('ekspor note asli: format utuh, Extra Skill dibuang', ex.note.includes('## Warrior // Petarung') && ex.note.includes('* (+3 MP) Lebih **keras**.') &&
-    !/Extra Skill|Note Rahasia|Level 3/.test(ex.note));
+  check('ekspor teks asli: persis', ex.note.includes('## Warrior // Petarung') && ex.note.includes('* (+3 MP) Lebih **keras**.') &&
+    ex.note.includes('### Extra Skill'));
   const { parseClassList } = require('../src/classlist');
   const back = parseClassList(ex.db);
   const sameSkills = back.skills.map((s) => [s.cls, s.slot, s.name, s.mp, s.hp, s.desc]);
   const dbSkills = st.rules.skills.filter((s) => s.source === 'classlist').map((s) => [s.cls, s.slot, s.name, s.mp, s.hp, s.desc]);
   check('ekspor dari database terbaca lagi sama persis', !back.warnings.length && JSON.stringify(sameSkills) === JSON.stringify(dbSkills) &&
     back.classes[0].hpMax === 60 && back.classes[0].ac === 13 && back.boosts.length === 1 && back.boosts[0].mp === 3, `${back.skills.length} skill, ${back.warnings.length} peringatan`);
-  check('ekspor dari database tanpa Extra Skill', !/Extra Skill|Note Rahasia|Battlecry/.test(ex.db.replace('tanpa Extra Skill', '')));
+  check('ekspor dari database: Unlockable Skill bagian sendiri, isi note berformat lama tidak ikut', !/Note Rahasia|Battlecry/.test(ex.db));
   // Wiki dari database (TODO 9): format markdown tetap, alias & Senjata tampil, Extra Skill & komentar tidak.
   const { cookie } = await t.login(codes.K1);
   const wk = await (await fetch(`${BASE}/api/wiki/class-warrior`, { headers: { cookie } })).json();

@@ -33,7 +33,7 @@ Produksi: <https://dnd.madlest.my.id> · Rilis terbaru: lihat tab *Releases* di 
   - 3 mode: **Mentah** (markdown + pratinjau, gulir bersama), **Live** (tulis langsung di tampilan berformat), **Lihat**.
   - **Simpan versi**: mencatat seluruh wiki sebagai satu versi bernama; bisa dikembalikan per halaman atau seluruhnya.
   - **Gaya (CSS)** per halaman dan untuk seluruh wiki dunia (di luar isi markdown).
-  - **Class Lists** (class, skill, Boost, Feat) diedit di sini dan langsung berlaku (format salah / skill turun drastis ditahan).
+  - **Class Lists** (class, Base Skills, Unlockable Skill, Boost, Feat, aturan umum) dilebur ke Kompendium → Class; diedit di sini dan langsung berlaku (format salah / skill turun drastis ditahan).
 - **Multi-campaign & dunia**, halaman **Admin**.
 
 Data rahasia tidak pernah dikirim ke pemain; pengecekannya di server, bukan hanya disembunyikan di tampilan: data musuh (kecuali nama di urutan giliran dan deskripsi yang dibuka DM), catatan DM, kode login, bagian wiki DM/terkunci.
@@ -45,7 +45,7 @@ Data rahasia tidak pernah dikirim ke pemain; pengecekannya di server, bukan hany
 | Semua data sesi & master (karakter, musuh, encounter, item, status, bestiary, skill, wiki, lore, gaya, versi wiki) | SQLite di server | sumber kebenaran |
 | Class Lists (class, skill, boost, feat) | Editor wiki tracker (dulu note HackMD; dipindah sekali) | tracker |
 | Note wiki | Editor wiki tracker (note HackMD dipindah sekali dengan tombol *Pindahkan ke tracker*) | tracker |
-| Unlockable Skill (dulu Extra Skill) | note Class Lists di HackMD | tab Data → Skill → Impor Unlockable Skill |
+| Unlockable Skill (dulu Extra Skill) | Class Lists di tracker (bagian `### Unlockable Skill`) | tracker; bisa disalin dari note lewat tab Data → Skill → Impor Unlockable Skill |
 | Karakter, musuh, akses, inventori, status aktif, item, status, bestiary, daftar wiki, lore | SQLite → Google Sheets | **salinan** satu arah tiap 10 detik (editan di Sheet ditimpa) |
 | Log | SQLite → tab Log di Sheet | ditambahkan ke bawah |
 
@@ -115,7 +115,7 @@ Produksi berjalan di VM (ARM64) memakai Docker Compose (project `dnd-s0`), di be
 
 - Jangan commit `.env`, kunci service account, database, atau data pemain asli. Semua sudah tercantum di `.gitignore`.
 - Google Sheet hanya dibagikan ke DM dan service account, **tidak pernah** dibuka untuk "Anyone with the link".
-- Unlockable Skill (dulu "Extra Skill") bukan rahasia: tampil di wiki untuk semua pemain. Isinya diimpor DM dari note, bukan ditulis di Class Lists tracker.
+- Unlockable Skill (dulu "Extra Skill") bukan rahasia: tampil di wiki untuk semua pemain. Isinya ditulis di Class Lists tracker, di editor yang sama dengan skill lain.
 - CSP ketat (`script-src 'self'`): tanpa skrip inline. Gaya CSS wiki diperiksa dan dibatasi ke isi halaman (tanpa `url()` / `@import`).
 
 ## Pustaka pihak ketiga

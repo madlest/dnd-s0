@@ -8,12 +8,12 @@ const BODY = `# Melee
 Lompat.
 ### Unlockable Skill (Beli Pakai Point)
 :::spoiler Level 3
-* **Rahasia Satu** (Tier 2) : ==efek satu==
+* **Rahasia Satu\\*** (Tier 2) : ==efek satu==
 * Rahasia Pasif (pasif) : efek pasif
 :::
 :::spoiler Level 6
 * Rahasia Darah (25% HP, min. 10 HP) : ==Korbankan HP==
-* **Rahasia Satu Ex** (Tier 3) : efek <ins>***lebih kuat***</ins>
+* **Rahasia Satu \\*Ex** (Tier 3) : efek <ins>***lebih kuat***</ins>
 * Rahasia Hantu Ex (Tier 2) : tanpa skill dasar
 * Rahasia Bingung (dua ekor ayam) : aneh
 :::
@@ -104,6 +104,6 @@ module.exports = async (t) => {
   check('dihapus DM; kosong ditolak', (await up({ removeId: mine('Leap').upgrades[0].id })).ok && !mine('Leap').upgrades.length && !!(await up({ text: '  ' })).error);
   check('skill yang tidak dimiliki ditolak', !!(await dm.emit2('skillUpgrade', { charId: 'K2', skillId: leap, text: 'x' })).error);
   check('impor ulang: kepemilikan tetap', (await imp({ text: BODY, apply: true })).ok && mine('Rahasia Satu')?.origin === 'learn' && mine('Leap').featKey === 'B');
-  await imp({ text: BODY.replace(/.*Rahasia Satu Ex.*\n/, ''), apply: true });
+  await imp({ text: BODY.replace(/.*Rahasia Satu \\\*Ex.*\n/, ''), apply: true });
   check('versi Ex hilang dari note → penanda hilang', mine('Rahasia Satu') && mine('Rahasia Satu').ex === null);
 };

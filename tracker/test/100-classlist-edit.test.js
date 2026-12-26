@@ -1,5 +1,5 @@
 // TODO 9 tahap B2 — Class Lists dipindah ke tracker & diedit di editor wiki: simpan langsung mengganti class/skill,
-// HackMD tidak dibaca lagi, Extra Skill ditolak, skill turun drastis butuh "Saya yakin", riwayat, kembali ke HackMD.
+// HackMD tidak dibaca lagi, bagian Unlockable Skill yang tidak terbaca = peringatan, skill turun drastis butuh "Saya yakin", riwayat, kembali ke HackMD.
 // Jalan SETELAH 99-classlist-source (memakai note Class Lists palsu dari uji itu).
 const NOTE = `# Melee
 ## Warrior // Petarung
@@ -44,7 +44,7 @@ module.exports = async (t) => {
   const mv = await req('/api/wiki-move', dmC, { id: 'classlist' });
   check('pindahkan Class Lists ke tracker', mv.ok, JSON.stringify(mv));
   const s1 = await req('/api/wiki-src/classlist', dmC);
-  check('isi pindahan: tanpa Extra Skill, versi 1', s1.stored && s1.version >= 1 && s1.body.includes('Pukul Baru') && !/Extra Skill|Jurus Rahasia/.test(s1.body));
+  check('isi pindahan: bagian Extra Skill format lama (tidak terbaca) dibuang, judul jadi Base Skills', s1.stored && s1.version >= 1 && s1.body.includes('Pukul Baru') && !/Extra Skill|Jurus Rahasia/.test(s1.body) && s1.body.includes('### Base Skills') && !s1.body.includes('### Skills'));
   check('state DM: owner tracker', await waitState(() => dm.last().classlist.owner === 'tracker'));
   check('wiki class: Edit → editor tracker di class itu', (await req('/api/wiki/class-warrior', dmC)).editUrl === '/wiki-edit#classlist/Warrior');
   check('pindah lagi ditolak', (await req('/api/wiki-move', dmC, { id: 'classlist' })).status === 400);
@@ -63,8 +63,9 @@ module.exports = async (t) => {
   check('simpan → versi baru, skill langsung dipakai', sv.ok && sv.version === v + 1 && sv.counts.skills === 3, JSON.stringify(sv));
   check('pemain dapat skill dari editor', await waitState(() => (p1.last().rules.skills || []).some((s) => s.name === 'Sapu Editor' && s.mp === 4)));
   check('versi lama → bentrok 409', (await req('/api/wiki-save', dmC, { id: 'classlist', body: added + '\n', base: v })).status === 409);
-  const ex = await req('/api/wiki-save', dmC, { id: 'classlist', body: `${added}\n### Extra Skill\n* rahasia\n`, base: v + 1 });
-  check('Extra Skill di Class Lists ditolak', ex.status === 400 && /Extra Skill/.test(ex.error));
+  const nExtra = dm.last().rules.extraSkills.length;
+  const ex = await req('/api/wiki-preview', dmC, { id: 'classlist', body: `${added}\n### Unlockable Skill\n* tanpa biaya\n` });
+  check('Unlockable Skill yang tidak terbaca = peringatan, daftar lama tetap', ex.parse.warnings.some((w) => /Unlockable/.test(w)) && nExtra > 0 && dm.last().rules.extraSkills.length === nExtra, JSON.stringify(ex.parse));
   const broken = await req('/api/wiki-save', dmC, { id: 'classlist', body: 'tulisan acak', base: v + 1 });
   check('format rusak ditolak, aturan tetap', broken.status === 400 && dm.last().rules.skills.some((s) => s.name === 'Sapu Editor'));
   const oneSkill = added.replace(/#### Cantrip 1[\s\S]*?(?=#### Spell)/, '').replace(/#### Cantrip 2[\s\S]*?(?=#### Spell)/, '');

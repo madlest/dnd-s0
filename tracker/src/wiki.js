@@ -27,6 +27,10 @@ const wikiStyle = require('./wiki-style');
 const rules = require('./rules');
 const wikiDb = require('./wiki-db');
 const wikiData = require('./wiki-data');
+const skills = require('./skills');
+const { isSpoilerHead } = require('./spoiler-head');
+const { readSkillTitle } = require('./classlist');
+const { outline } = require('./unlockable');
 
 // html: false → HTML mentah di catatan tidak dijalankan (aman). breaks: true seperti HackMD.
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
@@ -230,7 +234,10 @@ const KIND_ORDER = ['halaman', 'status', 'skill', 'item', 'class', 'bestiary', '
 function linkTargets(viewer) {
   const { pages, chars, guide } = viewOf(viewer);
   const out = [{ kind: 'halaman', name: guide.title, href: guide.id }, { kind: 'halaman', name: guide.oldTitle, href: guide.id, alias: true }];
-  for (const p of pages) out.push({ kind: 'halaman', name: p.title, href: encodeURIComponent(p.noteId) });
+  for (const p of pages) {
+    if (isMerged(p, viewer.worldId)) out.push({ kind: 'halaman', name: p.title, href: 'class', to: movedTo(p.noteId).to });
+    else out.push({ kind: 'halaman', name: p.title, href: encodeURIComponent(p.noteId) });
+  }
   try { out.push(...wikiData.targets(viewer, chars)); } catch (err) { console.warn('[wiki] tujuan link data tidak terbaca:', err.message); }
   return out;
 }
@@ -250,7 +257,7 @@ function findLink(targets, ref) {
   for (const k of kind ? [kind] : KIND_ORDER) {
     let hit = targets.find((x) => x.kind === k && norm(x.name) === want);
     if (!hit && c && k === 'skill') { cls = norm(c[2]); hit = targets.find((x) => x.kind === k && norm(x.name) === norm(c[1]) && norm(x.detail) === cls); }
-    if (hit) return { ...hit, href: anchor ? `${hit.href}/${encodeURIComponent(hackmdSlug(anchor))}` : hit.href, anchor };
+    if (hit) return { ...hit, href: anchor && hit.to ? hit.to(hackmdSlug(anchor)) : anchor ? `${hit.href}/${encodeURIComponent(hackmdSlug(anchor))}` : hit.href, anchor };
   }
   return null;
 }
@@ -377,13 +384,20 @@ function render(source, links = {}, view = {}) {
     html = html.replace(/href="([^"#?]+)(?:\?[^"#]*)?(?:#([^"]*))?"/g, (all, url, anchor) => {
       const id = links.map.get(url.replace(/\/+$/, ''));
       if (!id) return all;
+      if (links.map.moved && links.map.moved.id === id) { // note Class Lists = Kompendium → Class
+        const to = links.map.moved.to(anchor);
+        linked.add(to.split('/')[0]);
+        return `href="/wiki#${to}"`;
+      }
       linked.add(id);
       return `href="/wiki#${encodeURIComponent(id)}${anchor ? `/${anchor}` : ''}"`;
     });
   }
   // Link "#Bagian" di catatan yang sama.
   if (links.self) {
-    html = html.replace(/href="#([^"]+)"/g, (all, anchor) => `href="#${encodeURIComponent(links.self)}/${anchor}"`);
+    // Halaman data dari Class Lists (links.classList): "#Warrior--Petarung" di teksnya = judul di Class Lists → halaman class itu.
+    html = html.replace(/href="#([^"]+)"/g, (all, anchor) => (links.classList && links.map.moved && links.map.moved.has(anchor)
+      ? `href="#${links.map.moved.to(anchor)}"` : `href="#${encodeURIComponent(links.self)}/${anchor}"`));
   }
   // [TOC] ala HackMD → tempat daftar isi (diisi di browser, bisa dilipat).
   html = html.replace(new RegExp(`<p>TOC${nonce}X</p>`, 'g'), '<div class="wiki-toc-inline"></div>');
@@ -409,6 +423,79 @@ let classList = null;
 function setClassList(src) { classList = src; }
 const clUrl = () => (classList ? wikiDb.noteRef(classList.status().url)?.url || null : null);
 const isClassListNote = (meta) => !!(classList && meta && meta.noteId && clUrl() && (meta.aliases || []).includes(clUrl()));
+
+/**
+ * Class Lists sudah di tracker → note-nya DILEBUR ke Kompendium → Class (permintaan pemilik repo 2026-12-26): satu tempat, satu editor.
+ * Selama masih dibaca dari HackMD, note-nya tetap halaman biasa (di sana ada tombol "Pindahkan ke tracker").
+ */
+const isMerged = (meta, worldId) => isClassListNote(meta) && classList.owned() && worldId != null
+  && skills.ruleWorld(worldId) === skills.firstWorldId() && skills.hasClassData(skills.firstWorldId());
+
+let anchorCache = { text: null, map: new Map() };
+/** Bagian di teks Class Lists (id judul ala HackMD) → alamat di Kompendium: "class-warrior/Skill", "class/Kapasitas", … */
+function classListAnchors() {
+  const text = classList.doc().text;
+  if (anchorCache.text === text) return anchorCache.map;
+  const map = new Map();
+  let group = false; let cls = null; let section = null; let skip = 0;
+  for (const m of render(text, {}, { dm: true }).html.matchAll(/<h([1-6]) id="h-([^"]*)">([\s\S]*?)<\/h[1-6]>/g)) {
+    const level = Number(m[1]); const id = decode(m[2]); const title = plain(m[3]);
+    if (level === 1) { group = /^(melee|ranged|extra)$/i.test(title); cls = section = null; skip = 0; map.set(id, group ? `class/${title}` : 'class'); continue; }
+    if (!group) { // pembuka (aturan): id-nya sama di halaman Class; daftar link class per grup tidak ditampilkan di sana
+      if (level <= (skip || 6)) skip = 0;
+      if (level === 2 && /^(melee|ranged|extra)$/i.test(title)) { skip = 2; map.set(id, `class/${title}`); } else map.set(id, skip ? 'class' : `class/${encodeURIComponent(id)}`);
+      continue;
+    }
+    if (level === 2) { cls = `class-${wikiData.slugOf(title.split('//')[0])}`; section = null; map.set(id, cls); continue; }
+    if (!cls) { map.set(id, 'class'); continue; }
+    if (level === 3) {
+      section = /^(default |base )?skills?$/i.test(title) ? 'skill' : isSpoilerHead(title) ? 'unlock' : null;
+      map.set(id, section === 'skill' ? `${cls}/Skill` : section === 'unlock' ? `${cls}/Unlockable-Skill` : cls);
+      const old = /^(?:Default-|Base-)?Skills?(-\d+)?$/.exec(id); // alamat lama sebelum "Skills" jadi "Base Skills"
+      if (old && !map.has(`Skills${old[1] || ''}`)) map.set(`Skills${old[1] || ''}`, `${cls}/Skill`);
+      continue;
+    }
+    const sk = level === 4 && section === 'skill' ? readSkillTitle(title) : null;
+    map.set(id, sk ? `${cls}/${encodeURIComponent(wikiData.hid(sk.name))}` : cls);
+  }
+  anchorCache = { text, map };
+  return map;
+}
+
+/** Alamat HackMD → id catatan, untuk link antar catatan. `.moved` = note Class Lists yang dilebur: to(bagian) → alamat Kompendium. */
+function aliasMap(pages, viewer) {
+  const map = new Map(pages.flatMap((p) => (p.aliases || []).map((a) => [a, p.noteId])));
+  const meta = pages.find((p) => isMerged(p, viewer.worldId));
+  if (meta) map.moved = movedTo(meta.noteId);
+  return map;
+}
+function movedTo(noteId) {
+  const anchors = classListAnchors();
+  const read = (a) => { try { return decodeURIComponent(decode(String(a || ''))); } catch { return String(a || ''); } };
+  return { id: noteId, has: (a) => anchors.has(read(a)), to: (a) => anchors.get(read(a)) || 'class' };
+}
+/** Note Class Lists yang sudah dilebur di dunia ini: { id, to(bagian) } atau null (untuk memindahkan komentar & bookmark lamanya). */
+function mergedNote(worldId) {
+  const meta = wikiDb.list(worldId).find((p) => isMerged(p, worldId));
+  return meta ? movedTo(meta.noteId) : null;
+}
+
+/** Pembuka Class Lists (sebelum # Melee): aturan umum untuk halaman Class. Judul utama & daftar link class per grup tidak ikut. */
+function classRules(viewer) {
+  if (!classList || !classList.owned() || skills.ruleWorld(viewer.worldId) !== skills.firstWorldId()) return '';
+  // Note-nya terdaftar tapi tidak boleh dilihat penonton ini (DM saja / terkunci / campaign lain) → pembukanya juga tidak.
+  if (wikiDb.list(viewer.worldId).some(isClassListNote) && !wikiDb.pagesFor(viewer).some((p) => isClassListNote(p) && !p.locked)) return '';
+  const out = []; let skip = false; let style = false;
+  for (const { line, h, title } of outline(stripMeta(classList.doc().text))) {
+    if (h === 1 && /^(melee|ranged|extra)$/i.test(title.trim())) break;
+    if (/^\s*<style[\s>]/i.test(line)) style = true;
+    if (style) { if (/<\/style>/i.test(line)) style = false; continue; }
+    if (h && h <= 2) skip = h === 2 && /^(melee|ranged|extra)$/i.test(title.trim());
+    if (skip || h === 1 || /^\s*(\[toc\]|-{3,})\s*$/i.test(line)) continue;
+    out.push(line);
+  }
+  return out.join('\n').trim();
+}
 
 /** Isi note HackMD terbaru (tanpa simpanan; untuk "Pindahkan ke tracker"). */
 async function fetchFresh(meta) {
@@ -528,7 +615,10 @@ const dataMeta = (data, id) => data.flatMap((p) => [p, ...p.children]).find((p) 
 /** HTML halaman data untuk penonton ini (teks berformat lewat render biasa: :::dm, lore, link note tetap berlaku). */
 function buildData(meta, viewer, chars, map) {
   const view = renderView(viewer);
-  return wikiData.build(meta, { worldId: viewer.worldId, viewer, chars, md: (text) => render(text, { map, self: meta.id }, view).html });
+  const links = { map: map || aliasMap(wikiDb.pagesFor(viewer), viewer), self: meta.id, classList: /^class/.test(meta.data) };
+  const ctx = { worldId: viewer.worldId, viewer, chars, md: (text) => render(text, links, view).html };
+  if (meta.data === 'class-index') { const src = classRules(viewer); if (src) ctx.rules = render(src, links, view); }
+  return wikiData.build(meta, ctx);
 }
 
 /** Pilihan render untuk penonton ini. */
@@ -563,6 +653,7 @@ async function tree(viewer) {
     children: p.children.map((c) => ({ id: c.id, title: c.title, data: true, children: [] })),
   })) }] : [];
   for (const p of pages) {
+    if (isMerged(p, viewer.worldId)) continue; // ada di Kompendium → Class
     addToTree(root, p.folder || '', {
       id: p.noteId, title: p.title, children: [],
       ...(p.locked ? { locked: true } : {}),
@@ -614,7 +705,7 @@ const plain = (html) => decode(html
 async function index(viewer) {
   const { pages, chars, guide, data } = viewOf(viewer);
   const view = renderView(viewer);
-  const all = [guide, ...data.flatMap((p) => [p, ...p.children]), ...pages];
+  const all = [guide, ...data.flatMap((p) => [p, ...p.children]), ...pages.filter((p) => !isMerged(p, viewer.worldId))];
   return Promise.all(all.map(async (meta) => {
     const id = meta.noteId || meta.id;
     if (meta.locked) return { id, title: meta.title, tags: [], sections: [], locked: true };
@@ -658,9 +749,10 @@ async function page(id, viewer) {
     const meta = (id === guide.id ? guide : null) || pages.find((p) => p.noteId === id)
       || dataMeta(data, id);
     if (!meta) return { status: 404, error: 'Catatan ini tidak ada di daftar wiki.' };
+    // Alamat lama note Class Lists → browser pindah ke halaman class (bagiannya ikut).
+    if (isMerged(meta, viewer.worldId)) return { status: 200, id, title: meta.title, moved: 'class', anchors: Object.fromEntries(classListAnchors()), html: '', toc: [], unresolved: [], tags: [], editUrl: null, stale: false };
     if (meta.data) {
-      const map = new Map();
-      for (const p of pages) for (const a of p.aliases || []) map.set(a, p.noteId);
+      const map = aliasMap(pages, viewer);
       const b = buildData(meta, viewer, chars, map);
       // DM: tombol Edit → sumbernya. Class/Skill: note Class Lists (sementara, sampai editor di tracker — TODO 9 tahap B);
       // Item/Status/Bestiary: tab Data dashboard DM; karakter: kartu di dashboard DM.
@@ -668,7 +760,7 @@ async function page(id, viewer) {
       if (viewer.dm && /^class|^skill/.test(meta.data)) {
         if (classList && classList.owned()) { // Class Lists di tracker (tahap B2) → editor, langsung ke class itu
           editUrl = `/wiki-edit#classlist${meta.name ? `/${encodeURIComponent(meta.name)}` : ''}`;
-          editLabel = 'Edit (Class Lists)';
+          editLabel = 'Edit';
         } else {
           editUrl = process.env.CLASSLIST_URL ? process.env.CLASSLIST_URL.replace(/\/download$/, '') : null;
           editLabel = 'Edit (Class Lists di HackMD)';
@@ -680,14 +772,14 @@ async function page(id, viewer) {
         else if (meta.data === 'char' && meta.char) { editUrl = `/dm#karakter/${encodeURIComponent(meta.char.id || meta.char)}`; editLabel = 'Edit di dashboard'; }
         else { editUrl = '/dm'; editLabel = /^char/.test(meta.data) ? 'Edit di dashboard' : 'Edit di tab Data'; }
       }
-      return { status: 200, id, title: meta.title, html: b.html, unresolved: [], toc: b.toc, tags: b.tags, head: b.head, data: true, editUrl, editLabel, stale: false, css: wikiStyle.cssFor(viewer.worldId) };
+      return { status: 200, id, title: meta.title, html: b.html, unresolved: [], toc: b.toc, tags: b.tags, head: b.head, data: true, editUrl, editLabel, stale: false,
+        css: [wikiStyle.cssFor(viewer.worldId), meta.data === 'class-index' && classList && classList.owned() ? wikiStyle.cssInside(wikiStyle.getClassList(), '.ent-rules') : ''].filter(Boolean).join('\n') };
     }
     if (meta.locked) {
       return { status: 200, id, title: meta.title, locked: true, html: LOCKED_HTML.replace('Bagian ini', 'Catatan ini'), unresolved: [], toc: [], tags: [], editUrl: null, stale: false, css: wikiStyle.cssFor(viewer.worldId) };
     }
     const { text, stale } = await sourceOf(meta);
-    const map = new Map();
-    for (const p of pages) for (const a of p.aliases || []) map.set(a, p.noteId);
+    const map = aliasMap(pages, viewer);
     const rendered = render(text, { map, self: id }, renderView(viewer));
     const { unresolved, toc, locks } = rendered;
     const html = wikiData.markStatuses(rendered.html, viewer.worldId); // nama status → tanda berwarna + keterangan
@@ -724,9 +816,8 @@ async function page(id, viewer) {
 async function backlinks(id, viewer) {
   const { pages, guide } = viewOf(viewer);
   const view = renderView(viewer);
-  const map = new Map();
-  for (const p of pages) for (const a of p.aliases || []) map.set(a, p.noteId);
-  const all = [guide, ...pages].filter((m) => !m.locked && (m.noteId || m.id) !== id);
+  const map = aliasMap(pages, viewer);
+  const all = [guide, ...pages].filter((m) => !m.locked && !isMerged(m, viewer.worldId) && (m.noteId || m.id) !== id);
   const hits = await Promise.all(all.map(async (meta) => {
     try {
       const { text } = await sourceOf(meta);
@@ -745,14 +836,13 @@ async function backlinks(id, viewer) {
 async function maintenance(viewer) {
   const { pages, guide } = viewOf(viewer);
   const view = renderView(viewer);
-  const map = new Map();
-  for (const p of pages) for (const a of p.aliases || []) map.set(a, p.noteId);
+  const map = aliasMap(pages, viewer);
   const all = [guide, ...pages];
   const linkedTo = new Set();
   const broken = [];
   const errors = [];
   await Promise.all(all.map(async (meta) => {
-    const id = meta.noteId || meta.id;
+    const id = isMerged(meta, viewer.worldId) ? 'class' : meta.noteId || meta.id;
     try {
       const { text } = await sourceOf(meta);
       const r = render(text, { map, self: id }, view);
@@ -764,7 +854,7 @@ async function maintenance(viewer) {
   const order = (a, b) => a.title.localeCompare(b.title, 'id');
   return {
     broken: broken.sort(order),
-    orphans: pages.filter((p) => !linkedTo.has(p.noteId) && !/\b(home|beranda)\b/i.test(p.title)).map((p) => ({ id: p.noteId, title: p.title })).sort(order),
+    orphans: pages.filter((p) => !isMerged(p, viewer.worldId) && !linkedTo.has(p.noteId) && !/\b(home|beranda)\b/i.test(p.title)).map((p) => ({ id: p.noteId, title: p.title })).sort(order),
     hackmd: pages.filter((p) => !p.stored && p.src && !(isClassListNote(p) && classList.owned())).map((p) => ({ id: p.noteId, title: p.title })).sort(order),
     errors: errors.sort(order),
     total: pages.length,
@@ -777,4 +867,4 @@ function resolveLink(ref, viewer) {
   return hit ? hit.href : null;
 }
 
-module.exports = { backlinks, maintenance, resolveLink, render, page, tree, resolve, clearCache, index, parseTags, LOCKED_HTML, linkTargets, renderView, fetchFresh, viewOf, setClassList, isClassListNote };
+module.exports = { backlinks, maintenance, resolveLink, render, page, tree, resolve, clearCache, index, parseTags, LOCKED_HTML, linkTargets, renderView, fetchFresh, viewOf, setClassList, isClassListNote, aliasMap, mergedNote };

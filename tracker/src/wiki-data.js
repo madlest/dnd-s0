@@ -197,7 +197,7 @@ function build(meta, ctx) {
   const statuses = ctx.worldId == null ? [] : statusList(ctx.worldId);
   const md = (text) => linkStatuses(ctx.md(text || ''), statuses);
   md.plain = (text) => linkStatuses(esc(text), statuses).replace(/\r?\n/g, '<br>'); // teks polos (data lama tanpa markdown)
-  if (meta.data === 'class-index') return classIndex(d, md, ctx.viewer || { worldId: ctx.worldId, dm: false });
+  if (meta.data === 'class-index') return classIndex(d, md, ctx.viewer || { worldId: ctx.worldId, dm: false }, ctx.rules, (html) => linkStatuses(html, statuses));
   if (meta.data === 'skill-index') return skillIndex(d, ctx.worldId);
   const viewer = ctx.viewer || { worldId: ctx.worldId, dm: false };
   if (meta.data === 'item-index') return itemIndex(itemsFor(viewer), md, viewer);
@@ -214,7 +214,7 @@ function build(meta, ctx) {
 const introText = (c, md) => (c.intro_md ? md(c.intro_md).replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<br>|<\/(?:p|li|h\d|div)>/g, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() : ''); // sudah di-escape oleh md
 
 /** Kartu per class: kiri nama, alias, pengantar, stats; kanan logo unggahan DM (tanpa logo = huruf depan). */
-function classIndex(d, md, viewer) {
+function classIndex(d, md, viewer, rules, linkRules) {
   const logos = images.classLogos(viewer.worldId);
   const toc = [];
   const out = ['<div class="ent-index">'];
@@ -241,8 +241,37 @@ function classIndex(d, md, viewer) {
     }
     out.push('</div>');
   }
+  out.push(...upgradeRules(d, viewer.worldId, toc));
+  if (rules) { // pembuka Class Lists (aturan umum, ditulis di editor yang sama)
+    out.push(`<div class="ent-rules">${linkRules(rules.html)}</div>`);
+    toc.push(...rules.toc);
+  }
   out.push('</div>');
   return { html: out.join(''), toc, tags: ['class'], head: { chips: [{ text: `${d.classes.length} class` }] } };
+}
+
+/**
+ * Aturan Unlockable & Upgradable Skill + tabel semua versi upgrade, dibuat dari database (jadi selalu sama dengan yang diperiksa tracker:
+ * actions.skillUpgrade). TODO(rules): harga skill point versi upgrade belum ditentukan, sementara dipasang DM.
+ */
+function upgradeRules(d, worldId, toc) {
+  const all = d.classes.map((c) => [c, skills.extrasOf(worldId, c.name)]);
+  if (!all.some(([, l]) => l.length)) return [];
+  toc.push({ level: 2, text: 'Aturan Skill Upgradable', id: 'Skill-Upgradable' });
+  const out = ['<h2 id="h-Skill-Upgradable">Aturan Skill Upgradable</h2><ul class="ex-rules">',
+    '<li><b>Base Skills</b>: skill bawaan class, otomatis dimiliki.</li>',
+    '<li><b>Unlockable Skill</b>: skill tambahan yang bisa diambil mulai level yang tertulis.</li>',
+    `<li><b>Upgradable</b> (${exStar()}): Unlockable Skill yang punya versi upgrade, namanya berakhiran <b>Ex</b>.</li>`,
+    '<li>Versi Ex hanya bisa diambil kalau <b>skill dasarnya sudah dimiliki</b> dan <b>level karakter cukup</b>. Tidak mengambil skill dasarnya = tidak bisa mengambil versi Ex-nya.</li>',
+    '<li>Kalau skill dasarnya dilepas, versi Ex ikut lepas.</li>',
+    '<li>Versi Ex dipasang oleh DM di kartu karakter.</li></ul>'];
+  const rows = all.flatMap(([c, l]) => l.filter((x) => x.ex).map((x) => [c, x]));
+  if (rows.length) {
+    const lv = (n) => (n ? ` <span class="ent-chip">Level ${esc(n)}</span>` : '');
+    out.push('<table class="ent-table ex-table"><thead><tr><th>Class</th><th>Skill dasar</th><th>Versi upgrade</th></tr></thead><tbody>',
+      ...rows.map(([c, x]) => `<tr><td><a href="#${CLASS_PREFIX}${slugOf(c.name)}">${esc(c.name)}</a></td><td><a href="${skillHref(c.name, x.name)}">${esc(x.name)}</a>${lv(x.level)}</td><td><a href="${skillHref(c.name, x.ex.name)}">${esc(x.ex.name)}</a>${lv(x.ex.level)}</td></tr>`), '</tbody></table>');
+  }
+  return out;
 }
 
 /** Jumlah Unlockable Skill dunia ini (tanpa versi upgrade). */
@@ -286,11 +315,11 @@ function skillIndex(d, worldId) {
 }
 
 function classPage(c, d, md, ctx) {
-  const toc = [{ level: 2, text: 'Skill', id: 'Skill' }];
+  const toc = [{ level: 2, text: 'Base Skills', id: 'Skill' }]; // id tetap "Skill": link, komentar & bookmark lama tetap kena
   const list = d.skills.filter((s) => s.cls === c.name);
   const main = [];
   if (c.intro_md) main.push(`<div class="ent-lead">${md(c.intro_md)}</div>`);
-  main.push('<h2 id="h-Skill">Skill</h2>');
+  main.push('<h2 id="h-Skill">Base Skills</h2>');
   if (!list.length) main.push('<p class="muted">Belum ada skill.</p>');
   for (const s of list) {
     toc.push({ level: 3, text: s.name, id: hid(s.name) });
@@ -320,12 +349,13 @@ function classPage(c, d, md, ctx) {
   main.push(...extraSection(c, md, ctx, toc));
 
   // Kotak info di samping: stats + bagian lain dari Class Lists (### Senjata, ### Item, …) + karakter class ini.
-  const stat = (label, value, wide) => (value == null || value === '' ? '' : `<div${wide ? ' class="wide"' : ''}><small>${esc(label)}</small><b>${value}</b></div>`);
+  const stat = (label, value) => (value == null || value === '' ? '' : `<div><small>${esc(label)}</small><b>${value}</b></div>`);
   const atk = [c.atk_melee != null && `${esc(signed(c.atk_melee))} <i>Melee</i>`, c.atk_ranged != null && `${esc(signed(c.atk_ranged))} <i>Ranged</i>`].filter(Boolean).join(' · ');
   const info = ['<aside class="ent-info"><h3 class="ent-info-h">Stats awal</h3><div class="ent-stats">',
-    stat('HP', c.hp_max), stat('MP', c.mp_max), stat('AC', c.ac), stat('INIT', esc(signed(c.init) ?? '')),
-    stat('ATK', atk, !!(c.atk_melee != null && c.atk_ranged != null)), stat('DEF', esc(signed(c.def) ?? '')),
-    stat('Gerakan', c.move_feet != null ? `${c.move_feet} <i>Feet</i>` : null, true), stat('Jangkauan', esc(c.reach), true),
+    // Angka pendek berjajar satu baris; sisanya baris "label … nilai" (tidak ada kotak kosong berapa pun stat yang diisi).
+    stat('HP', c.hp_max), stat('MP', c.mp_max), stat('AC', c.ac), stat('INIT', esc(signed(c.init) ?? '')), stat('DEF', esc(signed(c.def) ?? '')),
+    '</div><div class="ent-stat-rows">',
+    stat('ATK', atk), stat('Gerakan', c.move_feet != null ? `${c.move_feet} <i>Feet</i>` : null), stat('Jangkauan', esc(c.reach)),
     '</div>'];
   for (const sec of String(c.more_md || '').split(/^###\s+/m).map((x) => x.trim()).filter(Boolean)) {
     const nl = sec.indexOf('\n');
@@ -359,7 +389,7 @@ function extraSection(c, md, ctx, toc) {
   if (!list.length) return [];
   const out = ['<h2 id="h-Unlockable-Skill">Unlockable Skill</h2>'];
   toc.push({ level: 2, text: 'Unlockable Skill', id: 'Unlockable-Skill' });
-  if (list.some((x) => x.ex)) out.push(`<p class="ex-legend muted">${exStar()} = Upgradable (klik penandanya untuk melihat versi upgrade; hanya bisa diambil kalau skill dasarnya sudah dimiliki)</p>`);
+  if (list.some((x) => x.ex)) out.push(`<p class="ex-legend muted">${exStar()} = Upgradable (klik penandanya untuk melihat versi upgrade; hanya bisa diambil kalau skill dasarnya sudah dimiliki dan level cukup · <a href="#${CLASS_INDEX}/Skill-Upgradable">aturannya</a>)</p>`);
   for (const x of withUpgrades(list)) {
     toc.push({ level: 3, text: x.name, id: hid(x.name) });
     const cost = costOf(x);
@@ -549,4 +579,4 @@ function targets(viewer, chars = []) {
 }
 
 module.exports = {
-  exStar, dataEditUrl, pages, build, targets, linkStatuses, markStatuses, slotShort, hid, listMarkdown, CLASS_INDEX, SKILL_INDEX, CHAR_PREFIX };
+  slugOf, exStar, dataEditUrl, pages, build, targets, linkStatuses, markStatuses, slotShort, hid, listMarkdown, CLASS_INDEX, SKILL_INDEX, CHAR_PREFIX };

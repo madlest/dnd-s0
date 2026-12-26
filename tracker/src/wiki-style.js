@@ -143,4 +143,10 @@ function cssFor(worldId, pageCss = '') {
   try { return parts.map((p) => scope(p)).join('\n'); } catch { return ''; }
 }
 
-module.exports = { SCOPE, clean, scope, splitStyle, getWorld, setWorld, getPage, setPage, getClassList, setClassList, cssFor };
+/** Gaya halaman yang hanya berlaku di dalam satu kotak (Class Lists: kotak aturan di halaman Class, bukan kartu-kartunya). */
+function cssInside(css, inside) {
+  if (!css || !css.trim()) return '';
+  try { return scope(css).split(SCOPE).join(`${SCOPE} ${inside}`); } catch { return ''; }
+}
+
+module.exports = { SCOPE, cssInside, clean, scope, splitStyle, getWorld, setWorld, getPage, setPage, getClassList, setClassList, cssFor };

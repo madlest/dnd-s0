@@ -304,4 +304,25 @@ function forgetChar(charId) {
   db.prepare("DELETE FROM wiki_bookmarks WHERE kind = 'fav' AND owner = ?").run(`c:${charId}`);
 }
 
-module.exports = { mount, forgetChar, q, ownerOf, pageView, commentsFor, repliesFor, bookmarksFor, countsOf, addComment, editComment, removeComment, setBookmark, gateOf };
+/**
+ * Note Class Lists dilebur ke Kompendium → Class: komentar & bookmark lamanya ikut pindah ke halaman/bagian yang sama isinya
+ * (mis. bagian "Skills" Warrior → class-warrior, bagian Skill). Aman diulang (sesudahnya tidak ada lagi baris di alamat lama).
+ */
+function adoptMerged(worldId) {
+  const m = wiki.mergedNote(worldId);
+  if (!m) return 0;
+  let n = 0;
+  db.transaction(() => {
+    for (const table of ['wiki_comments', 'wiki_bookmarks']) {
+      for (const r of db.prepare(`SELECT id, section FROM ${table} WHERE world_id = ? AND page_id = ?`).all(worldId, m.id)) {
+        const [page, ...rest] = m.to(r.section).split('/');
+        const moved = db.prepare(`UPDATE OR IGNORE ${table} SET page_id = ?, section = ? WHERE id = ?`).run(page, decodeURIComponent(rest.join('/')), r.id).changes;
+        if (!moved) db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(r.id); // bookmark yang sama sudah ada di tujuan
+        n += 1;
+      }
+    }
+  })();
+  return n;
+}
+
+module.exports = { adoptMerged, mount, forgetChar, q, ownerOf, pageView, commentsFor, repliesFor, bookmarksFor, countsOf, addComment, editComment, removeComment, setBookmark, gateOf };

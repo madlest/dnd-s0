@@ -78,5 +78,5 @@ module.exports = async (t) => {
   const ex = (await dm.emit2('classListExport', {})).data;
   const back = parseClassList(ex.db);
   check('ekspor dari database terbaca ulang sama', !/\bMP\b/.test(ex.db) && !back.warnings.length && back.skills.length === 4 && back.boosts.map((b) => b.tier).join() === '2,3' && back.skills.find((s) => s.name === 'Leap').hp === 5, back.warnings.join());
-  check('ekspor note asli: tanpa Unlockable Skill', !/Rahasia|Unlockable/.test(ex.note));
+  check('ekspor teks asli memuat Unlockable Skill', /### Unlockable Skill\n\* Jurus Rahasia/.test(ex.note));
 };

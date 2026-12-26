@@ -14,7 +14,7 @@ function renderClassList(st) {
   $('clText').textContent = st.owner === 'tracker' ? `Class Lists disimpan di tracker (${c}) — edit di wiki → Class`
     : ok ? `Class Lists terbaca ${t} (${c})` : `${st.error} (terakhir benar ${t}, ${c})`;
   $('clWarnBox').hidden = !st.warnings.length;
-  $('clWarnSum').textContent = `${st.warnings.length} baris Class Lists tidak terbaca`;
+  $('clWarnSum').textContent = `${st.warnings.length} hal perlu dicek di Class Lists`;
   $('clWarn').replaceChildren(...st.warnings.map((w) => el('li', {}, w)));
 }
 

@@ -9,6 +9,7 @@ const { db } = require('./db');
 const rules = require('./rules');
 const { parseClassList } = require('./classlist');
 const { hasSpoilerHead } = require('./spoiler-head');
+const unlockable = require('./unlockable');
 
 db.exec('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
 const kvGet = db.prepare('SELECT value FROM kv WHERE key = ?');
@@ -81,7 +82,7 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
       if (good && data.skills.length < good.skills.length * minRatio) {
         throw new Error(`Class Lists: jumlah skill turun drastis (${good.skills.length} → ${data.skills.length}). Versi lama tetap dipakai; cek note-nya.`);
       }
-      // Teks note apa adanya (untuk "Ekspor Class Lists → note asli tanpa Extra Skill"); hanya versi yang lolos pemeriksaan.
+      // Teks note apa adanya (untuk "Ekspor Class Lists → teks asli"); hanya versi yang lolos pemeriksaan.
       if (kvGet.get('classlist_raw')?.value !== text) kvSet.run('classlist_raw', text);
       if (JSON.stringify(data) !== JSON.stringify(good)) {
         good = data;
@@ -104,16 +105,29 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
 
   /** Hasil baca teks Class Lists + pemeriksaan yang sama dengan saat mengambil dari HackMD. */
   function check(text, { force = false } = {}) {
-    if (hasSpoilerHead(text)) {
-      throw new ClassListError('Bagian "Unlockable Skill" (dulu "Extra Skill") tidak ditulis di Class Lists tracker. Isinya masuk lewat dashboard DM: tab Data → Skill → Impor Unlockable Skill.');
-    }
     const parsed = parseClassList(text);
     const data = { classes: parsed.classes, skills: parsed.skills, boosts: parsed.boosts, feats: parsed.feats };
     if (!data.classes.length || !data.skills.length) throw new ClassListError('Tidak ada class/skill yang terbaca. Cek format judul (# Melee → ## Nama → ### Skills → #### Slot: Nama (X MP)).');
     if (!force && good && data.skills.length < good.skills.length * minRatio) {
       throw new ClassListError(`Jumlah skill turun drastis (${good.skills.length} → ${data.skills.length}). Kalau memang disengaja, centang "Saya yakin" lalu simpan lagi.`, 'drop');
     }
-    return { data, warnings: parsed.warnings };
+    // Bagian ### Unlockable Skill di teks yang sama → skill sumber 'extra' + versi upgrade-nya (null = teks tidak memuatnya: daftar tetap).
+    const un = unlockable.fromText(text, data.classes.map((c) => c.name));
+    const had = unlockable.owned() ? unlockable.stored().length : 0;
+    if (!force && un.list && un.list.length < had * minRatio) {
+      throw new ClassListError(`Jumlah Unlockable Skill turun drastis (${had} → ${un.list.length}). Kalau memang disengaja, centang "Saya yakin" lalu simpan lagi.`, 'drop');
+    }
+    const warnings = [...parsed.warnings, ...un.warnings];
+    if (!un.list && !un.warnings.length && had) warnings.push(`Teks ini tidak memuat bagian "Unlockable Skill"; ${had} yang sudah tersimpan tidak diubah. Untuk memuatnya di sini: tab Data → Skill → Impor Unlockable Skill.`);
+    return { data, extra: un.list, warnings };
+  }
+  const countsWith = (data, extra) => ({ ...countsOf(data), unlockables: extra ? extra.length : unlockable.stored().length });
+  /** Pakai Unlockable Skill hasil baca. @returns {boolean} ada yang berubah */
+  function useExtra(extra) {
+    if (!extra) return false;
+    const before = JSON.stringify(unlockable.stored());
+    unlockable.store(extra, 'Class Lists');
+    return JSON.stringify(unlockable.stored()) !== before;
   }
   const docKey = () => `classlist:${require('./skills').firstWorldId()}`;
   const version = () => Number(kvGet.get('classlist_version')?.value || 0);
@@ -130,8 +144,8 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
     if (Number(base ?? cur) !== cur) {
       throw new wikiDb.ConflictError({ version: cur, title: 'Class Lists', body: kvGet.get('classlist_raw')?.value ?? '', ...lastAuthor() });
     }
-    const { data, warnings } = check(body, { force });
-    if (owned() && body === kvGet.get('classlist_raw')?.value) return { version: cur, unchanged: true, warnings, counts: countsOf(data) };
+    const { data, extra, warnings } = check(body, { force });
+    if (owned() && body === kvGet.get('classlist_raw')?.value) return { version: cur, unchanged: true, warnings, counts: countsWith(data, extra) };
     const v = cur + 1;
     db.transaction(() => {
       wikiDb.q.revAdd.run(docKey(), v, 'Class Lists', body, String(author).slice(0, 60), String(note).slice(0, 120));
@@ -143,9 +157,10 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
     const changed = JSON.stringify(data) !== JSON.stringify(good);
     good = data;
     rules.setClassListOverride(data);
-    Object.assign(status, { owner: 'tracker', warnings: warnings.slice(0, 50), counts: countsOf(data), error: null, lastOk: new Date().toISOString() });
-    if (changed) onChange();
-    return { version: v, unchanged: false, warnings, counts: countsOf(data) };
+    const changedExtra = useExtra(extra);
+    Object.assign(status, { owner: 'tracker', warnings: warnings.slice(0, 50), counts: countsWith(data, extra), error: null, lastOk: new Date().toISOString() });
+    if (changed || changedExtra) onChange();
+    return { version: v, unchanged: false, warnings, counts: countsWith(data, extra) };
   }
   /**
    * Kolaborasi realtime: terbitkan isi dari editor TANPA versi baru. Format salah / skill turun drastis = DITAHAN
@@ -155,8 +170,8 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
     if (!owned()) return { error: 'Class Lists masih di HackMD.' };
     const body = String(text ?? '');
     if (body === kvGet.get('classlist_raw')?.value) return {};
-    let data; let warnings;
-    try { ({ data, warnings } = check(body, { force })); } catch (err) {
+    let data; let extra; let warnings;
+    try { ({ data, extra, warnings } = check(body, { force })); } catch (err) {
       return { error: err.message, drastic: /turun drastis/.test(err.message) };
     }
     db.transaction(() => {
@@ -167,8 +182,9 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
     const changed = JSON.stringify(data) !== JSON.stringify(good);
     good = data;
     rules.setClassListOverride(data);
-    Object.assign(status, { owner: 'tracker', warnings: warnings.slice(0, 50), counts: countsOf(data), error: null, lastOk: new Date().toISOString() });
-    if (changed) onChange();
+    const changedExtra = useExtra(extra);
+    Object.assign(status, { owner: 'tracker', warnings: warnings.slice(0, 50), counts: countsWith(data, extra), error: null, lastOk: new Date().toISOString() });
+    if (changed || changedExtra) onChange();
     return { warnings: warnings.length ? warnings.slice(0, 20) : null };
   }
   function lastAuthor() {
@@ -176,7 +192,7 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
     return r ? { updatedBy: r.author, updatedAt: r.created_at } : {};
   }
 
-  /** Pindahkan sekali dari HackMD: versi terbaru (atau yang tersimpan kalau HackMD tidak menjawab), tanpa Extra Skill. */
+  /** Pindahkan sekali dari HackMD: versi terbaru (atau yang tersimpan kalau HackMD tidak menjawab), termasuk Unlockable Skill. */
   async function moveToTracker(author) {
     if (owned()) throw new ClassListError('Class Lists sudah disimpan di tracker.');
     let text = null;
@@ -187,8 +203,36 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
     } catch { /* pakai versi tersimpan */ }
     text = text ?? kvGet.get('classlist_raw')?.value;
     if (!text) throw new ClassListError('Note Class Lists belum pernah terbaca dari HackMD.');
-    const { noteWithoutExtra } = require('./classlist-export');
-    return saveText(noteWithoutExtra(text), { base: version(), author, note: 'Dipindah dari HackMD', force: true });
+    // Bagian Unlockable Skill ikut kalau formatnya terbaca; format lama (tidak terbaca) dibuang, daftar di database tetap.
+    if (!unlockable.parse(text).list.length) text = require('./classlist-export').noteWithoutExtra(text);
+    return saveText(baseSkills(text), { base: version(), author, note: 'Dipindah dari HackMD', force: true });
+  }
+
+  /** Sekali (2026-12-26): "### Skills" di Class Lists tracker → "### Base Skills" (permintaan pemilik repo), jadi versi baru. */
+  function renameSkillsHeading() {
+    if (!owned() || kvGet.get('classlist_base_skills')) return;
+    const old = kvGet.get('classlist_raw')?.value ?? '';
+    const text = baseSkills(old);
+    const same = JSON.stringify(parseClassList(text)) === JSON.stringify(parseClassList(old)); // hanya judul yang boleh berubah
+    db.transaction(() => {
+      if (text !== old && same) {
+        const wikiDb = require('./wiki-db');
+        const v = version() + 1;
+        wikiDb.q.revAdd.run(docKey(), v, 'Class Lists', text, 'Tracker', 'Judul "Skills" jadi "Base Skills"');
+        kvSet.run('classlist_version', String(v));
+        kvSet.run('classlist_raw', text);
+      }
+      kvSet.run('classlist_base_skills', '1');
+    })();
+  }
+  try { renameSkillsHeading(); } catch (err) { console.warn('[classlist] judul Base Skills:', err.message); }
+  // Teks yang tersimpan dibaca ulang dengan pembaca versi sekarang (sama seperti class/skill di atas) + peringatannya untuk DM.
+  if (owned()) {
+    try {
+      const { data, extra, warnings } = check(kvGet.get('classlist_raw')?.value ?? '');
+      useExtra(extra);
+      Object.assign(status, { warnings: warnings.slice(0, 50), counts: countsWith(data, extra) });
+    } catch (err) { console.warn('[classlist] baca ulang:', err.message); }
   }
 
   /** Kembali membaca HackMD (riwayat di tracker tetap disimpan). */
@@ -205,18 +249,23 @@ function createClassListSource({ url, onChange = () => {}, minRatio = 0.5 }) {
     refresh,
     start(ms = 30 * 60 * 1000) { if (!timer) timer = setInterval(refresh, ms); },
     stop() { clearInterval(timer); timer = null; },
-    status: () => ({ ...status }),
-    /** Teks note Class Lists terakhir yang benar (masih berisi Extra Skill → buang dulu sebelum ditampilkan). */
+    /** unlockInText: bagian Unlockable Skill sudah ditulis di teks Class Lists tracker (diedit di editor yang sama). */
+    status: () => ({ ...status, unlockInText: owned() && hasSpoilerHead(kvGet.get('classlist_raw')?.value ?? '') }),
+    /** Teks note Class Lists terakhir yang benar. */
     rawText: () => kvGet.get('classlist_raw')?.value ?? null,
   };
 }
 
+/** Judul "### Skills" / "### Default Skills" di dalam class → "### Base Skills". */
+const baseSkills = (text) => unlockable.outline(text)
+  .map((r) => (r.h === 3 && r.cls && /^(default )?skills?$/i.test(r.title.trim()) ? '### Base Skills' : r.line)).join('\n');
+
 class ClassListError extends Error {
-  constructor(msg, code) { super(msg); this.code = code || null; }
+  constructor(msg, code) { super(msg); this.name = 'ClassListError'; this.code = code || null; }
 }
 
 function countsOf(d) {
   return { classes: d.classes.length, skills: d.skills.length, boosts: d.boosts.length, feats: d.feats.length };
 }
 
-module.exports = { createClassListSource, downloadUrl, ClassListError };
+module.exports = { createClassListSource, downloadUrl, baseSkills, ClassListError };

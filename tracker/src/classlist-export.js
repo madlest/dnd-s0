@@ -1,12 +1,11 @@
 // classlist-export.js — Ekspor Class Lists ke markdown untuk disalin-tempel ke note HackMD (tanpa token API).
 //
 // Dua bentuk (keputusan pemilik repo 2026-11-29: keduanya):
-//   - noteWithoutExtra(teks)  : note Class Lists terakhir yang terbaca, persis, hanya bagian "Extra Skill" yang dibuang
-//                               (format, alias, Senjata/Item, <style> tetap utuh).
+//   - teks asli               : Class Lists terakhir yang terbaca, persis (server.js mengirim rawText apa adanya).
 //   - fromDatabase(worldId)   : markdown baru dari tabel class/skill/boost/feat dunia ini (format yang dibaca classlist.js).
-//                               Deskripsi = teks polos (database tidak menyimpan format). Skill buatan DM & Extra Skill TIDAK ikut
+//                               Deskripsi = teks polos (database tidak menyimpan format). Unlockable Skill (+ Ex) ikut; skill buatan DM TIDAK
 //                               (skill buatan DM yang ditempel ke note akan terbaca dua kali: sebagai skill Class Lists dan buatan DM).
-// Unlockable Skill (dulu Extra Skill) tidak ikut: sumbernya sendiri (unlockable.js), supaya tidak dobel.
+// noteWithoutExtra(teks) hanya dipakai saat memindah note berformat lama (bagian "Extra Skill" yang tidak terbaca unlockable.js).
 const skills = require('./skills');
 
 const { isSpoilerHead } = require('./spoiler-head');
@@ -33,6 +32,22 @@ const signed = (n) => (n >= 0 ? `+${n}` : String(n));
 const cell = (v) => String(v).replace(/\|/g, '\\|');
 const costText = (s) => (s.slot === 'Passive' ? 'Passive' : [s.mp && `${s.mp} MP`, s.hp && `${s.hp} HP`].filter(Boolean).join(' + ') || '0 MP');
 
+/** "### Unlockable Skill" satu class, format yang dibaca unlockable.js (per level; versi upgrade "… Ex" di level-nya sendiri). */
+function unlockableSection(w, cls, charge) {
+  const rows = skills.q.skillsOf.all(w, 'extra').filter((s) => !s.missing && s.cls === cls)
+    .map((s) => ({ name: s.name, level: s.level, passive: s.slot === 'Passive', tier: s.tier, mp: s.mp, hpPct: s.hp_pct, hpMin: s.hp_min, desc: s.descr_md || s.descr, ex: skills.exOf(s) }));
+  if (!rows.length) return [];
+  const all = rows.flatMap((x) => [x, ...(x.ex ? [{ ...x.ex, desc: x.ex.descMd || x.ex.desc }] : [])]);
+  const cost = (x) => (x.passive ? 'Pasif' : x.hpPct ? `${x.hpPct}% HP${x.hpMin ? `, min. ${x.hpMin} HP` : ''}` : charge && (x.tier ?? 1) ? `Tier ${x.tier ?? 1}` : !charge && x.mp ? `${x.mp} MP` : 'Gratis');
+  const out = ['### Unlockable Skill', ''];
+  for (const level of [...new Set(all.map((x) => x.level ?? null))].sort((a, b) => (a ?? 0) - (b ?? 0))) {
+    out.push(`:::spoiler ${level == null ? 'Tanpa level' : `Level ${level}`}`);
+    for (const x of all.filter((y) => (y.level ?? null) === level)) out.push(`* ${x.name} (${cost(x)}) : ${String(x.desc || '').replace(/\s*\r?\n\s*/g, ' ')}`);
+    out.push(':::', '');
+  }
+  return out;
+}
+
 /** Class/skill/boost/feat dunia ini (sumber Class Lists, tanpa yang hilang) → markdown format note Class Lists. */
 function fromDatabase(worldId) {
   const w = skills.ruleWorld(worldId);
@@ -50,7 +65,7 @@ function fromDatabase(worldId) {
   const charge = skills.usesCharge(w); // format Spell Charge: tanpa MP, Uptier per tier
   const title = (s) => (!charge || s.slot === 'Passive' ? ` (${costText(s)})` : skills.tierOf(s.slot) ? '' : ' (Gratis)');
   const out = ['---', 'tags: dnd-s0, rules', '---', '', '# Class Lists', '',
-    '> Dibuat dari database tracker (tanpa Unlockable Skill & skill buatan DM). Deskripsi berupa teks polos.', ''];
+    '> Dibuat dari database tracker (tanpa skill buatan DM). Deskripsi berupa teks polos.', ''];
   for (const g of groups) {
     const list = classes.filter((c) => (c.grp || 'Extra') === g);
     if (!list.length) continue;
@@ -67,8 +82,7 @@ function fromDatabase(worldId) {
       if (c.reach) out.push(`| Jangkauan | ${cell(c.reach)} |`);
       out.push('');
       const sk = bySkill.get(skills.lc(c.name)) || [];
-      if (!sk.length) continue;
-      out.push('### Skills', '');
+      if (sk.length) out.push('### Base Skills', '');
       sk.forEach((s, i) => {
         if (i) out.push('---', '');
         const slot = s.slot && s.slot !== 'Passive' ? `${s.slot}: ` : '';
@@ -83,6 +97,7 @@ function fromDatabase(worldId) {
           out.push(`:::spoiler Feat${f.level != null ? ` (buka di Level ${f.level})` : ''}`, f.effect, ':::', '');
         }
       });
+      out.push(...unlockableSection(w, c.name, charge));
     }
   }
   return `${out.join('\n').trimEnd()}\n`;

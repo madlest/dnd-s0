@@ -6,7 +6,7 @@
 //   # Melee | # Ranged | # Extra          → grup class
 //   ## Warrior // Petarung                  → nama class (sebelum "//")
 //   ### Stats  + tabel | HP | 50/50 | ...   → HP Max, MP Max, AC, INIT, ATK, DEF, Gerakan, Jangkauan
-//   ### Skills
+//   ### Base Skills                         → juga "Skills" / "Default Skills" (nama lama)
 //   #### Stance (Passive)
 //   #### Cantrip 1: Battlecry (10 MP)
 //   #### Spell Tier 1: Executioner's Leap (20 MP + 15 HP)
@@ -18,7 +18,7 @@
 //   :::spoiler Feat (buka di Level 3)
 //   efek feat                     ("To be cooked" dilewati)
 //   :::
-//   ### Extra Skill               → DILEWATI (dibaca unlockable.js); judul baru "Unlockable Skill" juga
+//   ### Unlockable Skill          → DILEWATI di sini, dibaca unlockable.js (nama lama "Extra Skill" juga)
 //
 // Format Spell Charge (2026-12-21, MP dihapus) — boleh bercampur dengan format lama selama masa pindah:
 //   #### Cantrip 1: Shove [(Gratis)]              → gratis (tier 0)
@@ -111,7 +111,7 @@ function readSkillTitle(title) {
  */
 function parseClassList(markdown) {
   // Komentar HTML <!-- … --> = teks yang sengaja disembunyikan penulis → dibuang (baris kosong tetap, supaya nomor baris peringatan benar).
-  const lines = String(markdown).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
+  const lines = String(markdown).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, (m) => m.replace(/[^\n]/g, ''))
     .replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, '')).split(/\r?\n/);
   const classes = [];
   const skills = [];
@@ -228,7 +228,7 @@ function parseClassList(markdown) {
       } else if (level === 3 && cls) {
         finishSkill();
         const t = title.trim().toLowerCase();
-        section = t === 'stats' ? 'stats' : /^(default )?skills$/.test(t) ? 'skills' : isSpoilerHead(t) ? 'extra' : 'other';
+        section = t === 'stats' ? 'stats' : /^(default |base )?skills?$/.test(t) ? 'skills' : isSpoilerHead(t) ? 'extra' : 'other';
         if (section === 'other') cls.moreLines.push('', line.trimEnd()); // mis. ### Senjata, ### Item (judulnya ikut)
       } else if (level === 4 && cls && section === 'skills') {
         finishSkill();
@@ -267,4 +267,4 @@ function parseClassList(markdown) {
   return { classes, skills: skills.filter((s) => s.cls), boosts, feats, warnings };
 }
 
-module.exports = { parseClassList, plain };
+module.exports = { parseClassList, plain, readSkillTitle };

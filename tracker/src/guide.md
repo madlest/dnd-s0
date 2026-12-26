@@ -1,7 +1,7 @@
 ---
 tags: panduan
 ---
-Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar & Class Lists; di sini hanya **cara memakai tracker**.
+Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar dan di Kompendium → Class; di sini hanya **cara memakai tracker**.
 
 [TOC]
 
@@ -70,7 +70,7 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 - **Titik merah** di tab panel / tab Komentar = ada yang **membalas komentarmu**. Daftarnya di tab Komentar → **Balasan untukmu** (klik = ke halamannya).
 - Tombol :ic-sun: / :ic-moon: di atas mengganti tema terang / gelap.
 - Bagian "???" di wiki = rahasia yang belum dibuka DM.
-- **Unlockable Skill** (dulu "Extra Skill") ada di halaman class dan halaman **Skill** di Kompendium, lengkap dengan level dan versi upgrade-nya. Semua orang boleh membacanya.
+- **Unlockable Skill** (dulu "Extra Skill") ada di halaman class dan halaman **Skill** di Kompendium, lengkap dengan level dan versi upgrade-nya. Semua orang boleh membacanya. Skill bawaan class = **Base Skills**. Aturan skill Upgradable + daftar semua versi upgrade ada di Kompendium → **Class** (bagian "Aturan Skill Upgradable").
 
 ## Kalau ada masalah
 
@@ -85,7 +85,7 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 - **:ic-pencil: Ubah nama** (di samping nama di kartu karakter): ganti nama karakter dan nama pemain. Kode login, inventori, dan giliran tidak berubah. Kalau ada dua karakter bernama sama di wiki, namanya otomatis diberi nama campaign dalam kurung, dan halamannya saling menautkan.
 - **Ganti class**: klik nama class di kartu, pilih class baru, baca ringkasannya, lalu **Ganti class**. HP/MP maksimum memakai angka class baru, skill bawaan ikut berganti, status khusus class lama dilepas, skill yang dipelajari dilepas dan poinnya kembali (bisa dicentang supaya tetap dimiliki). Skill pemberian DM tetap.
 - **Upgrade skill**: buka skill di kartu, pilih **Feat aktif** (Key A / Key B) atau tulis upgrade lain lalu **+ Upgrade**. Hanya berlaku untuk karakter itu; pemain melihatnya di skill-nya. Skill bertanda **Upgradable** punya tombol **Upgrade** ke versi Ex: baru bisa ditekan kalau karakter itu sudah punya skill dasarnya dan levelnya cukup; skill dasar dicabut = versi Ex ikut lepas.
-- **Unlockable Skill**: tab Data → Skill → **Impor Unlockable Skill** (link note). Berikan lewat kartu karakter, atau centang **Bisa dipelajari** + harga supaya pemain class itu bisa membelinya dengan skill point.
+- **Unlockable Skill**: ditulis di Class Lists (wiki → Class → **Edit**), di bagian **### Unlockable Skill** tiap class. Berikan lewat kartu karakter, atau centang **Bisa dipelajari** + harga supaya pemain class itu bisa membelinya dengan skill point.
 - **Ganti kode** (kartu karakter, klik dua kali): kalau kode pemain bocor. Kode lama langsung tidak berlaku dan semua perangkat yang memakainya keluar; kode baru tampil di kartu.
 - **:ic-arrow-back-up: Batalkan** (kolom log): membatalkan aksi DM terakhir (damage, status, item, giliran, dompet, …). Hanya satu tingkat, dan tidak bisa kalau sesudahnya ada perubahan lain (mis. pemain Cast). Data tab Data, kode login, dan tambah/hapus karakter tidak termasuk.
 - **Ringkasan sesi** (kolom log): log sesi terakhir dalam bentuk markdown untuk note Session di HackMD. "Versi untuk pemain" tanpa HP & aksi musuh.
@@ -102,9 +102,10 @@ Halaman ini dibuat otomatis oleh tracker. Aturan game ada di note Aturan Dasar &
 - Editor punya 3 mode (seperti HackMD): **Mentah** (markdown + pratinjau di samping, gulir bersama), **Live** (tulis langsung di tampilan berformat; tanda markdown muncul di bagian yang sedang diketik), **Lihat** (hasilnya saja). Nomor baris bisa disembunyikan.
 - **Kategori campaign** (panel Campaign di tab Pemain, atau Admin): Homebrew, Official, One-shot, atau Lainnya (tulis sendiri). Tampil sebagai chip di samping nama campaign, juga untuk pemain.
 - **Wiki tamu** (diatur Admin di halaman Admin → Wiki tamu): wiki dunia bisa dibaca tanpa login lewat `/tamu/<alamat>`. Tamu hanya melihat catatan untuk semua campaign (tanpa bagian `:::dm`/`:::terkunci`, catatan DM, atau catatan khusus campaign), Kompendium, dan halaman karakter. Tamu tidak bisa berkomentar; favoritnya tersimpan di browser masing-masing. Mengganti alamat atau mematikannya langsung menutup link lama.
-- **Unlockable Skill di wiki**: tampil untuk semua pemain (dan tamu wiki) di halaman class & Skill. Isinya diganti lewat **Impor Unlockable Skill**.
+- **Unlockable Skill di wiki**: tampil untuk semua pemain (dan tamu wiki) di halaman class & Skill. Isinya diedit di Class Lists, sama seperti skill lain.
 - **Logo class**: di Kompendium → Class, tombol **+ Logo** di kartu class (PNG, JPG, atau WebP; otomatis dikecilkan, latar transparan tetap). Ikon pensil = ganti, silang = hapus. Deskripsi di kartu = teks di bawah judul class (sebelum **Stats**) di Class Lists.
-- **Class Lists** juga dipindah lewat tombol yang sama di note Class Lists. Setiap Simpan langsung mengganti class & skill. Unlockable Skill diisi terpisah lewat **Impor Unlockable Skill**.
+- **Class Lists = Kompendium → Class.** Setelah dipindah ke tracker (tombol yang sama di note-nya), note Class Lists tidak tampil lagi sebagai catatan terpisah: semuanya ada di Kompendium → Class, dan tombol **Edit** di sana membuka satu editor untuk class, Base Skills, Unlockable Skill, versi upgrade, dan aturan umum (teks sebelum "# Melee"). Setiap perubahan langsung berlaku.
+- **Menulis Unlockable Skill** di Class Lists: judul `### Unlockable Skill` di dalam class, lalu `:::spoiler Level 3`, baris `* Nama (Tier 1) : efek`, tutup dengan `:::`. Biaya: Tier 1–3, Gratis, Pasif, atau `25% HP, min. 10 HP`. Versi upgrade = nama yang sama + `Ex`, di level-nya sendiri. **Impor Unlockable Skill** (tab Data → Skill) menyalin bagian itu dari note HackMD lain.
 - :ic-flag: di judul bagian / panel = sematkan untuk semua pemain campaign ini. DM bisa menghapus komentar umum siapa pun (catatan pribadi tidak terlihat DM).
 - **Lihat sebagai** (pilihan di kanan atas wiki): melihat wiki persis seperti pemain itu melihatnya: blok :ic-lock: mana yang sudah terbuka, note DM tersembunyi, dsb. Hanya baca; tekan **Kembali ke tampilan DM** untuk selesai.
 - **:ic-alert-triangle: Perawatan wiki** (menu kiri, di bawah + Halaman baru): link `[[…]]` / penanda `{{…}}` yang rusak, catatan yang tidak ditautkan dari mana pun, dan note yang masih di HackMD.
