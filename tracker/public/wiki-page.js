@@ -106,6 +106,7 @@ function goToAnchor(anchor) {
     const want = `h-${anchor}`.toLowerCase();
     target = [...$('content').querySelectorAll('[id^="h-"]')].find((x) => x.id.toLowerCase() === want);
   }
+  if (!target && $('content').querySelector('.ent-spoiler')) target = document.getElementById('h-Extra-Skill'); // mis. versi upgrade yang spoilernya belum dibuka
   if (!target) return;
   // Tandai bagian ini di daftar isi menu kiri (dan buka lipatannya).
   $('toc').querySelectorAll('a.active').forEach((a) => a.classList.remove('active'));

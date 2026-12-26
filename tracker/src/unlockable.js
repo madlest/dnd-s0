@@ -4,8 +4,8 @@
 // (di sana bagian ini ditolak). Setelah impor pertama, sumbernya = note (kv extra_owner = 'note'): tab ExtraSkill Sheet tidak
 // dipakai lagi supaya tidak saling menimpa. Skill dikenali dari Class + Nama → yang sudah dimiliki karakter tetap menempel.
 // Format: di bawah "### Unlockable Skill", ":::spoiler Level N", baris "* Nama (biaya) : deskripsi".
-// biaya: Tier 1–3 · Gratis · Pasif · "25% HP, min. 10 HP". Versi "… Ex" (Uptier) tidak disimpan: belum lengkap (Vnan, 2026-12-21);
-// skill dasarnya hanya ditandai hasEx (kolom has_ex) → penanda "Upgradable" di wiki, kartu, dan tab Data.
+// biaya: Tier 1–3 · Gratis · Pasif · "25% HP, min. 10 HP". Versi "… Ex" menempel di skill dasarnya (x.ex, kolom ex_json) →
+// penanda "Upgradable" di wiki, kartu, dan tab Data yang membuka isinya. Hanya dibaca: Ex belum bisa dimiliki / di-cast (Vnan: belum lengkap).
 const { db } = require('./db');
 const { plain } = require('./classlist');
 const { isSpoilerHead } = require('./spoiler-head');
@@ -30,10 +30,10 @@ function readCost(text) {
   return null;
 }
 
-/** @returns {{ list: object[], warnings: string[], skipped: string[] }} */
+/** @returns {{ list: object[], warnings: string[] }} */
 function parse(markdown) {
   const lines = String(markdown).replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, '')).split(/\r?\n/);
-  const list = []; const warnings = []; const skipped = [];
+  const list = []; const warnings = []; const exes = [];
   let group = false; let cls = null; let on = false; let level = null;
   lines.forEach((line, n) => {
     const h = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
@@ -51,18 +51,19 @@ function parse(markdown) {
     const name = m && plain(m[1]).replace(/[*_]/g, '').trim();
     const cost = m && readCost(m[2]);
     if (!cost || !name) { warnings.push(`baris ${n + 1}: ${cls}: tidak terbaca "${plain(line).slice(0, 60)}"`); return; }
-    if (/\sEx$/i.test(name)) { skipped.push(`${cls}/${name}`); return; }
-    if (list.some((x) => x.cls === cls && x.name.toLowerCase() === name.toLowerCase())) { warnings.push(`baris ${n + 1}: ${cls}/${name} dobel, dilewati`); return; }
+    const isEx = /\sEx$/i.test(name);
+    if ((isEx ? exes : list).some((x) => x.cls === cls && x.name.toLowerCase() === name.toLowerCase())) { warnings.push(`baris ${n + 1}: ${cls}/${name} dobel, dilewati`); return; }
     if (cost.unsure) warnings.push(`baris ${n + 1}: ${cls}/${name}: "${m[2].trim()}" tanpa tier, dianggap Tier ${cost.tier}`);
-    list.push({ cls, level, name, mp: 0, tier: cost.tier, passive: cost.passive, hpPct: cost.hpPct, hpMin: cost.hpMin, desc: plain(m[3]).slice(0, 1000), descMd: m[3].trim().slice(0, 2000) });
+    const text = m[3].replace(/<(ins|u)>(.*?)<\/\1>/gi, '++$2++').trim(); // garis bawah HTML di note → tanda wiki tracker
+    (isEx ? exes : list).push({ cls, level, name, mp: 0, tier: cost.tier, passive: cost.passive, hpPct: cost.hpPct, hpMin: cost.hpMin, desc: plain(text).replace(/\+\+(\S.*?)\+\+/g, '$1').slice(0, 1000), descMd: text.slice(0, 2000) });
   });
-  for (const full of skipped) { // "Warrior/Nama Ex" → tandai "Warrior/Nama"
-    const base = full.replace(/\s+Ex$/i, '').toLowerCase();
-    const skill = list.find((x) => `${x.cls}/${x.name}`.toLowerCase() === base);
-    if (skill) skill.hasEx = true;
-    else warnings.push(`${full}: skill dasarnya tidak ditemukan, tidak ada yang diberi penanda`);
+  for (const { cls: c, mp, ...ex } of exes) { // "Nama Ex" → upgrade milik "Nama" di class yang sama
+    const base = ex.name.replace(/\s+Ex$/i, '').toLowerCase();
+    const skill = list.find((x) => x.cls === c && x.name.toLowerCase() === base);
+    if (skill) skill.ex = ex;
+    else warnings.push(`${c}/${ex.name}: skill dasarnya tidak ditemukan, dilewati`);
   }
-  return { list, warnings, skipped };
+  return { list, warnings };
 }
 
 class UnlockError extends Error {}
@@ -85,13 +86,13 @@ async function fetchNote(link) {
 
 /**
  * Impor (apply = false: hanya ringkasan). p = { link } atau { text }.
- * @returns {{ total, added, gone, warnings, skipped, applied }}
+ * @returns {{ total, added, gone, warnings, upgrades, applied }}
  */
 async function run(worldId, p, actor) {
   const skills = require('./skills');
   if (worldId !== skills.firstWorldId()) throw new UnlockError('Class Lists milik dunia pertama; impor dari campaign dunia itu.');
   const text = p.text ? String(p.text) : await fetchNote(p.link);
-  const { list, warnings, skipped } = parse(text);
+  const { list, warnings } = parse(text);
   if (!list.length) throw new UnlockError('Tidak ada Unlockable Skill yang terbaca di note ini.');
   const known = skills.bundle(worldId).classes;
   const bad = [...new Set(list.map((x) => x.cls))].filter((c) => !known[c]);
@@ -102,7 +103,7 @@ async function run(worldId, p, actor) {
   if (p.apply) db.transaction(() => { skills.importExtra(worldId, list, actor); kvSet.run(); })();
   return {
     total: list.length, added: list.filter((x) => !had.has(key(x))).map((x) => `${x.cls}/${x.name}`),
-    gone: now.filter((x) => !next.has(key(x))).map((x) => `${x.cls}/${x.name}`), warnings: warnings.slice(0, 50), skipped, starred: list.filter((x) => x.hasEx).map((x) => `${x.cls}/${x.name}`), applied: !!p.apply,
+    gone: now.filter((x) => !next.has(key(x))).map((x) => `${x.cls}/${x.name}`), warnings: warnings.slice(0, 50), upgrades: list.filter((x) => x.ex).map((x) => `${x.cls}/${x.ex.name}`), applied: !!p.apply,
   };
 }
 

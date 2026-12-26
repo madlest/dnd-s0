@@ -330,7 +330,8 @@ function render(source, links = {}, view = {}) {
     // Teks heading untuk id & daftar isi: tanda ==mark== dibuang, penanda diganti nilainya.
     clean: (s) => s.replace(new RegExp(`(?:MK|UL)${nonce}[OC]`, 'g'), '')
       .replace(new RegExp(`WL${nonce}N(\\d+)E`, 'g'), (all, i) => wl[Number(i)].label || wl[Number(i)].ref.replace(/^[a-z]+\s*:\s*/i, '').replace(/#.*$/, ''))
-      .replace(new RegExp(`PH${nonce}N(\\d+)E`, 'g'), (all, i) => String(found[Number(i)].value ?? `{{${found[Number(i)].inner}}}`)),
+      .replace(new RegExp(`PH${nonce}N(\\d+)E`, 'g'), (all, i) => String(found[Number(i)].value ?? `{{${found[Number(i)].inner}}}`))
+      .replace(/\s*:upgradable:/gi, ''),
   };
   let html = md.render(withTokens, env)
     .replace(new RegExp(`MK${nonce}O`, 'g'), '<mark>')
@@ -370,6 +371,10 @@ function render(source, links = {}, view = {}) {
       return `<a class="wl${hit.cls ? ` ${esc(hit.cls)}` : ''}" href="/wiki#${hit.href}"${hit.tip ? ` data-tip="${esc(hit.tip).replace(/\r?\n/g, '&#10;')}"` : ''}>${text}</a>`;
     });
   }
+  // :upgradable: = penanda "Upgradable" (sama dengan Unlockable Skill yang punya versi upgrade); [[Nama Ex|:upgradable:]] = bisa diklik.
+  // Tidak di dalam kode / atribut.
+  html = html.replace(/<a class="wl[^"]*" href="([^"]*)"[^>]*>:upgradable:<\/a>|<code[\s\S]*?<\/code>|<[^>]*>|:upgradable:/gi,
+    (all, href) => (href ? wikiData.exStar(href) : all[0] === ':' ? wikiData.exStar() : all));
   // Link ke note lain yang ada di daftar (HackMD dll.) → buka di tracker, termasuk #Bagian
   // (alamat tracker: /wiki#<id catatan>/<bagian>). ?query diabaikan.
   if (links.map && links.map.size) {
@@ -468,13 +473,13 @@ function extraPage(worldId, pages) {
 
 function extraMarkdown(list) {
   const out = ['---', 'tags: dnd-s0, skill', '---', 'Extra Skill yang sudah dibuka DM untuk semua pemain. Halaman ini dibuat otomatis oleh tracker.', ''];
-  if (list.some((x) => x.hasEx)) out.push(':ic-flare-fill: = Upgradable', '');
+  if (list.some((x) => x.ex)) out.push(':upgradable: = Upgradable', '');
   const byCls = new Map();
   for (const x of list) { if (!byCls.has(x.cls)) byCls.set(x.cls, []); byCls.get(x.cls).push(x); }
   for (const [cls, arr] of byCls) {
     out.push(`## ${cls || 'Umum'}`, '');
     for (const x of arr) {
-      out.push(`**${x.name.replace(/([*_`[\]\\<>])/g, '\\$1')}**${x.hasEx ? ' :ic-flare-fill:' : ''}${x.mp ? ` — ${x.mp} MP` : ''}${x.level ? ` · terbuka di Level ${x.level}` : ''}`, '', x.desc || '', '');
+      out.push(`**${x.name.replace(/([*_`[\]\\<>])/g, '\\$1')}**${x.ex ? ` ${/[[\]|{}`#]/.test(x.ex.name) ? ':upgradable:' : `[[skill:${x.ex.name} (${x.cls})|:upgradable:]]`}` : ''}${x.mp ? ` — ${x.mp} MP` : ''}${x.level ? ` · terbuka di Level ${x.level}` : ''}`, '', x.desc || '', '');
     }
   }
   return out.join('\n');

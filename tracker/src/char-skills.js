@@ -80,6 +80,9 @@ skillEdit.relinkHooks.push((from, to) => {
 const SLOT_ORDER = ['Passive', 'Cantrip 1', 'Cantrip 2', 'Spell Tier 1', 'Spell Tier 2', 'Spell Tier 3', 'Lainnya', 'Extra Skill'];
 const slotRank = (s) => { const i = SLOT_ORDER.indexOf(s); return i < 0 ? 6 : i; };
 
+/** Versi upgrade untuk kartu pemiliknya (pratinjau saat penanda Upgradable diklik). */
+const exOut = (ex) => (ex ? { name: ex.name, level: ex.level, tier: ex.tier, passive: ex.passive, hpPct: ex.hpPct, hpMin: ex.hpMin, desc: ex.desc } : null);
+
 /**
  * Skill milik karakter ini, siap dikirim ke kartunya.
  * @returns {{ cls, skills: object[], boosts: object[], feats: object[] }}
@@ -108,7 +111,7 @@ function viewFor(ch) {
     return {
       id: s.id, cls: s.cls, slot: s.slot, name: s.name, tier: s.tier ?? null, mp: s.mp, hp: s.hp || 0, desc: s.desc, source: s.source, origin,
       costPaid, levelReq, locked, lockBy: !locked ? null : override === 'locked' ? 'dm' : 'level', lockOverride: override,
-      hpPct: s.hpPct ?? null, hpMin: s.hpMin ?? null, hasEx: !!s.hasEx, featKey: ups.get(s.id)?.featKey ?? null, upgrades: ups.get(s.id)?.custom ?? [],
+      hpPct: s.hpPct ?? null, hpMin: s.hpMin ?? null, ex: exOut(s.ex), featKey: ups.get(s.id)?.featKey ?? null, upgrades: ups.get(s.id)?.custom ?? [],
     };
   }).sort((a, c) => (a.origin === 'class' ? 0 : 1) - (c.origin === 'class' ? 0 : 1) || slotRank(a.slot) - slotRank(c.slot));
   // Urutan pilihan pemain/DM (yang tidak tercantum tetap di belakang dengan urutan bawaan).
@@ -151,7 +154,7 @@ function learnableFor(ch) {
   return list.map((s) => {
     const m = meta.get(s.id);
     return {
-      id: s.id, cls: s.cls, slot: s.slot, name: s.name, tier: s.tier ?? null, mp: s.mp, hp: s.hp, hpPct: s.hpPct ?? null, hpMin: s.hpMin ?? null, hasEx: !!s.hasEx, desc: s.desc, cost: m.learnCost, levelReq: m.levelReq,
+      id: s.id, cls: s.cls, slot: s.slot, name: s.name, tier: s.tier ?? null, mp: s.mp, hp: s.hp, hpPct: s.hpPct ?? null, hpMin: s.hpMin ?? null, upgradable: !!s.ex, desc: s.desc, cost: m.learnCost, levelReq: m.levelReq,
       levelOk: m.levelReq == null || ch.level >= m.levelReq,
       boosts: b.boosts.filter((x) => x.skill === s.id).map((x) => (x.tier ? `(Tier ${x.tier}) ${x.effect}` : `(${x.repeatable ? 'Per ' : '+'}${x.mp} MP) ${x.effect}`)),
       feats: b.feats.filter((x) => x.skill === s.id).map((x) => `${x.level ? `Level ${x.level}: ` : ''}${x.effect}`),

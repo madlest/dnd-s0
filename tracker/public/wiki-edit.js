@@ -162,7 +162,7 @@ const syncOn = () => localStorage.getItem('wikiEdit.sync') !== '0';
 /** Teks judul untuk dicocokkan: tanpa format markdown, huruf kecil, spasi rapat. */
 const headKey = (t) => String(t)
   .replace(/\[\[([^\]|]*)\|([^\]]*)\]\]/g, '$2').replace(/\[\[([^\]]*)\]\]/g, (a, x) => x.replace(/^[a-z]+\s*:\s*/i, '').replace(/#.*$/, ''))
-  .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/:ic-[a-z0-9-]+:/g, '').replace(/\{\{[^}]*\}\}/g, '')
+  .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/:(?:ic-[a-z0-9-]+|upgradable):/gi, '').replace(/\{\{[^}]*\}\}/g, '')
   .replace(/[*_~=+`#]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 /** Judul di sumber: { line, key } — di luar blok kode, komentar <!-- -->, <style>, dan :::spoiler (isinya terlipat di pratinjau). */
 function sourceHeadings(text) {
@@ -304,6 +304,13 @@ const TOOLS = [
   null,
   ['caret-down', 'Spoiler', 'Bagian yang bisa dibuka-tutup', () => ed.block(':::spoiler Judul', ':::', 'isi yang disembunyikan')],
   ['bolt', 'Uptier', 'Kotak Uptier skill', () => ed.block(':::spoiler Uptier (pilih satu)', ':::', '* (Tier 2) efek uptier\n* (Tier 2) efek lain')],
+  ['flare-fill', 'Upgradable', 'Penanda "Upgradable" di kanan nama skill; diklik = ke versi upgrade-nya', () => {
+    const picked = ed.selected().replace(/[*_~=+#[\]|]/g, '').trim();
+    const name = window.prompt('Nama skill versi upgrade-nya (tujuan saat diklik). Kosongkan = penanda saja.', picked && picked.length <= 60 ? `${picked} Ex` : '');
+    if (name === null) { ed.focus(); return; }
+    const to = name.replace(/[[\]|\n]/g, '').trim();
+    ed.insertMark(to ? `[[${to}|:upgradable:]]` : ':upgradable:');
+  }],
   ['info-circle', 'Info', 'Kotak info berwarna', () => ed.block(':::info', ':::', 'catatan penting')],
   ['eye-off', 'Rahasia DM', 'Hanya DM yang melihat bagian ini', () => ed.block(':::dm', ':::', 'rahasia DM')],
   ['lock', 'Terkunci', 'Pemain melihat "???" sampai DM membuka', () => {

@@ -32,10 +32,14 @@
 const { isSpoilerHead } = require('./spoiler-head');
 
 /** Teks markdown → teks biasa (untuk deskripsi singkat). */
+/** Penanda tampilan :upgradable: / [[Nama Ex|:upgradable:]] — tidak boleh ikut nama atau teks skill. */
+const UPGRADABLE = /\s*(?:\[\[[^\]\n]*\|:upgradable:\]\]|:upgradable:)/gi;
+
 function plain(s) {
   return String(s)
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(UPGRADABLE, '')
     .replace(/==/g, '') // tanda sorotan (bisa membungkus tebal/miring, jadi dibuang saja)
     .replace(/(\*\*|__)(.+?)\1/g, '$2')
     .replace(/(\*|_)(.+?)\1/g, '$2')
@@ -84,7 +88,7 @@ function readCost(s) {
  * TODO(rules): spell "Tier 2" dianggap memakai Charge Tier 2; spell tanpa tier = Tier 1 (menunggu Vnan).
  */
 function readSkillTitle(title) {
-  const m = /^(?:(cantrip\s*\d+|spell(?:\s*tier\s*\d+)?)\s*:\s*)?(.+?)\s*(?:\(([^()]*)\))?\s*$/i.exec(title);
+  const m = /^(?:(cantrip\s*\d+|spell(?:\s*tier\s*\d+)?)\s*:\s*)?(.+?)\s*(?:\(([^()]*)\))?\s*$/i.exec(title.replace(UPGRADABLE, ''));
   if (!m) return null;
   const note = (m[3] ?? '').trim();
   const charge = note === '' || /^gratis$/i.test(note) || /^1\s*charge$/i.test(note);

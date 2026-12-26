@@ -91,6 +91,16 @@ class BulletWidget extends WidgetType {
   toDOM() { const s = document.createElement('span'); s.className = 'cm-live-bullet'; s.textContent = '•'; return s; }
   eq() { return true; }
 }
+/** :upgradable: → penanda yang sama dengan halaman wiki (.ex-star; ikon dari vendor/icons.js). */
+class UpgradableWidget extends WidgetType {
+  toDOM() {
+    const s = document.createElement('span');
+    s.className = 'ex-star'; s.dataset.tip = 'Upgradable'; s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'Upgradable');
+    if (window.icon) s.append(window.icon('flare-fill'));
+    return s;
+  }
+  eq() { return true; }
+}
 const HIDE = Decoration.replace({});
 const INLINE = { StrongEmphasis: ['cm-live-b', 'EmphasisMark'], Emphasis: ['cm-live-i', 'EmphasisMark'], Strikethrough: ['cm-live-s', 'StrikethroughMark'], InlineCode: ['cm-live-code', 'CodeMark'] };
 const PAIRS = [[/==(?=\S)((?:[^=\n]|=(?!=))*?\S)==/g, 'cm-live-mark'], [/\+\+(?=\S)((?:[^+\n]|\+(?!\+))*?\S)\+\+/g, 'cm-live-u']];
@@ -138,6 +148,10 @@ function buildLive(view) {
           out.push(Decoration.mark({ class: cls }).range(a, b));
           if (!touches(a, b)) out.push(HIDE.range(a, a + 2), HIDE.range(b - 2, b));
         }
+      }
+      for (const m of line.text.matchAll(/:upgradable:/gi)) {
+        const a = line.from + m.index; const b = a + m[0].length;
+        if (!touches(a, b) && tree.resolveInner(a, 1).name !== 'InlineCode') out.push(Decoration.replace({ widget: new UpgradableWidget() }).range(a, b));
       }
       WIKILINK.lastIndex = 0;
       for (let m; (m = WIKILINK.exec(line.text));) {
@@ -321,6 +335,16 @@ function create(parent, opts = {}) {
     view.dispatch(view.state.update(tr, { scrollIntoView: true, userEvent: 'input' }));
     view.focus();
   }
+  /** Sisipkan penanda di kanan teks terpilih / kursor (teksnya tetap), dengan spasi seperlunya. */
+  function insertMark(mark) {
+    const { state } = view;
+    const at = state.selection.main.to;
+    const line = state.doc.lineAt(at);
+    const before = state.sliceDoc(line.from, at), after = state.sliceDoc(at, line.to);
+    const insert = `${/\S$/.test(before) ? ' ' : ''}${mark}${/^[^\s*_=~+.,;:!?)]/.test(after) ? ' ' : ''}`;
+    view.dispatch({ changes: { from: at, insert }, selection: { anchor: at + insert.length }, scrollIntoView: true, userEvent: 'input' });
+    view.focus();
+  }
   function insertLink() {
     const r = view.state.selection.main;
     const text = view.state.sliceDoc(r.from, r.to);
@@ -344,7 +368,9 @@ function create(parent, opts = {}) {
     view,
     getText: () => view.state.doc.toString(),
     setText: (s) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: s } }),
-    wrap, prefixLines, block, insertLink, goToLine,
+    wrap, prefixLines, block, insertMark, insertLink, goToLine,
+    /** Teks yang sedang disorot. */
+    selected: () => { const r = view.state.selection.main; return view.state.sliceDoc(r.from, r.to); },
     setLineNumbers: (on) => view.dispatch({ effects: gutter.reconfigure(gutterExt(on)) }),
     // Kelas cm-live lewat editorAttributes (CodeMirror menulis ulang class elemennya saat fokus berubah — kelas manual hilang).
     setLive: (on) => view.dispatch({ effects: live.reconfigure(on ? liveExt : []) }),

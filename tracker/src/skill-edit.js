@@ -66,7 +66,7 @@ function parseFeats(text) {
 function dataOut(r) {
   return {
     id: r.id, source: r.source, sourceLabel: SOURCE_LABEL[r.source], cls: r.cls, slot: r.slot, name: r.name, mp: r.mp, hp: r.hp,
-    desc: r.descr, level: r.level, missing: !!r.missing, rawTier: r.tier, hpPct: r.hp_pct, hpMin: r.hp_min, hasEx: !!r.has_ex,
+    desc: r.descr, level: r.level, missing: !!r.missing, rawTier: r.tier, hpPct: r.hp_pct, hpMin: r.hp_min, ex: skills.exOf(r),
     boosts: q.boostsOf.all(r.id).map(boostLine).join('\n'),
     feats: q.featsOf.all(r.id).map(featLine).join('\n'),
     levelReq: r.level_req, learnable: !!r.learnable, learnClasses: splitList(r.learn_classes), learnCost: r.learn_cost,

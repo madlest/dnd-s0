@@ -13,7 +13,7 @@ Lompat.
 :::
 :::spoiler Level 6
 * Rahasia Darah (25% HP, min. 10 HP) : ==Korbankan HP==
-* **Rahasia Satu Ex** (Tier 3) : belum lengkap
+* **Rahasia Satu Ex** (Tier 3) : efek <ins>***lebih kuat***</ins>
 * Rahasia Hantu Ex (Tier 2) : tanpa skill dasar
 * Rahasia Bingung (dua ekor ayam) : aneh
 :::
@@ -29,14 +29,24 @@ module.exports = async (t) => {
   check('pemain tidak bisa impor', !!(await p1.emit2('unlockableImport', { text: BODY })).error);
   check('link selain HackMD ditolak', /hackmd/.test((await imp({ link: 'http://169.254.169.254/latest' })).error || ''));
   const pre = await imp({ text: BODY });
-  check('periksa: ringkasan, belum tersimpan', pre.ok && pre.data.total === 3 && pre.data.skipped.join() === 'Warrior/Rahasia Satu Ex,Warrior/Rahasia Hantu Ex' && pre.data.starred.join() === 'Warrior/Rahasia Satu' && pre.data.warnings.length === 2 && !extra('Rahasia Satu'), JSON.stringify(pre));
+  check('periksa: ringkasan, belum tersimpan', pre.ok && pre.data.total === 3 && pre.data.upgrades.join() === 'Warrior/Rahasia Satu Ex' && pre.data.warnings.length === 2 && !extra('Rahasia Satu'), JSON.stringify(pre));
   WIKI.notes['note-unlock'] = BODY;
   const ap = await imp({ link: `${WIKI.url}/note-unlock`, apply: true });
   check('terapkan dari link', ap.ok && ap.data.applied && extra('Rahasia Satu')?.tier === 2 && extra('Rahasia Satu').level === 3 && extra('Rahasia Pasif').passive && extra('Rahasia Darah').hpPct === 25, JSON.stringify(ap));
   check('pemain tidak menerima satu pun', !JSON.stringify([p1.last(), p2.last()]).includes('Rahasia Satu') && !JSON.stringify(p1.last()).includes('Rahasia Darah'));
-  check('bintang "bisa di-upgrade": hanya skill yang punya versi Ex', extra('Rahasia Satu').hasEx === true && !extra('Rahasia Darah').hasEx && D().skillDefs.find((s) => s.name === 'Rahasia Satu').hasEx);
+  check('penanda Upgradable: hanya skill yang punya versi Ex', extra('Rahasia Satu').ex?.name === 'Rahasia Satu Ex' && extra('Rahasia Satu').ex.tier === 3 && extra('Rahasia Satu').ex.level === 6 && !extra('Rahasia Darah').ex && !extra('Rahasia Satu Ex') && D().skillDefs.find((s) => s.name === 'Rahasia Satu').ex);
   const wikiHtml = async (code) => (await (await fetch(`${t.BASE}/api/wiki/class-warrior`, { headers: { cookie: (await t.login(code)).cookie } })).json()).html || '';
-  check('wiki: DM melihat satu bintang, pemain tanpa konfirmasi spoiler tidak', ((await wikiHtml(codes.DM)).match(/<\/svg><\/span><\/h3>/g) || []).length === 1 && !/ex-star/.test(await wikiHtml(codes.K2)));
+  const dmHtml = await wikiHtml(codes.DM); const k2Html = await wikiHtml(codes.K2);
+  check('wiki: penanda = link ke kartu versi upgrade di halaman yang sama', (dmHtml.match(/<a class="ex-star" href="#class-warrior\/Rahasia-Satu-Ex"/g) || []).length === 1 && dmHtml.includes('id="h-Rahasia-Satu-Ex"') && dmHtml.includes('href="#class-warrior/Rahasia-Satu">dari Rahasia Satu'), dmHtml.slice(-2500));
+  check('wiki: <ins> di note → garis bawah', dmHtml.includes('<ins>') && !dmHtml.includes('&lt;ins'));
+  check('wiki: pemain tanpa konfirmasi spoiler tidak menerima versi upgrade', !/ex-star|Rahasia Satu/.test(k2Html));
+  await dm.emit2('defSave', { kind: 'skill', id: extra('Rahasia Satu').id, values: { wikiPublic: true } });
+  const pub = await wikiHtml(codes.K2);
+  check('Extra Skill terbuka untuk umum: penanda saja, versi upgrade tetap tertutup', pub.includes('Rahasia Satu') && /<span class="ex-star"/.test(pub) && !/Rahasia-Satu-Ex|efek lebih kuat/.test(pub), pub.slice(-1500));
+  await dm.emit2('defSave', { kind: 'skill', id: extra('Rahasia Satu').id, values: { wikiPublic: false } });
+  const wikiMod = async (code, body) => (await (await fetch(`${t.BASE}/api/wiki-preview`, { method: 'POST', headers: { cookie: (await t.login(code)).cookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ body }) })).json()).html || '';
+  const linked = await wikiMod(codes.DM, 'Rahasia Satu [[Rahasia Satu Ex|:upgradable:]] dan [[Tidak Ada|:upgradable:]]');
+  check('catatan: [[Nama Ex|:upgradable:]] → penanda yang bisa diklik', /<a class="ex-star" href="\/wiki#class-warrior\/Rahasia-Satu-Ex"/.test(linked) && /ph bad/.test(linked), linked);
   const lvl = async (n) => dm.emit2('charLevel', { charId: 'K1', level: n });
   await lvl(2);
   check('beri ditolak kalau level kurang', /Level 3/.test((await dm.emit2('skillGrant', { charId: 'K1', skillId: extra('Rahasia Satu').id })).error || ''));
@@ -48,7 +58,7 @@ module.exports = async (t) => {
   await dm.emit2('skillPoints', { charId: 'K1', value: 2, mode: 'set' });
   await p1.emit2('skillRequest', { skillIds: [extra('Rahasia Satu').id] });
   await dm.emit2('skillRequestResolve', { id: D().skillRequests[0].id, approve: true });
-  check('dibeli → menempel, poin berkurang', mine('Rahasia Satu')?.origin === 'learn' && mine('Rahasia Satu').hasEx && p1.last().character.skill_points === 0);
+  check('dibeli → menempel, poin berkurang', mine('Rahasia Satu')?.origin === 'learn' && mine('Rahasia Satu').ex?.desc === 'efek lebih kuat' && !JSON.stringify(p2.last()).includes('efek lebih kuat') && p1.last().character.skill_points === 0);
   await p1.emit2('rest', { charId: 'K1', kind: 'long' });
   check('Cast memakai tier dari note', (await p1.emit2('cast', { charId: 'K1', skillId: mine('Rahasia Satu').id })).ok && p1.last().character.charge2 === 2);
   await dm.emit2('skillGrant', { charId: 'K1', skillId: extra('Rahasia Darah').id });
@@ -76,5 +86,5 @@ module.exports = async (t) => {
   check('skill yang tidak dimiliki ditolak', !!(await dm.emit2('skillUpgrade', { charId: 'K2', skillId: leap, text: 'x' })).error);
   check('impor ulang: kepemilikan tetap', (await imp({ text: BODY, apply: true })).ok && mine('Rahasia Satu')?.origin === 'learn' && mine('Leap').featKey === 'B');
   await imp({ text: BODY.replace(/.*Rahasia Satu Ex.*\n/, ''), apply: true });
-  check('versi Ex hilang dari note → bintang hilang', mine('Rahasia Satu')?.hasEx === false);
+  check('versi Ex hilang dari note → penanda hilang', mine('Rahasia Satu') && mine('Rahasia Satu').ex === null);
 };

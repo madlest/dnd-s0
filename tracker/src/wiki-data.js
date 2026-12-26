@@ -311,7 +311,11 @@ function classPage(c, d, md, ctx) {
 }
 
 /** Penanda "Upgradable" (tulisan saat disorot = CSS .ex-star::after): Unlockable Skill yang di note punya versi Ex. */
-const EX_STAR = `<span class="ex-star" role="img" aria-label="Upgradable" data-tip="Upgradable">${icon('flare-fill')}</span>`;
+const exStar = (href) => (href
+  ? `<a class="ex-star" href="${href}" aria-label="Upgradable: lihat versi upgrade" data-tip="Upgradable">${icon('flare-fill')}</a>`
+  : `<span class="ex-star" role="img" aria-label="Upgradable" data-tip="Upgradable">${icon('flare-fill')}</span>`);
+/** Alamat skill di halaman class-nya (tanpa /wiki). */
+const skillHref = (cls, name) => `#${CLASS_PREFIX}${slugOf(cls)}/${encodeURIComponent(hid(name))}`;
 
 /**
  * Bagian "Extra Skill" halaman class. Pemain yang belum mengonfirmasi hanya menerima kotak spoiler (tanpa nama/jumlah);
@@ -329,13 +333,23 @@ function extraSection(c, md, ctx, toc) {
     const who = spoiler.openedBy(viewer.campaignId, c.name);
     out.push(`<p class="ent-spoiler-who muted">${icon('eye')} ${who.length ? `Sudah dibuka oleh: ${who.map(esc).join(', ')}` : 'Belum ada pemain campaign ini yang membuka spoiler ini.'}</p>`);
   }
-  if (list.some((x) => x.hasEx)) out.push(`<p class="ex-legend muted">${EX_STAR} = Upgradable</p>`);
-  for (const x of list) {
+  if (list.some((x) => x.ex)) out.push(`<p class="ex-legend muted">${exStar()} = Upgradable${open ? ' (klik penandanya untuk melihat versi upgrade)' : ''}</p>`);
+  // Versi upgrade (Ex) = kartu sendiri, di urutan levelnya. Hanya kalau spoiler class ini sudah dibuka.
+  const cards = [...list];
+  if (open) {
+    for (const x of list) {
+      if (!x.ex) continue;
+      let at = cards.indexOf(x) + 1;
+      cards.forEach((c2, i) => { if ((c2.level || 0) <= (x.ex.level || 0)) at = Math.max(at, i + 1); });
+      cards.splice(at, 0, { ...x.ex, base: x.name });
+    }
+  }
+  for (const x of cards) {
     if (open) toc.push({ level: 3, text: x.name, id: hid(x.name) });
     const cost = costOf(x);
     const body = x.descMd ? md(x.descMd) : x.desc ? `<p>${md.plain(x.desc)}</p>` : '';
-    out.push(`<section class="ent-skill ent-extra"><div class="ent-skill-h"><span class="slot">EXTRA</span><h3 id="h-${esc(hid(x.name))}">${esc(x.name)}${x.hasEx ? ` ${EX_STAR}` : ''}</h3>`
-      + `${x.level ? `<span class="ent-chip">Level ${esc(x.level)}</span>` : ''}${cost ? `<span class="cost">${esc(cost)}</span>` : ''}</div>`
+    out.push(`<section class="ent-skill ent-extra"><div class="ent-skill-h"><span class="slot">${x.base ? 'UPGRADE' : 'EXTRA'}</span><h3 id="h-${esc(hid(x.name))}">${esc(x.name)}${x.ex ? ` ${exStar(open && skillHref(c.name, x.ex.name))}` : ''}</h3>`
+      + `${x.level ? `<span class="ent-chip">Level ${esc(x.level)}</span>` : ''}${x.base ? `<a class="ent-chip" href="${skillHref(c.name, x.base)}">dari ${esc(x.base)}</a>` : ''}${cost ? `<span class="cost">${esc(cost)}</span>` : ''}</div>`
       + `<div class="ent-skill-body">${body}</div></section>`);
   }
   if (!open) {
@@ -482,7 +496,7 @@ function charPage(c, d, md) {
     toc.push({ level: 3, text: s.name, id: hid(s.name) });
     const cost = costOf(s);
     main.push(`<section class="ent-skill${/^passive$/i.test(s.slot) ? ' pasif' : ''}"><div class="ent-skill-h"><span class="slot">${esc(slotShort(s.slot))}</span>`
-      + `<h3 id="h-${esc(hid(s.name))}">${esc(s.name)}${s.hasEx ? ` ${EX_STAR}` : ''}</h3>${cost ? `<span class="cost">${esc(cost)}</span>` : ''}</div>`
+      + `<h3 id="h-${esc(hid(s.name))}">${esc(s.name)}${s.exName ? ` ${exStar(skillHref(s.cls, s.exName))}` : ''}</h3>${cost ? `<span class="cost">${esc(cost)}</span>` : ''}</div>`
       + `<div class="ent-skill-body">${skillBody(s)}</div></section>`);
   }
   const clsLink = hasClass ? `<a href="#${CLASS_PREFIX}${slugOf(c.class)}">${esc(c.class)}</a>` : esc(c.class);
@@ -511,6 +525,13 @@ function targets(viewer, chars = []) {
       tip: [s.category ? `${s.name} · ${s.category}` : s.name, s.desc].filter(Boolean).join('\n') });
   }
   for (const s of d.skills) out.push({ kind: 'skill', name: s.name, detail: s.cls, href: `${CLASS_PREFIX}${slugOf(s.cls)}/${encodeURIComponent(hid(s.name))}` });
+  // Unlockable Skill & versi upgrade-nya: hanya class yang spoilernya sudah dibuka penonton ini (DM: semua).
+  for (const c of d.classes) {
+    if (!spoiler.opened(viewer, c.name)) continue;
+    for (const x of spoiler.extrasOf(viewer.worldId, c.name)) {
+      for (const s of [x, x.ex]) if (s) out.push({ kind: 'skill', name: s.name, detail: c.name, href: skillHref(c.name, s.name).slice(1) });
+    }
+  }
   for (const it of itemsFor(viewer)) out.push({ kind: 'item', name: it.name, href: `item/${encodeURIComponent(hid(it.name))}` });
   for (const c of d.classes) out.push({ kind: 'class', name: c.name, href: `${CLASS_PREFIX}${slugOf(c.name)}` });
   for (const b of bestiaryFor(viewer)) out.push({ kind: 'bestiary', name: b.name, href: `bestiary/${encodeURIComponent(hid(b.name))}` });
@@ -521,4 +542,4 @@ function targets(viewer, chars = []) {
 }
 
 module.exports = {
-  dataEditUrl, pages, build, targets, linkStatuses, markStatuses, slotShort, hid, listMarkdown, CLASS_INDEX, SKILL_INDEX, CHAR_PREFIX };
+  exStar, dataEditUrl, pages, build, targets, linkStatuses, markStatuses, slotShort, hid, listMarkdown, CLASS_INDEX, SKILL_INDEX, CHAR_PREFIX };

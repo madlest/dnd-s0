@@ -3,7 +3,46 @@
 
 /** Buat elemen. Teks selalu lewat textContent (aman dari HTML berbahaya). */
 /** Penanda "Upgradable" (tulisan saat disorot = CSS .ex-star::after): Unlockable Skill yang di note punya versi Ex. */
-const exStar = () => el('span', { class: 'ex-star', role: 'img', 'aria-label': 'Upgradable', 'data-tip': 'Upgradable' }, icon('flare-fill'));
+function exStar(skill) {
+  const ex = skill && skill.ex;
+  if (!ex) return el('span', { class: 'ex-star', role: 'img', 'aria-label': 'Upgradable', 'data-tip': 'Upgradable' }, icon('flare-fill'));
+  return el('button', { type: 'button', class: 'ex-star', 'aria-label': `Upgradable: lihat ${ex.name}`, 'data-tip': 'Upgradable', 'aria-haspopup': 'dialog',
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); showExPop(e.currentTarget, skill); } }, icon('flare-fill'));
+}
+/** Kotak pratinjau versi upgrade (satu sekaligus): isi + "Lihat di wiki". Tutup: ✕, Esc, atau klik di luar. */
+let exPop = null;
+function closeExPop() {
+  if (!exPop) return;
+  exPop.node.remove();
+  exPop.btn.removeAttribute('aria-expanded');
+  document.removeEventListener('pointerdown', exPop.away, true);
+  document.removeEventListener('keydown', exPop.esc, true);
+  exPop = null;
+}
+function showExPop(btn, skill) {
+  const again = exPop && exPop.id === skill.id;
+  closeExPop();
+  if (again) return;
+  const ex = skill.ex;
+  const node = el('div', { class: 'ex-pop', role: 'dialog', 'aria-label': `Versi upgrade: ${ex.name}` },
+    el('div', { class: 'ex-pop-head' }, el('b', {}, ex.name), el('button', { type: 'button', class: 'ghost small', 'aria-label': 'Tutup', onclick: closeExPop }, icon('x'))),
+    el('div', { class: 'ex-pop-meta small' }, el('span', { class: 'chip' }, `Upgrade dari ${skill.name}`), ex.level ? el('span', { class: 'chip' }, `Level ${ex.level}`) : '',
+      el('span', { class: 'chip' }, ex.passive ? 'Pasif' : costLabel(ex))),
+    el('p', {}, ex.desc || 'Belum ada keterangan.'),
+    skill.cls ? el('a', { class: 'btn small', href: wikiHref('skill', ex.name, skill.cls), target: '_blank', rel: 'noopener' }, ic('book', 'Lihat di wiki')) : '');
+  btn.setAttribute('aria-expanded', 'true');
+  document.body.append(node);
+  const r = btn.getBoundingClientRect();
+  const left = Math.max(8, Math.min(r.left - 12, document.documentElement.clientWidth - node.offsetWidth - 8));
+  const below = r.bottom + 8 + node.offsetHeight <= window.innerHeight;
+  node.style.left = `${left + window.scrollX}px`;
+  node.style.top = `${(below ? r.bottom + 8 : Math.max(8, r.top - 8 - node.offsetHeight)) + window.scrollY}px`;
+  const away = (e) => { if (!node.contains(e.target) && !(e.target.closest && e.target.closest('.ex-star'))) closeExPop(); };
+  const esc = (e) => { if (e.key === 'Escape') closeExPop(); };
+  document.addEventListener('pointerdown', away, true);
+  document.addEventListener('keydown', esc, true);
+  exPop = { id: skill.id, btn, node, away, esc };
+}
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -776,7 +815,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
         const short = x.level != null && ch.level < x.level;
         return el('div', { class: 'skill extra' },
           el('div', { class: 'head' },
-            el('span', { class: 'title' }, el('span', { class: 'name' }, x.name, x.hasEx ? [' ', exStar()] : ''), x.level != null ? el('span', { class: 'tag', text: `Lv ${x.level}` }) : ''),
+            el('span', { class: 'title' }, el('span', { class: 'name' }, x.name, x.ex ? [' ', exStar(x)] : ''), x.level != null ? el('span', { class: 'tag', text: `Lv ${x.level}` }) : ''),
             el('span', { class: 'cost', text: x.passive ? 'Pasif' : costLabel(x) }),
             has ? el('span', { class: 'tag owned', text: 'Dimiliki' })
               : el('button', { type: 'button', class: 'small', disabled: short || null, title: short ? `Butuh Level ${x.level}` : 'Berikan ke karakter ini',
@@ -863,7 +902,7 @@ function createCharCard(initial, ruleset, send, opts = {}) {
       el('summary', { class: 'head' },
         el('span', { class: 'title' },
           el('span', { class: 'slot', text: skill.slot === 'Extra Skill' && skill.tier ? `T${skill.tier}` : shortSlot(skill.slot), title: skill.slot }),
-          el('span', { class: 'name' }, skill.name, skill.hasEx ? [' ', exStar()] : '', originTag ? ' ' : '', originTag || '',
+          el('span', { class: 'name' }, skill.name, skill.ex ? [' ', exStar(skill)] : '', originTag ? ' ' : '', originTag || '',
             upBox ? [' ', el('span', { class: 'origin up', title: 'Skill ini punya upgrade' }, 'Upgrade')] : '',
             boosts.length ? [' ', el('span', { class: 'has-boost', title: skill.tier != null ? 'Punya Uptier' : 'Punya Boost', text: skill.tier != null ? '+U' : '+B' })] : '')), // tanda ikut turun baris bersama nama
         costEl,
@@ -1050,7 +1089,7 @@ function createLearnBox(send) {
       return el('div', { class: `learn-row${s.levelOk ? '' : ' locked'}` }, cb,
         el('details', { class: 'learn-skill' },
           el('summary', {},
-            el('span', { class: 'name' }, s.name, s.hasEx ? [' ', exStar()] : '', el('span', { class: 'muted small' }, ` · ${s.cls || 'Umum'} · ${s.slot}`)),
+            el('span', { class: 'name' }, s.name, s.upgradable ? [' ', exStar()] : '', el('span', { class: 'muted small' }, ` · ${s.cls || 'Umum'} · ${s.slot}`)),
             el('span', { class: 'cost' }, costLabel(s)),
             el('span', { class: `learn-cost${s.levelOk ? '' : ' muted'}`, title: s.levelOk ? 'Harga skill point' : `Butuh Level ${s.levelReq}` },
               s.levelOk ? `${s.cost} poin` : ic('lock', `Lv ${s.levelReq}`))),
